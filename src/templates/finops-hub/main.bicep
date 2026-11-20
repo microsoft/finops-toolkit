@@ -54,6 +54,9 @@ param enableAHBRecommendations bool = false
 @description('Optional. Enable non-Spot AKS cluster recommendations that flag AKS clusters with autoscaling but not using Spot VMs. May generate noise since Spot VMs are only appropriate for interruptible workloads. Requires enableRecommendations. Default: false.')
 param enableSpotRecommendations bool = false
 
+@description('Optional. Enable savings plan purchase recommendations ingested daily from the Cost Management Benefit Recommendations API for the EA billing accounts, MCA billing profiles, subscriptions, and resource groups in settings.json. The Data Factory managed identity requires read access to each billing scope. Default: false.')
+param enableSavingsPlanRecommendations bool = false
+
 @description('Optional. Name of the Azure Data Explorer cluster to use for advanced analytics. If empty, Azure Data Explorer will not be deployed. Required to use with Power BI if you have more than $2-5M/mo in costs being monitored. Default: "" (do not use).')
 param dataExplorerName string = ''
 
@@ -168,6 +171,14 @@ param dataExplorerRawRetentionInDays int?
 @description('Optional. Number of months of data to retain in the Data Explorer *_final_v* tables. If not specified, keeps the current value from settings.json (13 for new hubs).')
 param dataExplorerFinalRetentionInMonths int?
 
+@description('Optional. Lookback periods to request savings plan purchase recommendations for. Allowed values: "Last7Days", "Last30Days", "Last60Days". Requires enableSavingsPlanRecommendations. If not specified, keeps the current value from settings.json (all lookback periods for new hubs).')
+@allowed(['Last7Days', 'Last30Days', 'Last60Days'])
+param savingsPlanRecommendationLookbackPeriods string[]?
+
+@description('Optional. Terms to request savings plan purchase recommendations for. Allowed values: "P1Y", "P3Y". Requires enableSavingsPlanRecommendations. If not specified, keeps the current value from settings.json (both terms for new hubs).')
+@allowed(['P1Y', 'P3Y'])
+param savingsPlanRecommendationTerms string[]?
+
 @description('Optional. Enable public access to FinOps hubs resources.  Default: true.')
 param enablePublicAccess bool = true
 
@@ -197,6 +208,7 @@ module hub 'modules/hub.bicep' = {
     enableRecommendations: enableRecommendations
     enableAHBRecommendations: enableAHBRecommendations
     enableSpotRecommendations: enableSpotRecommendations
+    enableSavingsPlanRecommendations: enableSavingsPlanRecommendations
     dataExplorerName: dataExplorerName
     enableDataExplorerDiskEncryption: enableDataExplorerDiskEncryption
     enableDataExplorerDoubleEncryption: enableDataExplorerDoubleEncryption
@@ -211,6 +223,8 @@ module hub 'modules/hub.bicep' = {
     ingestionRetentionInMonths: ingestionRetentionInMonths
     dataExplorerRawRetentionInDays: dataExplorerRawRetentionInDays
     dataExplorerFinalRetentionInMonths: dataExplorerFinalRetentionInMonths
+    savingsPlanRecommendationLookbackPeriods: savingsPlanRecommendationLookbackPeriods
+    savingsPlanRecommendationTerms: savingsPlanRecommendationTerms
     remoteHubStorageUri: remoteHubStorageUri
     remoteHubStorageKey: remoteHubStorageKey
     enablePublicAccess: enablePublicAccess
