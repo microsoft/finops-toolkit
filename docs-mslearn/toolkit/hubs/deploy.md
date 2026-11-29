@@ -147,10 +147,10 @@ Before you use on-demand billing for a hub:
 - Set a spend limit. The spend limit isn't a hard cap, so also monitor usage. To learn more, see [Set up on-demand billing](/fabric/enterprise/on-demand-billing-setup) and [Monitor on-demand billing](/fabric/enterprise/on-demand-billing-monitor).
 - Use a paid capacity. Trial capacities don't support on-demand billing.
 - If you need workspace monitoring, use a hybrid capacity. Workspace monitoring isn't supported on F0 capacities.
-- Don't pause the capacity. Pausing the capacity stops data ingestion into the hub.
+- Don't pause the capacity. Pausing the capacity stops data ingestion and queries for the hub.
 - Don't leave eventhouse minimum consumption turned on. Minimum consumption keeps the eventhouse active around the clock, which removes the savings of on-demand billing.
 
-On-demand eventhouse usage shows up in your Cost Management exports, so the hub can report its own Fabric cost in FOCUS data.
+If the capacity's subscription is in a scope you export, the hub's own on-demand eventhouse usage shows up in your FOCUS data.
 
 <br>
 
