@@ -232,9 +232,9 @@ var ingestionCapacity = {
   Standard_L32s_v3: 32
 }
 
-// F0 (on-demand billing) has no provisioned CUs, so use the same concurrency as the trial
+// F0 (on-demand billing) has no provisioned CUs, so use the same concurrency as F2
 var dataExplorerIngestionCapacity = useFabric
-  ? max(fabricCapacityUnits, 1)
+  ? (fabricCapacityUnits == 0 ? 2 : fabricCapacityUnits)
   : (!useAzure ? 1 : ingestionCapacity[?clusterSku] ?? 1)
 
 // WORKAROUND: Direct property access fails on cluster updates due to ARM bug
