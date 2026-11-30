@@ -117,8 +117,8 @@ param clusterCapacity int = 1
 @description('Optional. Microsoft Fabric eventhouse query URI. Default: "" (do not use).')
 param fabricQueryUri string = ''
 
-@description('Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., Trial = 1, F2 = 2, F64 = 64). This is used to manage parallelization in data pipelines. If you change capacity, please redeploy the template. Allowed values: 1 for the Fabric trial and 2-2048 based on the assigned Fabric capacity (e.g., F2-F2048). Default: 2.')
-@minValue(1)
+@description('Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., F0 = 0, Trial = 1, F2 = 2, F64 = 64). This is used to manage parallelization in data pipelines. If you change capacity, please redeploy the template. Allowed values: 0 for an F0 capacity with on-demand billing, 1 for the Fabric trial, and 2-2048 based on the assigned Fabric capacity (e.g., F2-F2048). Default: 2.')
+@minValue(0)
 @maxValue(2048)
 param fabricCapacityUnits int = 2
 
@@ -232,8 +232,9 @@ var ingestionCapacity = {
   Standard_L32s_v3: 32
 }
 
+// F0 (on-demand billing) has no provisioned CUs, so use the same concurrency as the trial
 var dataExplorerIngestionCapacity = useFabric
-  ? fabricCapacityUnits
+  ? max(fabricCapacityUnits, 1)
   : (!useAzure ? 1 : ingestionCapacity[?clusterSku] ?? 1)
 
 // WORKAROUND: Direct property access fails on cluster updates due to ARM bug

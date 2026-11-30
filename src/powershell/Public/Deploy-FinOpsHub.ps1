@@ -62,7 +62,7 @@
     Optional. Microsoft Fabric eventhouse query URI. Also grants the Data Factory identity admin on the Ingestion and Hub databases. Default: "" (do not use).
 
     .PARAMETER FabricCapacityUnits
-    Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., Trial = 1, F2 = 2, F64 = 64). Allowed values: 1-2048. Default: 2.
+    Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., F0 = 0, Trial = 1, F2 = 2, F64 = 64). Use 0 for an F0 capacity with on-demand billing. Allowed values: 0-2048. Default: 2.
 
     .PARAMETER Tags
     Optional. Tags to apply to all resources. We will also add the cm-resource-parent tag for improved cost roll-ups in Cost Management.
@@ -211,7 +211,7 @@ function Deploy-FinOpsHub
         $FabricQueryUri,
 
         [Parameter()]
-        [ValidateRange(1, 2048)]
+        [ValidateRange(0, 2048)]
         [int]
         $FabricCapacityUnits = 2,
 
