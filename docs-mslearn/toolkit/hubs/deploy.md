@@ -147,6 +147,7 @@ Before you use on-demand billing for a hub:
 - Set a spend limit. The spend limit isn't a hard cap, so also monitor usage. To learn more, see [Set up on-demand billing](/fabric/enterprise/on-demand-billing-setup) and [Monitor on-demand billing](/fabric/enterprise/on-demand-billing-monitor).
 - Use a paid capacity. Trial capacities don't support on-demand billing.
 - If you need workspace monitoring, use a hybrid capacity. Workspace monitoring isn't supported on F0 capacities.
+- If you publish Power BI reports to a workspace on this capacity, viewers need a Power BI Pro or Premium Per User (PPU) license. This applies to every capacity smaller than F64, including F0. To learn more, see [Microsoft Fabric licenses](/fabric/enterprise/licenses#per-user-or-individual-licenses).
 - Don't pause the capacity. Pausing the capacity stops data ingestion and queries for the hub.
 - Don't leave eventhouse minimum consumption turned on. Minimum consumption keeps the eventhouse active around the clock, which removes the savings of on-demand billing.
 
