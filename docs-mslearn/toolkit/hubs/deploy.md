@@ -3,7 +3,7 @@ title: How to create and update FinOps hubs
 description: This tutorial helps you create a new or update an existing FinOps hubs instance in Azure or Microsoft Fabric.
 author: flanakin
 ms.author: micflan
-ms.date: 11/23/2026
+ms.date: 11/29/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -233,6 +233,19 @@ If you set up Microsoft Fabric as a primary data store, configure access for Dat
 
       .add database Hub admins ('aadapp=<adf-identity-id>')
       ```
+
+      > [!NOTE]
+      > Fabric errors and `.show database ... principals` list the identity by its application (client) ID, not the object ID from step 1. Both IDs refer to the same Data Factory identity.
+      >
+      > The `hubDataExplorer` linked service shows **Service principal** in the Data Factory UI, but it uses the Data Factory managed identity.
+
+3. Verify access. Run the following commands and confirm the Data Factory identity is listed as an admin on both databases:
+
+   ```kusto
+   .show database Ingestion principals
+
+   .show database Hub principals
+   ```
 
 <!--
 3. Create an identity for your Fabric workspace:
