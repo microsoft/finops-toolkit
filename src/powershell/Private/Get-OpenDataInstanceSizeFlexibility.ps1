@@ -113,7 +113,6 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCasv5-series Linux'; ArmSkuName = 'Standard_DC64as_v5'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCasv5-series Linux'; ArmSkuName = 'Standard_DC8as_v5'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCasv5-series Linux'; ArmSkuName = 'Standard_DC96as_v5'; Ratio = 48; }
-        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series DedicatedHost'; ArmSkuName = 'dcdsv3 type1'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC16ds_v3'; Ratio = 16; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC1ds_v3'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC24ds_v3'; Ratio = 24; }
@@ -122,7 +121,6 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC48ds_v3'; Ratio = 48; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC4ds_v3'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCdsv3 Series Linux'; ArmSkuName = 'Standard_DC8ds_v3'; Ratio = 8; }
-        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCsv3 Series DedicatedHost'; ArmSkuName = 'dcsv3 type1'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCsv3 Series Linux'; ArmSkuName = 'Standard_DC16s_v3'; Ratio = 16; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCsv3 Series Linux'; ArmSkuName = 'Standard_DC1s_v3'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'DCsv3 Series Linux'; ArmSkuName = 'Standard_DC24s_v3'; Ratio = 24; }
@@ -877,6 +875,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv6-series Linux'; ArmSkuName = 'Standard_D64pds_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv6-series Linux'; ArmSkuName = 'Standard_D8pds_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv6-series Linux'; ArmSkuName = 'Standard_D96pds_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D128pds_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D16pds_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D1pds_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D2pds_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D32pds_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D48pds_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D4pds_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D64pds_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D8pds_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpdsv7 Series Linux'; ArmSkuName = 'Standard_D96pds_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D16plds_v6'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D2plds_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D32plds_v6'; Ratio = 16; }
@@ -885,6 +893,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D64plds_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D8plds_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv6-series Linux'; ArmSkuName = 'Standard_D96plds_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D128plds_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D16plds_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D1plds_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D2plds_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D32plds_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D48plds_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D4plds_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D64plds_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D8plds_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpldsv7 Series Linux'; ArmSkuName = 'Standard_D96plds_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D16pls_v6'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D2pls_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D32pls_v6'; Ratio = 16; }
@@ -893,6 +911,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D64pls_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D8pls_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv6-series Linux'; ArmSkuName = 'Standard_D96pls_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D128pls_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D16pls_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D1pls_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D2pls_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D32pls_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D48pls_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D4pls_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D64pls_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D8pls_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dplsv7 Series Linux'; ArmSkuName = 'Standard_D96pls_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D16ps_v6'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D2ps_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D32ps_v6'; Ratio = 16; }
@@ -901,6 +929,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D64ps_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D8ps_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv6-series Linux'; ArmSkuName = 'Standard_D96ps_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D128ps_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D16ps_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D1ps_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D2ps_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D32ps_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D48ps_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D4ps_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D64ps_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D8ps_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dpsv7 Series Linux'; ArmSkuName = 'Standard_D96ps_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dsv6-series DedicatedHost'; ArmSkuName = 'dsv6_type1'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dsv6-series Linux'; ArmSkuName = 'Standard_D128s_v6'; Ratio = 63.87; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Dsv6-series Linux'; ArmSkuName = 'Standard_D16s_v6'; Ratio = 8; }
@@ -1009,6 +1047,22 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Easv7-series Linux'; ArmSkuName = 'Standard_E96-24as_v7'; Ratio = 48; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Easv7-series Linux'; ArmSkuName = 'Standard_E96-48as_v7'; Ratio = 48; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Easv7-series Linux'; ArmSkuName = 'Standard_E96as_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E16bds_v6'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E2bds_v6'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E32bds_v6'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E48bds_v6'; Ratio = 24; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E4bds_v6'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E64bds_v6'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E8bds_v6'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebdsv6-Series  Linux'; ArmSkuName = 'Standard_E96bds_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E16bs_v6'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E2bs_v6'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E32bs_v6'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E48bs_v6'; Ratio = 24; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E4bs_v6'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E64bs_v6'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E8bs_v6'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Ebsv6-Series Linux'; ArmSkuName = 'Standard_E96bs_v6'; Ratio = 48; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Edsv6-series Linux'; ArmSkuName = 'Standard_E128-32ds_v6'; Ratio = 63.81; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Edsv6-series Linux'; ArmSkuName = 'Standard_E128-64ds_v6'; Ratio = 63.81; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Edsv6-series Linux'; ArmSkuName = 'Standard_E128ds_v6'; Ratio = 63.81; }
@@ -1059,6 +1113,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv6-series Linux'; ArmSkuName = 'Standard_E64pds_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv6-series Linux'; ArmSkuName = 'Standard_E8pds_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv6-series Linux'; ArmSkuName = 'Standard_E96pds_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E128pds_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E16pds_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E1pds_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E2pds_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E32pds_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E48pds_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E4pds_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E64pds_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E8pds_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epdsv7-Series Linux'; ArmSkuName = 'Standard_E96pds_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E16ps_v6'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E2ps_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E32ps_v6'; Ratio = 16; }
@@ -1067,6 +1131,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E64ps_v6'; Ratio = 32; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E8ps_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv6-series Linux'; ArmSkuName = 'Standard_E96ps_v6'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E128ps_v7'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E16ps_v7'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E1ps_v7'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E2ps_v7'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E32ps_v7'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E48ps_v7'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E4ps_v7'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E64ps_v7'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E8ps_v7'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Epsv7-Series Linux'; ArmSkuName = 'Standard_E96ps_v7'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Esv6-series DedicatedHost'; ArmSkuName = 'esv6_type1'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Esv6-series Linux'; ArmSkuName = 'Standard_E128-32s_v6'; Ratio = 64.14; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Esv6-series Linux'; ArmSkuName = 'Standard_E128-64s_v6'; Ratio = 64.14; }
@@ -1298,6 +1372,16 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lasv5-series Linux'; ArmSkuName = 'Standard_L80as_v5'; Ratio = 40; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lasv5-series Linux'; ArmSkuName = 'Standard_L8as_v5'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lasv5-series Linux'; ArmSkuName = 'Standard_L96as_v5'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L128ps_v5'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L16ps_v5'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L1ps_v5'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L2ps_v5'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L32ps_v5'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L48ps_v5'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L4ps_v5'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L64ps_v5'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L8ps_v5'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lpsv5-series Linux'; ArmSkuName = 'Standard_L96ps_v5'; Ratio = 96; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lsv4 Series Linux'; ArmSkuName = 'Standard_L16s_v4'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lsv4 Series Linux'; ArmSkuName = 'Standard_L2s_v4'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Lsv4 Series Linux'; ArmSkuName = 'Standard_L32s_v4'; Ratio = 16; }
@@ -1350,6 +1434,26 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M48ds_1_v3'; Ratio = 4.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96ds_1_v3'; Ratio = 6.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96ds_2_v3'; Ratio = 8.1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M128pds_v4'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M16pds_v4'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M1pds_v4'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M2pds_v4'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M32pds_v4'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M48pds_v4'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M4pds_v4'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M64pds_v4'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M84pds_v4'; Ratio = 84; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M8pds_v4'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M128ps_v4'; Ratio = 128; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M16ps_v4'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M1ps_v4'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M2ps_v4'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M32ps_v4'; Ratio = 32; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M48ps_v4'; Ratio = 48; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M4ps_v4'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M64ps_v4'; Ratio = 64; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M84ps_v4'; Ratio = 84; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpsv4-Series Linux'; ArmSkuName = 'Standard_M8ps_v4'; Ratio = 8; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 High Memory Series Linux'; ArmSkuName = 'Standard_M416s_10_v3'; Ratio = 416; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 High Memory Series Linux'; ArmSkuName = 'Standard_M416s_12_v3'; Ratio = 416; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 High Memory Series Linux'; ArmSkuName = 'Standard_M416s_6_v3'; Ratio = 1; }
@@ -1360,9 +1464,11 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 High Memory Series Linux'; ArmSkuName = 'Standard_M832s_12_v3'; Ratio = 2.01; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series DedicatedHost'; ArmSkuName = 'msv3medmem_type1'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M12s_v3'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M16s_v3'; Ratio = 1.07; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M176s_3_v3'; Ratio = 11.6; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M176s_4_v3'; Ratio = 16.2; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M24s_v3'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M32ts_v3'; Ratio = 2.13; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M48s_1_v3'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96s_1_v3'; Ratio = 6.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96s_2_v3'; Ratio = 8.1; }
