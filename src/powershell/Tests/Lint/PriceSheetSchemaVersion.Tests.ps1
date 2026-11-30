@@ -14,12 +14,13 @@
     2024-08-01 as its default (see https://github.com/microsoft/finops-toolkit/issues/2311) --
     and hubs silently fails to map exports using a version it doesn't know about.
 
-    The live version check below is informational only and must NEVER fail the build. It does a best-effort live
+    The live version check below is informational only and never fails the build. It does a best-effort live
     check against the Microsoft Learn Cost Management dataset schema index and reports (via
     Write-Warning) when a price sheet schema version newer than what hubs supports is published,
     so a human can decide whether to add support. A network failure, an unparsable page, or a
-    genuinely newer version are all reported as warnings, never as test failures -- this test
-    can't block a PR or a release.
+    genuinely newer version are all reported as warnings, never as test failures -- the live check
+    can't block a PR or a release. A second block of local, deterministic checks does fail the build when the
+    2026-10-01 schema mapping files or the Prices_final compatibility rule regress.
 #>
 
 Describe 'Price sheet schema version currency (non-blocking)' {
