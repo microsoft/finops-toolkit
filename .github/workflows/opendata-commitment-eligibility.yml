@@ -36,11 +36,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     # Two full traversals per price type (fetch + verification) measured 44 minutes on
-    # run 31710007476. The headroom absorbs Retry-After backoff on a throttled run: on
-    # 30 November 2026 two runs (46366732904, 46379543752) spent about an hour in 60s
-    # Retry-After waits and hit the old 90-minute limit. Their Reservation passes alone
-    # took about 70 minutes (vs. about 30 unthrottled), and the Consumption passes walk
-    # about 4.5 times as many pages, so the limit leaves room for a throttled run of both.
+    # run 31710007476. The headroom absorbs Retry-After backoff on a throttled run.
     timeout-minutes: 240
     steps:
       # Fail before the ~44-minute fetch rather than after it, so an invalid input
