@@ -1,5 +1,5 @@
 ---
-description: Loop review then update on one PR until diminishing returns (max 3 rounds; 5 with --autopilot)
+description: Loop review then update on one PR until diminishing returns (max 5 rounds; 8 with --autopilot)
 argument-hint: [pr-number] [max-rounds] [--autopilot]
 allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr diff:*), Bash(gh pr checkout:*), Bash(gh pr comment:*), Bash(gh pr edit:*), Bash(gh api:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(git worktree:*), Bash(git rebase:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(bicep build:*), Bash(pwsh:*), Bash(npm run:*)
 ---
@@ -8,9 +8,9 @@ allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh
 
 Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns diminish. Unsupervised: It never merges, never asks (running it grants git writes on your own PR branch, per `AGENTS.md`), and escalates anything unsure instead of applying it.
 
-**Input:** `$PR_NUMBER`; optional `max-rounds` (default 3; never more than 3, or 5 with `--autopilot`); optional `--autopilot`.
+**Input:** `$PR_NUMBER`; optional `max-rounds` (default 5; never more than 5, or 8 with `--autopilot`); optional `--autopilot`.
 
-- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update) and at most 5; never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
+- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update) and at most 8; never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
 ## Process
 
