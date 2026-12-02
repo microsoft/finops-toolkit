@@ -1,14 +1,16 @@
 ---
 description: Loop review then update on one PR until diminishing returns (max 3 rounds)
-argument-hint: [pr-number] [max-rounds]
-allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checkout:*), Bash(gh pr comment:*), Bash(gh pr edit:*), Bash(gh api:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(git worktree:*), Bash(git rebase:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(bicep build:*), Bash(pwsh:*), Bash(npm run:*)
+argument-hint: [pr-number] [max-rounds] [--autopilot]
+allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr diff:*), Bash(gh pr checkout:*), Bash(gh pr comment:*), Bash(gh pr edit:*), Bash(gh api:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(git worktree:*), Bash(git rebase:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(bicep build:*), Bash(pwsh:*), Bash(npm run:*)
 ---
 
 # Loop pull request
 
 Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns diminish. Unsupervised: It never merges, never asks (running it grants git writes on your own PR branch, per `AGENTS.md`), and escalates anything unsure instead of applying it.
 
-**Input:** `$PR_NUMBER`; optional `max-rounds` (default 3, never more).
+**Input:** `$PR_NUMBER`; optional `max-rounds` (default 3, never more); optional `--autopilot`.
+
+- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update); never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
 ## Process
 
@@ -25,7 +27,13 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
    - 🔁 **No progress:** Round changed nothing and resolved nothing.
    - 🚧 **Blocked:** Sync with `dev` failed, unfixable test failure, or pending review awaiting the user. Never force-push except as `/pr-update` allows.
    - ⏱️ **Round limit:** `max-rounds` reached.
-     Polish, suggestions, and escalations never extend the loop.
+     Polish, suggestions, and escalations never extend the loop. With `--autopilot`, ✅, 📉, and 🔁 can't end the loop before round 2.
+5. **Autopilot gate** (`--autopilot` only, after the loop fully ends). Add the label only if all are true:
+   - A fresh `/pr-review $PR_NUMBER --auto` subagent on the final head (after the last update) reports zero findings.
+   - No escalations and no 🚧 Blocked in any round.
+   - CI is green (`gh pr checks $PR_NUMBER`: all pass, none pending).
+   - You have write access (`gh api repos/{owner}/{repo} --jq .permissions.push` is `true`).
+     All true: `gh pr edit $PR_NUMBER --add-label "Status: 🤖 Autopilot"`. Otherwise skip and report why.
 
 ## Report
 
@@ -34,11 +42,13 @@ PR {n} {✅|📉|🔁|🚧|⏱️} {reason}: {rounds}/{max} rounds
 R1: 🚫{a}→{r} ⚠️{b}→{r} 💡{c} | R2: ...
 Applied {x} (bugs {y}, tests added {z}); title {ok|fixed}
 Escalate: {item, why unsure, lean} ...
+Autopilot: {added|skipped: reason|n/a}
 ```
 
 ## Done when
 
-- [ ] Ran at most `max-rounds`; exit reason stated
+- [ ] Ran at most `max-rounds` (`--autopilot`: at least 2 unless 🚧); exit reason stated
 - [ ] Each bug fix has a fail-before/pass-after test (or is escalated)
 - [ ] Tests pass; branch pushed; PR title is conventional
 - [ ] Nothing merged; no rebase or force-push outside `/pr-update`'s `AGENTS.md` sync; escalations listed
+- [ ] `--autopilot`: Label added only after the loop ended and every step 5 gate passed; never mid-loop
