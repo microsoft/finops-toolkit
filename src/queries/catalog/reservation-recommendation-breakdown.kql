@@ -37,5 +37,5 @@ Recommendations()
     x_RecommendedQuantityNormalized = toreal(x_RecommendationDetails.RecommendedQuantityNormalized),
     x_SkuMeterId = tostring(x_SkuMeterId),
     x_SkuTerm = toreal(x_SkuTerm),
-    x_SkuTermLabel = tostring(case(x_SkuTerm < 12, strcat(x_SkuTerm, ' month', iff(x_SkuTerm != 1, 's', '')), strcat(toreal(x_SkuTerm) / 12.0, ' year', iff(x_SkuTerm != 12, 's', ''))))
+    x_SkuTermLabel = tostring(case(isempty(x_SkuTerm) or x_SkuTerm <= 0, '', x_SkuTerm < 12, strcat(x_SkuTerm, ' month', iff(x_SkuTerm != 1, 's', '')), strcat(toreal(x_SkuTerm) / 12.0, ' year', iff(x_SkuTerm != 12, 's', ''))))
 | top 10 by x_CommitmentDiscountSavings
