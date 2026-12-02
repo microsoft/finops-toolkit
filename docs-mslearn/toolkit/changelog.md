@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 11/21/2026
+ms.date: 12/2/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -90,7 +90,7 @@ _Released November 2026_
 ### [Optimization engine](optimization-engine/overview.md) v16
 
 - **Fixed**
-  - Replaced the URL for the Instance Size Flexibility CSV file in the Benefits Simulation, Reservations Potential and Reservations Usage workbooks with the respective FinOps toolkit open data file release version ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
+  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the v15 release instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
 
 ### [PowerShell module](powershell/powershell-commands.md) v16
 
