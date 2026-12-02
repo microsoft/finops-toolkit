@@ -155,4 +155,10 @@ Describe 'Price sheet 2026-10-01 schema support' {
         $kql = Get-Content (Join-Path $scriptsPath "IngestionSetup_v$_.kql") -Raw
         $kql | Should -Not -Match 'PriceFactors'
     }
+
+    It 'Should include the x_SkuOrderName extension column in Prices_final (approved for v16)' -ForEach @('1_0', '1_2') {
+        $kql = Get-Content (Join-Path $scriptsPath "IngestionSetup_v$_.kql") -Raw
+        $table = [regex]::Match($kql, '(?s)\.create-merge table Prices_final_v' + $_ + ' \((.*?)\n\)').Groups[1].Value
+        $table | Should -Match 'x_SkuOrderName:\s+string'
+    }
 }
