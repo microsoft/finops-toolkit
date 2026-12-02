@@ -14,7 +14,7 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
 
 ## Process
 
-1. **Setup.** Verify the PR is open. Running `/pr-loop` grants commit, push, and `dev` sync on this PR's branch if it is your own, non-fork PR (per `AGENTS.md`); pass that to each `/pr-update`. On another author's PR, never write: Run one review (step 3A), return its findings, and stop. Skip step 3B and the 2-round minimum. Create a round ledger: Findings, changes, tests, and escalations per round. `/pr-review` and `/pr-update` each work in their own throwaway worktree, so your checkout stays untouched.
+1. **Setup.** Verify the PR is open. Running `/pr-loop` grants commit, push, and `dev` sync on this PR's branch if it is your own, non-fork PR (per `AGENTS.md`); pass that to each `/pr-update`. On another author's PR or a fork PR, never write and run nothing from it: Run one review (step 3A), return its findings, and stop. Skip step 3B and the 2-round minimum. Create a round ledger: Findings, changes, tests, and escalations per round. `/pr-review` and `/pr-update` each work in their own throwaway worktree, so your checkout stays untouched.
 2. **Title gate.** The PR title must use conventional commits (`type(scope): Summary`), with a clear, sentence-cased summary an end user can understand (Simplified Technical English) and no AI prefix. It becomes the squash commit title. Fix it now if not (`gh pr edit $PR_NUMBER --title`), on your own PR only. On another author's PR, report it as a finding.
 3. **Round (repeat):**
    - **A. Review:** Run `/pr-review $PR_NUMBER --auto` in a fresh subagent so it judges the PR as it stands, not your earlier reasoning. Brief: Never leave a pending review; return unsure items in the report. If you can't spawn subagents (you are one), don't review inline: Return the review brief to the parent session and stop. The parent runs the review in a fresh subagent and resumes you with its report.
@@ -29,9 +29,9 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
    - ⏱️ **Round limit:** `max-rounds` reached.
      Polish, suggestions, and escalations never extend the loop. With `--autopilot`, ✅, 📉, and 🔁 can't end the loop before round 2.
 5. **Autopilot gate** (`--autopilot` only, after the loop fully ends). Add the label only if all are true:
-   - A fresh `/pr-review $PR_NUMBER --auto` subagent on the final head (after the last update) reports zero findings.
+   - A fresh `/pr-review $PR_NUMBER --auto` subagent on the final head (after the last update) reports zero findings. Same brief as step 3A: Never leave a pending review.
    - No escalations and no 🚧 Blocked in any round.
-   - Your own PR (on another author's PR: `Autopilot: n/a`).
+   - Your own, non-fork PR (otherwise `Autopilot: n/a`).
    - CI is green: Wait with `gh pr checks $PR_NUMBER --watch` (rerun it if the shell times out; at most 30 minutes in total), then all pass, none pending.
    - You have write access (`gh api repos/{owner}/{repo} --jq .permissions.push` is `true`).
    - Your own judgment: No blocker, unresolved escalation, or major issue left. Refuse on any doubt, even after a clean last round.
