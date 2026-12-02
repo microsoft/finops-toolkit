@@ -1,5 +1,5 @@
 ---
-description: Loop review then update on one PR until diminishing returns (max 3 rounds)
+description: Loop review then update on one PR until diminishing returns (max 3 rounds; 5 with --autopilot)
 argument-hint: [pr-number] [max-rounds] [--autopilot]
 allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr diff:*), Bash(gh pr checkout:*), Bash(gh pr comment:*), Bash(gh pr edit:*), Bash(gh api:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(git worktree:*), Bash(git rebase:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(bicep build:*), Bash(pwsh:*), Bash(npm run:*)
 ---
@@ -8,9 +8,9 @@ allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh
 
 Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns diminish. Unsupervised: It never merges, never asks (running it grants git writes on your own PR branch, per `AGENTS.md`), and escalates anything unsure instead of applying it.
 
-**Input:** `$PR_NUMBER`; optional `max-rounds` (default 3, never more); optional `--autopilot`.
+**Input:** `$PR_NUMBER`; optional `max-rounds` (default 3; never more than 3, or 5 with `--autopilot`); optional `--autopilot`.
 
-- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update); never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
+- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update) and at most 5; never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
 ## Process
 
@@ -33,7 +33,8 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
    - No escalations and no 🚧 Blocked in any round.
    - CI is green (`gh pr checks $PR_NUMBER`: all pass, none pending).
    - You have write access (`gh api repos/{owner}/{repo} --jq .permissions.push` is `true`).
-     All true: `gh pr edit $PR_NUMBER --add-label "Status: 🤖 Autopilot"`. Otherwise skip and report why.
+   - Your own judgment: No blocker, unresolved escalation, or major issue left. Refuse on any doubt, even after a clean last round.
+     All true: `gh pr edit $PR_NUMBER --add-label "Status: 🤖 Autopilot"`. Otherwise skip and give the reason in the exit line.
 
 ## Report
 
@@ -42,7 +43,7 @@ PR {n} {✅|📉|🔁|🚧|⏱️} {reason}: {rounds}/{max} rounds
 R1: 🚫{a}→{r} ⚠️{b}→{r} 💡{c} | R2: ...
 Applied {x} (bugs {y}, tests added {z}); title {ok|fixed}
 Escalate: {item, why unsure, lean} ...
-Autopilot: {added|skipped: reason|n/a}
+Autopilot: {added|refused: reason|skipped: reason|n/a}
 ```
 
 ## Done when
