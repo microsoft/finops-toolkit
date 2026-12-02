@@ -6,7 +6,7 @@
     "docs/README.md"
   ],
   "repoType": "github",
-  "commitConvention": "none",
+  "commitConvention": "angular",
   "contributors": [
     {
       "login": "MSBrett",
