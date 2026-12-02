@@ -1,6 +1,6 @@
 ---
 description: Walk through the release checklist interactively
-allowed-tools: Read, Grep, Write, Edit, Bash(git fetch *), Bash(git checkout *), Bash(git switch *), Bash(git pull *), Bash(git add *), Bash(git commit *), Bash(git push *), Bash(git status*), Bash(git diff*), Bash(git log*), Bash(git branch *), Bash(gh issue view *), Bash(gh issue edit *), Bash(gh issue comment *), Bash(gh issue close *), Bash(gh pr view *), Bash(gh pr list *), Bash(pwsh -Command ./src/scripts/*), Bash(pwsh -Command "./src/scripts/*")
+allowed-tools: Read, Grep, Write, Edit, Bash(git fetch *), Bash(git checkout *), Bash(git switch *), Bash(git pull *), Bash(git add *), Bash(git commit *), Bash(git push *), Bash(git status*), Bash(git diff*), Bash(git log*), Bash(git branch *), Bash(gh issue view *), Bash(gh issue edit *), Bash(gh issue comment *), Bash(gh issue close *), Bash(gh pr view *), Bash(gh pr list *), Bash(gh workflow run *), Bash(gh workflow view *), Bash(gh run list *), Bash(gh run watch *), Bash(gh run view *), Bash(pwsh -Command ./src/scripts/*), Bash(pwsh -Command "./src/scripts/*")
 ---
 
 # Release
@@ -197,6 +197,21 @@ A draft is only visible to maintainers and doesn't create the tag, so it is safe
 4. After Power BI packaging, upload the remaining files with `gh release upload`. `gh` can't find a draft by its `v{N}` tag, so use the `untagged-…` name from the draft's URL: `gh release upload untagged-{hash} release/PowerBI-demo.zip --repo microsoft/finops-toolkit`.
 
 Don't publish the draft. Publishing creates the tag and is done from the checklist.
+
+### Open the release PR
+
+The **Release PR** workflow opens the release PR from `bot/release-v{N}` into `main`. Don't open the PR yourself, and don't merge it. The workflow runs from `dev`, so the prep branch must be merged into `dev` first. If it isn't, tell the user and skip this step.
+
+1. Trigger the workflow:
+
+   ```bash
+   gh workflow run release-pr.yml --repo microsoft/finops-toolkit --ref dev -f dry_run=false
+   ```
+
+2. Find the run ID with `gh run list --repo microsoft/finops-toolkit --workflow release-pr.yml --branch dev --event workflow_dispatch --limit 1 --json databaseId,url`. Wait a few seconds and retry if the new run isn't listed yet.
+3. Run `gh run watch {id} --repo microsoft/finops-toolkit --exit-status` in the background, because the run takes 1 to 2 hours. If it fails, show the failed step from `gh run view {id} --repo microsoft/finops-toolkit --log-failed` and ask whether to investigate or skip.
+4. Get the PR URL with `gh pr list --repo microsoft/finops-toolkit --base main --head bot/release-v{N} --json url,isDraft`. Report the URL.
+5. Remind the user: mark the PR ready for review, get code owner approval, and add the `Status: 🤖 Autopilot` label to start auto-merge. The **Release auto-merge** workflow merges with a merge commit when the required checks pass. Adding `Status: ⛔ Blocked` stops it.
 
 ### Manual steps reminder
 

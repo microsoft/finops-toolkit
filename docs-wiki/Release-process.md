@@ -35,7 +35,7 @@ Once the above requirements have been met, the feature branch can be merged into
 
 ## 🤖 Automated release PR
 
-The [Release PR workflow](../actions/workflows/release-pr.yml) automates every release step that needs no human and no external repo, then opens a draft PR from a `bot/release-v<N>` branch into `main`. A human merges the PR. The workflow never merges, rebases, resets, or force-pushes, and it never pushes to `dev` or `main`.
+The [Release PR workflow](../actions/workflows/release-pr.yml) automates every release step that needs no human and no external repo, then opens a draft PR from a `bot/release-v<N>` branch into `main`. The PR merges with a merge commit after code owner approval. The [Release auto-merge workflow](../actions/workflows/release-automerge.yml) merges it automatically when a human adds the `Status: 🤖 Autopilot` label. The Release PR workflow never merges, rebases, resets, or force-pushes, and it never pushes to `dev` or `main`.
 
 **What it does**
 
@@ -51,11 +51,15 @@ The [Release PR workflow](../actions/workflows/release-pr.yml) automates every r
 2. Run it again with **Dry run** off to push the branch and open the PR.
 3. Complete the manual checklist in the PR body (Power BI packaging, Docs, Bicep Registry, and AQT PRs, GitHub release, announcements).
 4. If `dev` changes, re-run the workflow. It merges `dev` into the existing branch and updates the PR. Boxes you ticked stay ticked. Conflicts on only the `ms.date` line are set to today automatically. For any other conflict, merge `origin/dev` into the branch by hand, push, and re-run.
-5. Mark the PR ready and merge it using **Create a merge commit**. Never squash or rebase.
+5. Mark the PR ready for review. A code owner approves it.
+6. Add the `Status: 🤖 Autopilot` label. The Release auto-merge workflow turns on auto-merge with a merge commit, and GitHub merges when the required checks pass. Never squash or rebase.
+   - To stop the merge, add `Status: ⛔ Blocked` or remove `Status: 🤖 Autopilot`. The workflow turns auto-merge off, and the **No Blocked label** check fails while the Blocked label is on the PR.
+   - The workflow never adds the Autopilot label. A human does.
 
 **Requirements** (repo or org admins configure these)
 
-- Repo setting **Allow merge commits** is on, and any ruleset on `main` allows the merge method. Without it the PR can only be squashed, which breaks history.
+- Repo settings **Allow merge commits** and **Allow auto-merge** are on.
+- A ruleset on `main` that allows only the merge commit method, requires code owner review, and requires the `CI` and `No Blocked label` status checks. Without merge commits the PR can only be squashed, which breaks history.
 - A way to open the PR: the `RELEASE_APP_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret for a GitHub App (contents, pull requests, and issues write; add workflows write only if a push is rejected because `dev` changed a workflow file), or the org setting **Allow GitHub Actions to create and approve pull requests**. Without either, the workflow pushes the branch and fails with a link to open the PR by hand.
 - PRs opened with the default `GITHUB_TOKEN` do not start CI. A GitHub App token does.
 - The `pulls-00-main-branch` policy normally comments and labels PRs into `main` as blocked. It exempts titles like `chore: Release v16 to main`. Confirm that after the first run.
@@ -162,7 +166,7 @@ To test locally, run `src/scripts/New-ReleasePr.ps1 -DryRun`.
          - Ignore any 429 errors from GitHub. These are caused due to all the contributor links that are checked.
       6. Fix any broken links, push changes, and rerun the tool.
 
-   5. Merge to main: run the [Release PR workflow](#-automated-release-pr) and merge the PR it opens using **Create a merge commit**.
+   5. Merge to main: run the [Release PR workflow](#-automated-release-pr). After code owner approval, add the `Status: 🤖 Autopilot` label to the PR it opens. It auto-merges with a merge commit.
 
       > _`Merge-DevBranch main` pushes directly to `dev` and `main`, which branch rules block. Use it only for feature branches._
 

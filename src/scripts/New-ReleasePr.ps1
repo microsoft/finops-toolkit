@@ -14,9 +14,10 @@
     4. Builds the toolkit, runs unit, lint, and toolkit integration tests, and packages release files.
     5. Commits the changes, pushes the prep branch, and opens a PR into main with a manual checklist.
 
-    The command only merges. It never rebases, resets, force-pushes, or merges the PR. A human merges the PR using a
-    merge commit so history is kept. The prep branch is the only branch that is pushed. Neither dev nor main is
-    ever pushed to, so this works with protected branches (unlike Merge-DevBranch, which pushes directly).
+    The command only merges. It never rebases, resets, force-pushes, or merges the PR. The PR merges with a merge
+    commit after code owner approval. The Release auto-merge workflow merges it when a human adds the Autopilot
+    label. The prep branch is the only branch that is pushed. Neither dev nor main is ever pushed to, so this works
+    with protected branches (unlike Merge-DevBranch, which pushes directly).
 
     Re-running the command with the same version merges the latest dev into the existing prep branch, pushes, and
     updates the open PR.
@@ -508,7 +509,7 @@ $body = @"
 🤖 [Release bot] Automated release prep for **$tag** from ``$Source`` ($sourceSha) into ``$Base`` ($baseSha). Created by the $runLine. Tracking issue: $issueLink. Milestone: $milestoneLine.
 
 > [!IMPORTANT]
-> Merge this PR with **Create a merge commit**. Never squash or rebase, or ``$Base`` loses ``$Source`` history. If ``$Source`` changes before you merge, re-run the **Release PR** workflow. It merges ``$Source`` into this branch and updates this PR.
+> This PR merges with a merge commit after code owner approval. Add the ``Status: 🤖 Autopilot`` label to auto-merge it. Never squash or rebase, or ``$Base`` loses ``$Source`` history. If ``$Source`` changes before you merge, re-run the **Release PR** workflow. It merges ``$Source`` into this branch and updates this PR.
 $conflictNote
 ## Automated (done)
 
@@ -544,7 +545,8 @@ $(Format-Items $milestonePrs)
 ## Manual: merge
 
 - [ ] Mark this PR ready for review (it is a draft by default).
-- [ ] Approve and **Create a merge commit**.
+- [ ] Code owner approves.
+- [ ] Add the ``Status: 🤖 Autopilot`` label. The **Release auto-merge** workflow merges with a merge commit when checks pass. Add ``Status: ⛔ Blocked`` to stop it.
 
 ## Manual: after merge
 
