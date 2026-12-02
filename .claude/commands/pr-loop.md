@@ -8,16 +8,16 @@ allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh
 
 Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns diminish. Unsupervised: It never merges, never asks (running it grants git writes on your own PR branch, per `AGENTS.md`), and escalates anything unsure instead of applying it.
 
-**Input:** `$PR_NUMBER`; optional `max-rounds` (default 5; never more than 5, or 8 with `--autopilot`); optional `--autopilot`.
+**Input:** `$PR_NUMBER`; optional `max-rounds` (default and cap: 5, or 8 with `--autopilot`); optional `--autopilot`.
 
-- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update) and at most 8; never exits early, except 🚧 Blocked. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
+- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update): ✅, 📉, and 🔁 can't end the loop before round 2; 🚧 Blocked can. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
 ## Process
 
 1. **Setup.** Verify the PR is open. Running `/pr-loop` grants commit, push, and `dev` sync on this PR's branch if it is your own (per `AGENTS.md`); pass that to each `/pr-update`. On another author's PR, never write: Return the review findings. Create a round ledger: Findings, changes, tests, and escalations per round. `/pr-review` and `/pr-update` each work in their own throwaway worktree, so your checkout stays untouched.
-2. **Title gate.** The PR title must use conventional commits (`type(scope): Summary`), with a clear, sentence-cased summary an end user can understand (Simplified Technical English) and no AI prefix. It becomes the squash commit title. Fix it now if not (`gh pr edit $PR_NUMBER --title`).
+2. **Title gate.** The PR title must use conventional commits (`type(scope): Summary`), with a clear, sentence-cased summary an end user can understand (Simplified Technical English) and no AI prefix. It becomes the squash commit title. Fix it now if not (`gh pr edit $PR_NUMBER --title`), on your own PR only. On another author's PR, report it as a finding.
 3. **Round (repeat):**
-   - **A. Review:** Run `/pr-review $PR_NUMBER --auto` in a fresh subagent so it judges the PR as it stands, not your earlier reasoning. If you can't spawn subagents (you are one), don't review inline: Return the review brief to the parent session and stop. The parent runs the review in a fresh subagent and resumes you with its report.
+   - **A. Review:** Run `/pr-review $PR_NUMBER --auto` in a fresh subagent so it judges the PR as it stands, not your earlier reasoning. Brief: Never leave a pending review; return unsure items in the report. If you can't spawn subagents (you are one), don't review inline: Return the review brief to the parent session and stop. The parent runs the review in a fresh subagent and resumes you with its report.
    - **B. Update:** Run `/pr-update $PR_NUMBER --auto` in this session. Skip only if A reported no findings.
    - **Bug-fix rule:** Every bug fix must come with a test that fails before the fix and passes after (show both runs). No such test, no fix: Escalate it.
    - **Tests must pass** before a round closes.
@@ -31,7 +31,8 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
 5. **Autopilot gate** (`--autopilot` only, after the loop fully ends). Add the label only if all are true:
    - A fresh `/pr-review $PR_NUMBER --auto` subagent on the final head (after the last update) reports zero findings.
    - No escalations and no 🚧 Blocked in any round.
-   - CI is green (`gh pr checks $PR_NUMBER`: all pass, none pending).
+   - Your own PR (on another author's PR: `Autopilot: n/a`).
+   - CI is green: Wait with `gh pr checks $PR_NUMBER --watch` (at most 30 minutes), then all pass, none pending.
    - You have write access (`gh api repos/{owner}/{repo} --jq .permissions.push` is `true`).
    - Your own judgment: No blocker, unresolved escalation, or major issue left. Refuse on any doubt, even after a clean last round.
      All true: `gh pr edit $PR_NUMBER --add-label "Status: 🤖 Autopilot"`. Otherwise skip and give the reason in the exit line.

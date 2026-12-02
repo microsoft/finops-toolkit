@@ -74,7 +74,7 @@ Also tag each: **agree** (feedback is valid, fix is clear), **disagree** (push b
 
 Only if files changed. Nothing is posted until this step succeeds, so a blocked run leaves every thread unanswered and a rerun picks them all up again.
 
-1. Both modes need explicit approval before `git commit` and `git push`, per `AGENTS.md`. Default: Summarize the changes and ask (AskUserQuestion). `--auto`: Use the approval the caller passed in, or ask; if you can't get approval, return "Blocked: Needs approval to commit/push" with the staged diff summary and the worktree path.
+1. Both modes need explicit approval before `git commit` and `git push`, per `AGENTS.md`. Default: Summarize the changes and ask (AskUserQuestion). `--auto`: Use the approval the caller passed in; never ask. Without it, return "Blocked: Needs approval to commit/push" with the staged diff summary and the worktree path.
 2. Stage only the files you changed. Commit title: Conventional commits with a clear, sentence-cased summary an end user can understand (Simplified Technical English), no AI prefix. Add the AI attribution trailer.
 3. Commit and push:
 
