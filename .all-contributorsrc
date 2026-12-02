@@ -1080,6 +1080,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "renatocamara",
+      "name": "Renato Camara",
+      "avatar_url": "https://avatars.githubusercontent.com/u/833283?v=4",
+      "profile": "https://renatocamara.net",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "commitType": "docs",
