@@ -10,7 +10,7 @@ Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns dimini
 
 **Input:** `$PR_NUMBER`; optional `max-rounds` (default and cap: 5, or 8 with `--autopilot`; at least 2 with `--autopilot`); optional `--autopilot`.
 
-- `--autopilot`: Implies `--auto` (no prompts). Runs at least 2 full rounds (review then update): ✅, 📉, and 🔁 can't end the loop before round 2; 🚧 Blocked can. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
+- `--autopilot`: Runs at least 2 full rounds (review then update): ✅, 📉, and 🔁 can't end the loop before round 2; 🚧 Blocked can. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
 ## Process
 
