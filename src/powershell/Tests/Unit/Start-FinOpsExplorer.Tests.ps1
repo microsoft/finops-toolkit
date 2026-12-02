@@ -16,17 +16,17 @@ InModuleScope 'FinOpsToolkit' {
 
         Context 'File dependencies' {
             It 'Should have the Explorer launcher' {
-                $tuiPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1'
+                $tuiPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1'
                 Test-Path -Path $tuiPath | Should -BeTrue
             }
 
             It 'Should have the Explorer module loader' {
-                $psm1Path = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
+                $psm1Path = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
                 Test-Path -Path $psm1Path | Should -BeTrue
             }
 
             It 'Should have all scanner module files' {
-                $modulesPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/modules'
+                $modulesPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/modules'
                 $modules = Get-ChildItem -Path $modulesPath -Filter '*.ps1'
                 # Exact count so a deleted scanner fails the build instead of
                 # silently passing a loose lower bound.
@@ -34,8 +34,8 @@ InModuleScope 'FinOpsToolkit' {
             }
 
             It 'Should dot-source every scanner module file from the loader' {
-                $psm1Path = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-                $modulesPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/modules'
+                $psm1Path = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+                $modulesPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/modules'
                 $loader = Get-Content -Path $psm1Path -Raw
                 foreach ($m in (Get-ChildItem -Path $modulesPath -Filter '*.ps1')) {
                     $loader | Should -Match ([regex]::Escape($m.Name))
@@ -60,7 +60,7 @@ InModuleScope 'FinOpsToolkit' {
 
             It 'Rejects Windows PowerShell 5.1 before scanning through <Command>' -Skip:(-not $IsWindows) -ForEach @(
                 @{ Command = 'Start-FinOpsExplorer'; Script = '../../Public/Start-FinOpsExplorer.ps1' }
-                @{ Command = 'Invoke-FinOpsMultitool'; Script = '../../Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1' }
+                @{ Command = 'Invoke-FinOpsExplorer'; Script = '../../Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1' }
             ) {
                 $entryPath = (Join-Path $PSScriptRoot $Script).Replace("'", "''")
                 $scriptText = @"
@@ -72,7 +72,7 @@ try {
 }
 catch {
     if (`$_.Exception.Message -notmatch 'requires PowerShell 7.*pwsh.*No scan was started') { throw }
-    if (Get-Module FinOpsMultitool) { throw 'The scan module was loaded in the unsupported host.' }
+    if (Get-Module FinOpsExplorer) { throw 'The scan module was loaded in the unsupported host.' }
     if (Get-Variable FinOpsResults -Scope Global -ErrorAction SilentlyContinue) { throw 'The unsupported host started a scan.' }
     'Rejected before scanning'
 }
@@ -118,9 +118,9 @@ catch {
             BeforeEach {
                 $fixtureRoot = Join-Path $TestDrive 'launcher'
                 [void](New-Item -ItemType Directory -Path $fixtureRoot -Force)
-                $fixtureLauncher = Join-Path $fixtureRoot 'Invoke-FinOpsMultitool.ps1'
+                $fixtureLauncher = Join-Path $fixtureRoot 'Invoke-FinOpsExplorer.ps1'
                 @'
-function Invoke-FinOpsMultitool {
+function Invoke-FinOpsExplorer {
     [CmdletBinding()]
     param(
         [string]$SubscriptionId,
@@ -142,7 +142,7 @@ function Invoke-FinOpsMultitool {
 }
 '@ | Set-Content -LiteralPath $fixtureLauncher -Encoding utf8
                 Mock Join-Path { [System.IO.Path]::Combine([string]$Path, [string]$ChildPath) }
-                Mock Join-Path { $fixtureRoot } -ParameterFilter { $ChildPath -eq '../Private/FinOpsMultitool' }
+                Mock Join-Path { $fixtureRoot } -ParameterFilter { $ChildPath -eq '../Private/FinOpsExplorer' }
             }
 
             It 'Forwards the complete public call to the launcher for <Source>' -ForEach @(
@@ -194,7 +194,7 @@ function Invoke-FinOpsMultitool {
 
         Context 'Accessible console selection' {
             BeforeEach {
-                $tuiPath = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1'
+                $tuiPath = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1'
                 $tuiAst = [Management.Automation.Language.Parser]::ParseFile($tuiPath, [ref]$null, [ref]$null)
                 foreach ($definition in $tuiAst.FindAll({
                             param($node)
@@ -222,8 +222,8 @@ function Invoke-FinOpsMultitool {
 
         Context 'Public source smoke tests' {
             BeforeAll {
-                $script:RealMultitoolRoot = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool'
-                Import-Module (Join-Path $script:RealMultitoolRoot 'FinOpsMultitool.psm1') -Force -Global
+                $script:RealExplorerRoot = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer'
+                Import-Module (Join-Path $script:RealExplorerRoot 'FinOpsExplorer.psm1') -Force -Global
             }
 
             BeforeEach {
@@ -250,18 +250,18 @@ function Invoke-FinOpsMultitool {
                 }
                 Mock Set-AzContext { }
                 Mock Search-AzGraph { @() }
-                Mock Resolve-CostMgId -ModuleName FinOpsMultitool { $null }
-                Mock Get-PlainAccessToken -ModuleName FinOpsMultitool { 'test-token' }
-                Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Unexpected external HTTP request.' }
-                Mock Invoke-WebRequest -ModuleName FinOpsMultitool { throw 'Unexpected external HTTP request.' }
+                Mock Resolve-CostMgId -ModuleName FinOpsExplorer { $null }
+                Mock Get-PlainAccessToken -ModuleName FinOpsExplorer { 'test-token' }
+                Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Unexpected external HTTP request.' }
+                Mock Invoke-WebRequest -ModuleName FinOpsExplorer { throw 'Unexpected external HTTP request.' }
                 Mock Read-FinOpsHubData { throw 'Kusto smoke tests must not fall back to storage.' }
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                     if ($Path -notlike '/subscriptions/11111111-1111-1111-1111-111111111111/*') { throw 'Unexpected query scope.' }
                     $amount = if ($Path -like '*forecast*') { 150.0 } else { 100.0 }
                     $content = @{ properties = @{ columns = @(@{ name = 'Cost' }, @{ name = 'Currency' }); rows = @(, @($amount, 'USD')) } } | ConvertTo-Json -Depth 8
                     [pscustomobject]@{ StatusCode = 200; Content = $content }
                 }
-                Mock Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool {
+                Mock Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer {
                     $validation = [pscustomobject]@{ _CostValidation = $true; _InvalidCosts = 0; _CurrencyCount = 1; _SourceRows = 1; _MissingSubscriptions = 0 }
                     $rows = if ($Query.Contains('ResourcePath = ResourceId')) {
                         @([pscustomobject]@{ Actual = 100.0; Currency = 'USD'; Subscription = 'Test subscription'; ResourcePath = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/test/providers/Microsoft.Compute/disks/test'; ResourceType = 'microsoft.compute/disks'; ResourceGroup = 'test' })
@@ -286,7 +286,7 @@ function Invoke-FinOpsMultitool {
             }
 
             AfterAll {
-                Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+                Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
             }
 
             It 'Completes an accessible launch with NonInteractive set to <Unattended>' -Tag 'AccessibleMode' -ForEach @(
@@ -371,20 +371,20 @@ function Invoke-FinOpsMultitool {
                 }
                 if ($Source -eq 'API') {
                     $rows[0].Forecast | Should -Be '150'
-                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 2 -Exactly
-                    Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
+                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 2 -Exactly
+                    Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
                 }
                 else {
                     $rows[0].ForecastSource | Should -Be 'Unavailable'
                     Get-Content (Join-Path $reportPath 'FinOpsReport.html') -Raw | Should -Match ([regex]::Escape("Cost data: FinOps Hub ($HubUri, Hub)"))
                     Should -Invoke Search-AzGraph -Times 0 -Exactly
-                    Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 3 -Exactly -ParameterFilter {
+                    Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 3 -Exactly -ParameterFilter {
                         $ClusterUri -eq $HubUri -and $Database -eq 'Hub' -and $Query.Contains('11111111-1111-1111-1111-111111111111')
                     }
-                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                 }
                 $tokenCalls = if ($NeedsToken) { 3 } else { 0 }
-                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsMultitool -Times $tokenCalls -Exactly
+                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsExplorer -Times $tokenCalls -Exactly
                 Should -Invoke Read-FinOpsHubData -Times 0 -Exactly
             }
 
@@ -394,7 +394,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = if ($Preselected) { 'https://unused.example.kusto.windows.net' } else { $null }
                 Set-Variable -Name NonInteractive -Value $Unattended -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole', 'Test-FinOpsRichConsole')
@@ -427,7 +427,7 @@ function Invoke-FinOpsMultitool {
             It 'Keeps readable export choices and summarizes inaccessible storage without asking for a container' -Tag 'AutomaticExportDiscovery' {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Write-FinOpsConsole', 'Read-FinOpsAnswer') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 Mock Read-FinOpsAnswer { '1' }
                 Mock Find-CostExport { @() }
@@ -454,7 +454,7 @@ function Invoke-FinOpsMultitool {
                 # never be gated behind an empty definition result.
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Write-FinOpsConsole', 'Read-FinOpsAnswer') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 Mock Read-FinOpsAnswer { '2' }
                 Mock Find-CostExport {
@@ -482,7 +482,7 @@ function Invoke-FinOpsMultitool {
                 $candidateFormat = $Format
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 Mock Find-CostExport {
                     for ($candidateIndex = 0; $candidateIndex -lt $candidateTotal; $candidateIndex++) {
@@ -497,7 +497,7 @@ function Invoke-FinOpsMultitool {
                 { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Export } | Should -Throw $Expected
 
                 Should -Invoke Get-CostExportData -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Read-Host -Times 0 -Exactly
                 if ($WrongTenant) { Should -Invoke Find-CostExport -Times 0 -Exactly; Should -Invoke Find-CostExportFromStorage -Times 0 -Exactly }
             }
@@ -511,7 +511,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 $answerQueue = [Collections.Generic.Queue[string]]::new([string[]]$Answers)
                 Mock Read-FinOpsAnswer { if ($answerQueue.Count) { $answerQueue.Dequeue() } else { throw 'Unexpected prompt.' } }
@@ -545,7 +545,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $Unattended -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 $answerQueue = [Collections.Generic.Queue[string]]::new([string[]]$Answers)
                 Mock Read-FinOpsAnswer { if ($answerQueue.Count) { $answerQueue.Dequeue() } else { throw 'Unexpected prompt.' } }
@@ -579,7 +579,7 @@ function Invoke-FinOpsMultitool {
                 @{ ReadFails = $false; Partial = $true }
             ) {
                 $readFailure = $ReadFails
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Invoke-SelectedScans', 'Write-SectionHeader', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 Mock Get-CostExportData {
                     if ($readFailure) { throw 'Synthetic export part could not be read; coverage is incomplete.' }
@@ -623,8 +623,8 @@ function Invoke-FinOpsMultitool {
                 $result['_error_Get-UnitEconomics'] | Should -Match 'not supported.*export'
                 Should -Invoke Get-CostExportData -Times 1 -Exactly
                 foreach ($scan in @('Get-CostData', 'Get-ResourceCosts', 'Get-CostByTag', 'Get-CostTrend', 'Get-UnitEconomics')) { Should -Invoke $scan -Times 0 -Exactly }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Runs the public launcher from an ordinary export without a Hub or live cost query' -Tag 'GenericExportRunner' {
@@ -646,8 +646,8 @@ function Invoke-FinOpsMultitool {
                 $rows[0].Actual | Should -Be '125'
                 $rows[0].ForecastSource | Should -Be 'Unavailable'
                 Get-Content -LiteralPath (Join-Path $run 'FinOpsReport.html') -Raw | Should -Match 'Cost Management export \(example-export\)'
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Search-AzGraph -Times 0 -Exactly
                 Should -Invoke Read-Host -Times 0 -Exactly
             }
@@ -665,7 +665,7 @@ function Invoke-FinOpsMultitool {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name Accessible -Value $true -Scope Local
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             param($node)
                             $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
@@ -683,8 +683,8 @@ function Invoke-FinOpsMultitool {
                 { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions } | Should -Throw '*No valid data source was selected*'
 
                 Should -Invoke Read-Host -Times $PromptCount -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Read-FinOpsHubData -Times 0 -Exactly
             }
 
@@ -698,7 +698,7 @@ function Invoke-FinOpsMultitool {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name Accessible -Value $false -Scope Local
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in @('Select-DataSource', 'Test-FinOpsRichConsole', 'Read-FinOpsAnswer', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 $answerQueue = [Collections.Generic.Queue[string]]::new([string[]]$Answers)
                 Mock Read-FinOpsAnswer { if ($answerQueue.Count) { $answerQueue.Dequeue() } else { throw 'Unexpected prompt.' } }
@@ -721,7 +721,7 @@ function Invoke-FinOpsMultitool {
             It 'Preserves the interactive Kusto choice without rediscovering the provider' -Tag 'SourceSelectionIsolation' {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Read-FinOpsAnswer', 'Invoke-SelectedScans', 'Write-SectionHeader', 'Write-FinOpsConsole')
@@ -753,7 +753,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $Unattended -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole')
@@ -784,7 +784,7 @@ function Invoke-FinOpsMultitool {
                 Should -Invoke Get-AzSubscription -Times 0 -Exactly
                 Should -Invoke Set-AzContext -Times 0 -Exactly
                 Should -Invoke Connect-AzAccount -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Maps source choice <Answer> to <ExpectedSource> when a Hub is <HubState>' -Tag 'SourceSelectionIsolation' -ForEach @(
@@ -797,7 +797,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole')
@@ -823,7 +823,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Write-FinOpsConsole')
@@ -856,12 +856,12 @@ function Invoke-FinOpsMultitool {
                 Should -Invoke Set-AzContext -Times 0 -Exactly
                 Should -Invoke Connect-AzAccount -Times 0 -Exactly
                 Should -Invoke Search-AzGraph -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Rejects a subscription returned for another tenant before switching context' -Tag 'SourceSelectionIsolation' {
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-Subscription', 'Write-FinOpsConsole')
@@ -884,7 +884,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Write-FinOpsConsole')
@@ -907,7 +907,7 @@ function Invoke-FinOpsMultitool {
                 @{ ContextState = 'changed'; InitialTenant = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; EnumeratingTenant = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' }
             ) {
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-Subscription', 'Write-FinOpsConsole')
@@ -933,7 +933,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Write-FinOpsConsole')
@@ -950,7 +950,7 @@ function Invoke-FinOpsMultitool {
                 { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Hub } |
                 Should -Throw '*discovery is incomplete*429*'
 
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Read-Host -Times 0 -Exactly
             }
 
@@ -960,7 +960,7 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = 'https://unused.example.test'
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Write-FinOpsConsole')
@@ -982,14 +982,14 @@ function Invoke-FinOpsMultitool {
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $false -Scope Local
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Select-DataSource', 'Read-FinOpsAnswer', 'Write-FinOpsConsole', 'Invoke-SelectedScans', 'Write-SectionHeader')
                         }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
                 Mock Read-FinOpsAnswer { '1' }
                 Mock Search-AzGraph { [pscustomobject]@{ name = 'test-hub'; resourceGroup = 'test'; subscriptionId = '11111111-1111-1111-1111-111111111111' } }
-                Mock Search-AzGraphSafe -ModuleName FinOpsMultitool { throw 'Synthetic Kusto discovery HTTP 429.' }
+                Mock Search-AzGraphSafe -ModuleName FinOpsExplorer { throw 'Synthetic Kusto discovery HTTP 429.' }
                 if ($ProviderThrows) {
                     Mock Resolve-FOHubProvider { throw 'Synthetic provider resolver exception.' }
                 }
@@ -1017,7 +1017,7 @@ function Invoke-FinOpsMultitool {
                     Should -Invoke Resolve-FOHubProvider -Times 1 -Exactly
                 }
                 Should -Invoke Set-AzContext -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Handles runner provider exceptions with <Scenario>' -Tag 'SourceSelectionIsolation', 'MergeBlockerDiscovery' -ForEach @(
@@ -1026,7 +1026,7 @@ function Invoke-FinOpsMultitool {
                 @{ Scenario = 'no selected Hub storage'; HasStorage = $false; ConfiguredUri = $null; ExpectedFallback = $false }
             ) {
                 $env:FINOPS_HUB_KUSTO_URI = $ConfiguredUri
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Invoke-SelectedScans', 'Write-SectionHeader', 'Write-FinOpsConsole')
@@ -1052,8 +1052,8 @@ function Invoke-FinOpsMultitool {
                     Should -Invoke Read-FinOpsHubData -Times 0 -Exactly
                 }
                 Should -Invoke Resolve-FOHubProvider -Times 1 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Connect-AzAccount -Times 0 -Exactly
                 Should -Invoke Set-AzContext -Times 0 -Exactly
             }
@@ -1071,7 +1071,7 @@ function Invoke-FinOpsMultitool {
                     if ($Subscription -contains '22222222-2222-2222-2222-222222222222') { throw 'Synthetic discovery HTTP 429.' }
                     @()
                 }
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                     if ($Path -notmatch '^/subscriptions/(11111111-1111-1111-1111-111111111111|22222222-2222-2222-2222-222222222222)/') { throw 'Unexpected query scope.' }
                     $amount = if ($Path -like '*forecast*') { 150.0 } else { 100.0 }
                     $content = @{ properties = @{ columns = @(@{ name = 'Cost' }, @{ name = 'Currency' }); rows = @(, @($amount, 'USD')) } } | ConvertTo-Json -Depth 8
@@ -1091,8 +1091,8 @@ function Invoke-FinOpsMultitool {
                 $rows | Where-Object { $_.Actual -ne '100' } | Should -BeNullOrEmpty
                 Get-Content -LiteralPath (Join-Path $runs[0].FullName 'FinOpsReport.html') -Raw | Should -Match 'Cost data: Cost Management API'
                 Should -Invoke Get-AzSubscription -Times 1 -Exactly -ParameterFilter { $TenantId -eq 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 4 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 4 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Set-AzContext -Times 0 -Exactly
                 Should -Invoke Connect-AzAccount -Times 0 -Exactly
             }
@@ -1110,7 +1110,7 @@ function Invoke-FinOpsMultitool {
                 $run = @(Get-ChildItem -LiteralPath $reportRoot -Directory)[0].FullName
                 (Get-Content -LiteralPath (Join-Path $run 'FinOpsReport.html') -Raw).Contains('Cost data: Cost Management API') | Should -BeTrue
                 Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { "$Object" -match 'Hub discovery is incomplete' }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 2 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 2 -Exactly
                 Should -Invoke Get-AzTenant -Times 0 -Exactly
                 Should -Invoke Connect-AzAccount -Times 0 -Exactly
             }
@@ -1140,7 +1140,7 @@ function Invoke-FinOpsMultitool {
                 @{ Outcome = 'fails'; FailScan = $true }
             ) {
                 $shouldFail = $FailScan
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $launcherAst.FindAll({
                             $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                             $args[0].Name -in @('Invoke-SelectedScans', 'Write-SectionHeader', 'Write-FinOpsConsole')
@@ -1173,9 +1173,9 @@ function Invoke-FinOpsMultitool {
                 Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-TagInventory -DataSource GraphOnly -OutputPath (Join-Path $TestDrive 'graph-only') -NonInteractive -ErrorAction Stop
 
                 Should -Invoke Get-TagInventory -Times 1 -Exactly
-                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
-                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
+                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Read-FinOpsHubData -Times 0 -Exactly
             }
 
@@ -1198,7 +1198,7 @@ function Invoke-FinOpsMultitool {
 
                 foreach ($command in @('Get-BudgetHistory', 'Get-BudgetStatus', 'Get-CostTrend', 'Get-UnitEconomics', 'Get-AIWorkloadMetrics', 'Get-MaccCommitment')) { Should -Invoke $command -Times 0 -Exactly }
                 Should -Invoke Get-TagInventory -Times 1 -Exactly
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Requires an existing sign-in for noninteractive runs' {
@@ -1217,7 +1217,7 @@ function Invoke-FinOpsMultitool {
                 Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-OrphanedResources -DataSource GraphOnly -OutputPath (Join-Path $TestDrive 'graph-orphans') -NonInteractive -ErrorAction Stop
 
                 Should -Invoke Get-OrphanedResources -Times 1 -Exactly -ParameterFilter { $SkipCost }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Rejects an unavailable explicit Hub rather than silently selecting API' {
@@ -1226,7 +1226,7 @@ function Invoke-FinOpsMultitool {
                 { Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-CostData -DataSource Hub -NonInteractive -ErrorAction Stop } |
                 Should -Throw '*No FinOps hub*'
 
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Keeps scan results in memory when the export destination is unsafe' {
@@ -1255,10 +1255,10 @@ function Invoke-FinOpsMultitool {
             ) {
                 $entryCommand = 'Start-FinOpsExplorer'
                 if ($Entry -eq 'private') {
-                    $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealMultitoolRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
-                    $launcher = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-FinOpsMultitool' }, $true)
+                    $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
+                    $launcher = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-FinOpsExplorer' }, $true)
                     . ([scriptblock]::Create($launcher.Extent.Text))
-                    $entryCommand = 'Invoke-FinOpsMultitool'
+                    $entryCommand = 'Invoke-FinOpsExplorer'
                 }
                 Mock Import-Module { throw 'Module import must not be reached.' }
 
@@ -1344,7 +1344,7 @@ function Invoke-FinOpsMultitool {
                 Mock Get-PolicyInventory {
                     [pscustomobject]@{ Assignments = $fixtureAssignments; AssignmentCount = $fixtureAssignments.Count; CoverageIncomplete = $false; HasComplianceData = $false }
                 }
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'Direct policy fixtures must not query Azure.' }
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'Direct policy fixtures must not query Azure.' }
 
                 Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-PolicyRecommendations -DataSource API -OutputPath $reportRoot -NonInteractive -ErrorAction Stop
 
@@ -1359,7 +1359,7 @@ function Invoke-FinOpsMultitool {
                 foreach ($reportName in @('FinOpsReport.html', 'ScanSummary.txt')) {
                     Get-Content -LiteralPath (Join-Path $run $reportName) -Raw | Should -Not -Match 'Cannot bind argument|No policies are assumed missing'
                 }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                 Should -Invoke Read-Host -Times 0 -Exactly
             }
 
@@ -1417,7 +1417,7 @@ function Invoke-FinOpsMultitool {
                     if ($fixtureInventoryState -eq 'failed') { throw 'Synthetic budget inventory failed.' }
                     [pscustomobject]@{ Budgets = $fixtureBudgets; TotalBudgets = $fixtureBudgets.Count; HasData = ($fixtureBudgets.Count -gt 0); CoverageIncomplete = $fixtureIncomplete; Sampled = ($fixtureInventoryState -eq 'sampled empty'); Note = $(if ($fixtureIncomplete) { 'Synthetic budget inventory is incomplete.' } else { $null }) }
                 }
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'History must use the complete cached fixture.' }
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'History must use the complete cached fixture.' }
 
                 Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-BudgetHistory -DataSource API -OutputPath $reportRoot -NonInteractive -ErrorAction Stop
 
@@ -1445,7 +1445,7 @@ function Invoke-FinOpsMultitool {
                     else { $results['Get-BudgetHistory'].CoverageIncomplete | Should -Not -Contain $true }
                 }
                 else { $csv.Status | Should -Be 'No data'; $summary | Should -Match 'Budget History: No data' }
-                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Preserves a caught payload-scan error in every report format' {
@@ -1472,7 +1472,7 @@ function Invoke-FinOpsMultitool {
             It 'Reports an incomplete AI inventory as an error in every report format' {
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 $reportRoot = Join-Path $TestDrive 'failed-ai-inventory'
-                Mock Invoke-AzGraphQueryPage -ModuleName FinOpsMultitool {
+                Mock Invoke-AzGraphQueryPage -ModuleName FinOpsExplorer {
                     if (-not $SkipToken) { return [pscustomobject]@{ Data = @('partial'); SkipToken = 'next'; Count = 1 } }
                     $null
                 }
@@ -1491,7 +1491,7 @@ function Invoke-FinOpsMultitool {
                 $html | Should -Match 'AI workload inventory is incomplete'
                 $html | Should -Not -Match 'No AI workloads detected'
                 Get-Content -LiteralPath (Join-Path $runs[0].FullName 'ScanSummary.txt') -Raw | Should -Match 'ERROR: AI workload inventory is incomplete'
-                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsMultitool -Times 0 -Exactly
+                Should -Invoke Get-PlainAccessToken -ModuleName FinOpsExplorer -Times 0 -Exactly
             }
 
             It 'Keeps selected-source failure details for <Mode>' -ForEach @(
@@ -1509,8 +1509,8 @@ function Invoke-FinOpsMultitool {
                     Mock Resolve-FOHubProvider { @{ Found = $false } }
                 }
                 Mock Read-FinOpsHubData { throw '403 Forbidden: storage fixture.' }
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw '403 Forbidden: API fixture.' }
-                Mock Invoke-FOHubKustoQuery -ModuleName FinOpsMultitool { @{ Ok = $false; Rows = @(); Error = '403 Forbidden: Kusto fixture.' } }
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw '403 Forbidden: API fixture.' }
+                Mock Invoke-FOHubKustoQuery -ModuleName FinOpsExplorer { @{ Ok = $false; Rows = @(); Error = '403 Forbidden: Kusto fixture.' } }
 
                 Start-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-CostData -DataSource $Source -OutputPath $reportPath -NonInteractive -ErrorAction Stop
 
@@ -1533,7 +1533,7 @@ function Invoke-FinOpsMultitool {
                 Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { "$Object" -match "Required role:\s+$([regex]::Escape($ExpectedRole))" }
                 Should -Invoke Read-Host -Times 0 -Exactly
                 if ($Source -eq 'Hub') {
-                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+                    Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
                     $html | Should -Not -Match 'Cost Management Reader'
                 }
             }
@@ -1570,14 +1570,14 @@ function Invoke-FinOpsMultitool {
             # PowerShell names are case-insensitive. Assigning a different type to it
             # throws ValidationMetadataException at runtime and breaks every code path,
             # which unit tests that never enter the main flow will not catch.
-            It 'Should not assign to any validated parameter of Invoke-FinOpsMultitool' {
-                $tuiPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1'
+            It 'Should not assign to any validated parameter of Invoke-FinOpsExplorer' {
+                $tuiPath = Join-Path -Path $PSScriptRoot -ChildPath '../../Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1'
                 $ast = [System.Management.Automation.Language.Parser]::ParseFile($tuiPath, [ref]$null, [ref]$null)
 
                 $fn = $ast.FindAll({
                         param($n)
                         $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-                        $n.Name -eq 'Invoke-FinOpsMultitool'
+                        $n.Name -eq 'Invoke-FinOpsExplorer'
                     }, $true) | Select-Object -First 1
                 $fn | Should -Not -BeNullOrEmpty
 

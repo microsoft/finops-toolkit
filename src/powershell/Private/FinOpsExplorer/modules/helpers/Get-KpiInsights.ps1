@@ -24,7 +24,7 @@ param()
 #   Add-KpiInsights      enrich a tool result in place (server-side)
 #   Get-KpiExploration   browse the catalog (explore_finops_kpis tool)
 #
-# Usage: dot-sourced by FinOpsMultitool.psm1
+# Usage: dot-sourced by FinOpsExplorer.psm1
 ###########################################################################
 
 $script:KpiCatalog = $null

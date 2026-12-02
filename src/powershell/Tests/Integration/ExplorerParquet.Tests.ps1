@@ -1,6 +1,6 @@
-﻿Describe 'FinOps Explorer real Parquet integration' -Tag 'MultitoolLocal' {
+﻿Describe 'FinOps Explorer real Parquet integration' -Tag 'ExplorerLocal' {
     BeforeAll {
-        $script:ParquetHelper = (Resolve-Path (Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/modules/helpers/Read-FinOpsHubData.ps1')).Path
+        $script:ParquetHelper = (Resolve-Path (Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/modules/helpers/Read-FinOpsHubData.ps1')).Path
         $script:ParquetCache = Join-Path $TestDrive 'reader-cache'
         $script:ParquetFixture = Join-Path $TestDrive 'synthetic-focus.parquet'
         $script:ColdProcessId = $null

@@ -8,25 +8,25 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        Import-Module (Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1') -Force
+        Import-Module (Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1') -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     BeforeEach {
-        Mock Write-Host -ModuleName FinOpsMultitool { }
-        Mock Write-Progress -ModuleName FinOpsMultitool { }
-        Mock Get-AzContext -ModuleName FinOpsMultitool { throw 'Result fixtures must not read an Azure context.' }
-        Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Result fixtures must not send HTTP requests.' }
-        Mock Invoke-WebRequest -ModuleName FinOpsMultitool { throw 'Result fixtures must not send HTTP requests.' }
-        InModuleScope FinOpsMultitool { Reset-CostMgScope }
+        Mock Write-Host -ModuleName FinOpsExplorer { }
+        Mock Write-Progress -ModuleName FinOpsExplorer { }
+        Mock Get-AzContext -ModuleName FinOpsExplorer { throw 'Result fixtures must not read an Azure context.' }
+        Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Result fixtures must not send HTTP requests.' }
+        Mock Invoke-WebRequest -ModuleName FinOpsExplorer { throw 'Result fixtures must not send HTTP requests.' }
+        InModuleScope FinOpsExplorer { Reset-CostMgScope }
     }
 
     Context 'Selected subscription scope' {
         It 'Limits management-group savings to the selected subscriptions' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'fixture-group' }
                 Mock Search-AzGraphSafe {
                     if ($Query -match 'resourcecontainers') {
@@ -80,7 +80,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Queries savings per subscription when the management group misses a selected subscription' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'fixture-group' }
                 Mock Search-AzGraphSafe {
                     if ($Query -match 'resourcecontainers') {
@@ -113,7 +113,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Computes unit costs from every selected subscription when the management group is partial' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'child-group' }
                 Mock Get-VmSizeCapability { [pscustomobject]@{ VCpu = 1; MemGb = 4 } }
                 Mock Search-AzGraphSafe {
@@ -144,7 +144,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Keeps unattributed hub charges with their own subscription' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ SubAccountId = '/subscriptions/11111111-1111-1111-1111-111111111111'; SubAccountName = 'A'; ResourceId = ''; ResourceType = 'unattributed'; x_ResourceGroupName = ''; BilledCost = 100; BillingCurrency = 'USD'; ChargePeriodStart = '2026-09-01'; ChargePeriodEnd = '2026-09-02' }
                     [pscustomobject]@{ SubAccountId = '/subscriptions/22222222-2222-2222-2222-222222222222'; SubAccountName = 'B'; ResourceId = ''; ResourceType = 'unattributed'; x_ResourceGroupName = ''; BilledCost = 900; BillingCurrency = 'USD'; ChargePeriodStart = '2026-09-01'; ChargePeriodEnd = '2026-09-02' }
@@ -163,7 +163,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'the account that owns the subscription'; Owner = '11111111-1111-1111-1111-111111111111'; BillingOwner = 'single-account'; Confirmed = $true }
             @{ Scenario = 'unreadable membership'; Owner = $null; BillingOwner = $null; Confirmed = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Owner = $Owner; BillingOwner = $BillingOwner; Confirmed = $Confirmed } {
+            InModuleScope FinOpsExplorer -Parameters @{ Owner = $Owner; BillingOwner = $BillingOwner; Confirmed = $Confirmed } {
                 param($Owner, $BillingOwner, $Confirmed)
                 $fixtureOwner = $Owner
                 $fixtureBillingOwner = $BillingOwner
@@ -204,7 +204,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Agreement = 'EnterpriseAgreement' }
             @{ Agreement = 'MicrosoftCustomerAgreement' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Agreement = $Agreement } {
+            InModuleScope FinOpsExplorer -Parameters @{ Agreement = $Agreement } {
                 param($Agreement)
                 $ownerAgreement = $Agreement
                 Mock Invoke-AzRestMethodWithRetry {
@@ -240,7 +240,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'a selected subscription has no ID'; DiscoveryFails = $false; Selected = @([pscustomobject]@{ Name = 'Missing ID' }) }
             @{ Scenario = 'a selected subscription has a blank ID'; DiscoveryFails = $false; Selected = @([pscustomobject]@{ Id = ' '; Name = 'Blank ID' }) }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ DiscoveryFails = $DiscoveryFails; Selected = $Selected } {
+            InModuleScope FinOpsExplorer -Parameters @{ DiscoveryFails = $DiscoveryFails; Selected = $Selected } {
                 param($DiscoveryFails, $Selected)
                 Mock Get-AzSubscription {
                     if ($DiscoveryFails) { throw 'Subscription discovery denied.' }
@@ -267,7 +267,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Queries resource costs per subscription when the management group misses a selected subscription' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'child-group' }
                 Mock Search-AzGraphSafe {
                     if ($Query -match 'resourcecontainers') {
@@ -311,7 +311,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'cost data without a verified forecast'; ActualAmount = 100; ActualCurrency = 'USD'; ForecastCurrency = 'USD'; ForecastAmount = 180; ExpectedForecast = 180; ExpectedSource = 'Forecast'; CostData = @{ Actual = 100; Forecast = 100; ForecastSource = 'Actual'; Currency = 'USD' }; ForecastCalls = 1 }
             @{ Scenario = 'unavailable cost data'; ActualAmount = 100; ActualCurrency = 'USD'; ForecastCurrency = 'USD'; ForecastAmount = 180; ExpectedForecast = 180; ExpectedSource = 'Forecast'; CostData = @{ Actual = $null; Forecast = $null; ForecastSource = 'Unavailable'; Currency = $null }; ForecastCalls = 1 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ActualAmount = $ActualAmount; ActualCurrency = $ActualCurrency; ForecastCurrency = $ForecastCurrency; ForecastAmount = $ForecastAmount; ExpectedForecast = $ExpectedForecast; ExpectedSource = $ExpectedSource; CostData = $CostData; ForecastCalls = $ForecastCalls } {
+            InModuleScope FinOpsExplorer -Parameters @{ ActualAmount = $ActualAmount; ActualCurrency = $ActualCurrency; ForecastCurrency = $ForecastCurrency; ForecastAmount = $ForecastAmount; ExpectedForecast = $ExpectedForecast; ExpectedSource = $ExpectedSource; CostData = $CostData; ForecastCalls = $ForecastCalls } {
                 param($ActualAmount, $ActualCurrency, $ForecastCurrency, $ForecastAmount, $ExpectedForecast, $ExpectedSource, $CostData, $ForecastCalls)
                 $fixtureActualAmount = [double]$ActualAmount
                 $fixtureActualCurrency = $ActualCurrency
@@ -345,7 +345,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Keeps every subscription''s resource actuals when one forecast request fails' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { $null }
                 Mock Get-Date {
                     if ($Year) { return [datetime]::new($Year, $Month, $Day, 0, 0, 0, [DateTimeKind]::Utc) }
@@ -385,7 +385,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Keeps every per-subscription resource cost row, including unattributed charges and IDs that differ only by case' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { $null }
                 Mock Get-Date {
                     if ($Year) { return [datetime]::new($Year, $Month, $Day, 0, 0, 0, [DateTimeKind]::Utc) }
@@ -415,7 +415,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Labels month-to-date projections when more than 50 subscriptions skip the forecast request' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { $null }
                 Mock Get-Date {
                     if ($Year) { return [datetime]::new($Year, $Month, $Day, 0, 0, 0, [DateTimeKind]::Utc) }
@@ -442,7 +442,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'a forecast for spend not yet incurred'; ActualAmount = 0; CostData = @{ Actual = 0; Forecast = 100; ForecastSource = 'Forecast'; Currency = 'USD' }; ExpectedForecast = $null; ExpectedSource = 'Unavailable' }
             @{ Scenario = 'cost data without a verified forecast'; ActualAmount = 100; CostData = @{ Actual = 100; Forecast = 100; ForecastSource = 'Actual'; Currency = 'USD' }; ExpectedForecast = 200; ExpectedSource = 'Linear projection' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ActualAmount = $ActualAmount; CostData = $CostData; ExpectedForecast = $ExpectedForecast; ExpectedSource = $ExpectedSource } {
+            InModuleScope FinOpsExplorer -Parameters @{ ActualAmount = $ActualAmount; CostData = $CostData; ExpectedForecast = $ExpectedForecast; ExpectedSource = $ExpectedSource } {
                 param($ActualAmount, $CostData, $ExpectedForecast, $ExpectedSource)
                 $fixtureActualAmount = [double]$ActualAmount
                 Mock Resolve-CostMgId { 'fixture-group' }
@@ -467,7 +467,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Counts a shared billed disk once in the orphan total while retaining both VM rows' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $resourceRoot = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Compute'
                 $sharedDiskId = "$resourceRoot/disks/shared"
                 Mock Search-AzGraphSafe {
@@ -505,7 +505,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Bounds orphan public-IP NIC expansion at 256 while retaining joins and native pagination' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $queries = [System.Collections.Generic.List[string]]::new()
                 Mock Search-AzGraphSafe {
                     [void]$queries.Add($Query)
@@ -533,7 +533,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'mixed currencies'; SecondCurrency = 'USD'; ExpectedTotal = $null; ExpectedCurrency = $null }
             @{ Scenario = 'one currency'; SecondCurrency = 'EUR'; ExpectedTotal = 300; ExpectedCurrency = 'EUR' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ SecondCurrency = $SecondCurrency; ExpectedTotal = $ExpectedTotal; ExpectedCurrency = $ExpectedCurrency } {
+            InModuleScope FinOpsExplorer -Parameters @{ SecondCurrency = $SecondCurrency; ExpectedTotal = $ExpectedTotal; ExpectedCurrency = $ExpectedCurrency } {
                 param($SecondCurrency, $ExpectedTotal, $ExpectedCurrency)
                 $fixtureSecondCurrency = $SecondCurrency
                 Mock Search-AzGraphSafe {
@@ -577,7 +577,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Case = 'an even midpoint'; Amount = 1.025; Expected = 1.02 }
             @{ Case = 'a measured zero'; Amount = 0.0; Expected = 0.0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Amount = $Amount; Expected = $Expected } {
+            InModuleScope FinOpsExplorer -Parameters @{ Amount = $Amount; Expected = $Expected } {
                 param($Amount, $Expected)
                 $rgId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture'
                 $firstId = "$rgId/providers/Microsoft.Compute/disks/disk-a"
@@ -634,7 +634,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ TagName = 'CostCenter' }
             @{ TagName = 'ApplicationName' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ TagName = $TagName } {
+            InModuleScope FinOpsExplorer -Parameters @{ TagName = $TagName } {
                 param($TagName)
                 $fixtureTagName = $TagName
                 $firstId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Compute/disks/disk-a'
@@ -675,7 +675,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Failure = 'storage capacity has no measurement' }
             @{ Failure = 'managed disk inventory is unavailable' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failure = $Failure } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failure = $Failure } {
                 param($Failure)
                 $fixtureFailure = $Failure
                 Mock Resolve-CostMgId { $null }
@@ -705,7 +705,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Publishes cost per GB when every storage account reports a measured zero' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { $null }
                 Mock Search-AzGraphSafe {
                     if ($Query -match 'microsoft.compute/disks') { return @{ Data = @([pscustomobject]@{ totalGb = 100 }) } }
@@ -731,7 +731,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Signal = 'the run folder is a run ID'; Partitioned = $false; BlobName = 'costs/selected/20260901-20260930/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/data.csv' }
             @{ Signal = 'the file is a partition'; Partitioned = $false; BlobName = 'costs/selected/20260901-20260930/run/part_0.csv' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Partitioned = $Partitioned; BlobName = $BlobName } {
+            InModuleScope FinOpsExplorer -Parameters @{ Partitioned = $Partitioned; BlobName = $BlobName } {
                 param($Partitioned, $BlobName)
                 $fixtureBlobName = $BlobName
                 Mock Get-PlainAccessToken { 'synthetic-token' }
@@ -752,7 +752,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Defect = 'duplicated with a matching count'; Parts = @('part_0.csv', 'part_1.csv'); Declared = @('part_0.csv', 'part_0.csv') }
             @{ Defect = 'missing a stored part'; Parts = @('part_0.csv', 'part_1.csv'); Declared = @('part_0.csv') }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Parts = $Parts; Declared = $Declared } {
+            InModuleScope FinOpsExplorer -Parameters @{ Parts = $Parts; Declared = $Declared } {
                 param($Parts, $Declared)
                 $fixtureFolder = 'costs/selected/20260901-20260930/run'
                 $fixtureManifest = @{ blobs = @($Declared | ForEach-Object { @{ blobName = $(if ($_) { "$fixtureFolder/$_" } else { '' }) } }) } | ConvertTo-Json -Depth 4
@@ -775,7 +775,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Compression = 'no'; Extension = 'csv' }
             @{ Compression = 'Gzip'; Extension = 'csv.gz' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Extension = $Extension } {
+            InModuleScope FinOpsExplorer -Parameters @{ Extension = $Extension } {
                 param($Extension)
                 $fixtureFolder = 'costs/selected/20260901-20260930/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
                 $fixtureParts = @("$fixtureFolder/part_0_0001.$Extension", "$fixtureFolder/part_1_0001.$Extension")
@@ -805,7 +805,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Reads a legacy export whose name starts with part_ without requiring a manifest' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { 'synthetic-token' }
                 Mock Get-StorageBlobList {
                     @{ Listed = $true; Blobs = @(
@@ -968,7 +968,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
                     @{ Scope = "resourceGroups/rg-$([char]27)[8m"; Run = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'; Month = '202608'; Submitted = '2026-08-16T01:00:00Z'; Unreadable = $true; Parts = @{ 'part_0.csv' = 20 }; Missing = 'part_0.csv' }
                 ) }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Runs = $Runs; Expected = $Expected; ExpectedError = $ExpectedError; Stray = $Stray; SkippedDownload = $_.SkippedDownload; Months = $(if ($_.Months) { $_.Months } else { 1 }); IgnoredWarning = [bool]$_.IgnoredWarning; DownloadsBeforeError = [bool]$_.DownloadsBeforeError; UnlistedWarning = [bool]$_.UnlistedWarning; MaxManifests = $_.MaxManifests } {
+            InModuleScope FinOpsExplorer -Parameters @{ Runs = $Runs; Expected = $Expected; ExpectedError = $ExpectedError; Stray = $Stray; SkippedDownload = $_.SkippedDownload; Months = $(if ($_.Months) { $_.Months } else { 1 }); IgnoredWarning = [bool]$_.IgnoredWarning; DownloadsBeforeError = [bool]$_.DownloadsBeforeError; UnlistedWarning = [bool]$_.UnlistedWarning; MaxManifests = $_.MaxManifests } {
                 param($Runs, $Expected, $ExpectedError, $Stray, $SkippedDownload, $Months, $IgnoredWarning, $DownloadsBeforeError, $UnlistedWarning, $MaxManifests)
                 $fixtureSubscription = '11111111-1111-1111-1111-111111111111'
                 $fixtureSkippedDownload = $SkippedDownload
@@ -1034,7 +1034,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Reads only the newest snapshot from an unpartitioned export folder' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { 'synthetic-token' }
                 Mock Get-StorageBlobList {
                     @{ Listed = $true; Blobs = @(
@@ -1064,7 +1064,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Failure = 'no Resource Graph response'; Status = 200; ExpectedCount = 2; Incomplete = $false }
             @{ Failure = 'a non-numeric savings value'; Status = 200; ExpectedCount = 2; Incomplete = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failure = $Failure; Status = $Status; ExpectedCount = $ExpectedCount; Incomplete = $Incomplete } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failure = $Failure; Status = $Status; ExpectedCount = $ExpectedCount; Incomplete = $Incomplete } {
                 param($Failure, $Status, $ExpectedCount, $Incomplete)
                 $fixtureFailure = $Failure
                 $fixtureStatus = $Status
@@ -1099,7 +1099,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Counts each reservation recommendation once when the Resource Graph read fails partway' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $fixtureRecommendation = @{ subscriptionId = '11111111-1111-1111-1111-111111111111'; shortDescriptionProblem = 'Consider virtual machine reserved instances'; shortDescriptionSolution = 'Buy reserved instances'; impact = 'High'; impactedField = 'Microsoft.Compute/virtualMachines'; savingsCurrency = 'USD'; term = 'P1Y'; region = 'eastus'; displayQty = '1' }
                 Mock Search-AzGraphSafe {
                     @{ SkipToken = $null; Data = @(
@@ -1127,7 +1127,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ RuleStatus = 'Disabled'; Expected = 0 }
             @{ RuleStatus = 'Enabled'; Expected = 1 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ RuleStatus = $RuleStatus; Expected = $Expected } {
+            InModuleScope FinOpsExplorer -Parameters @{ RuleStatus = $RuleStatus; Expected = $Expected } {
                 param($RuleStatus, $Expected)
                 $fixtureRuleStatus = $RuleStatus
                 Mock Invoke-AzRestMethodWithRetry {
@@ -1159,7 +1159,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Shape = 'null'; Status = 200; Incomplete = $false; Denied = $false }
             @{ Shape = 'missing Data'; Status = 204; Incomplete = $false; Denied = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Shape = $Shape; Status = $Status; Incomplete = $Incomplete; Denied = $Denied } {
+            InModuleScope FinOpsExplorer -Parameters @{ Shape = $Shape; Status = $Status; Incomplete = $Incomplete; Denied = $Denied } {
                 param($Shape, $Status, $Incomplete, $Denied)
                 $fixtureShape = $Shape
                 $fixtureStatus = $Status
@@ -1195,7 +1195,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Payload = 'invalid JSON'; Content = 'not JSON' }
             @{ Payload = 'missing list'; Content = '{}' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Content = $Content } {
+            InModuleScope FinOpsExplorer -Parameters @{ Content = $Content } {
                 param($Content)
                 $fixtureContent = $Content
                 Mock Search-AzGraphSafe { @{ Data = @() } }
@@ -1214,7 +1214,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ FailContinuation = $false }
             @{ FailContinuation = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ FailContinuation = $FailContinuation } {
+            InModuleScope FinOpsExplorer -Parameters @{ FailContinuation = $FailContinuation } {
                 param($FailContinuation)
                 $fixtureFailure = $FailContinuation
                 $fixtureFamilies = [Collections.Generic.HashSet[string]]::new()
@@ -1284,7 +1284,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Position = 'last' }
             @{ Position = 'absent' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Position = $Position } {
+            InModuleScope FinOpsExplorer -Parameters @{ Position = $Position } {
                 param($Position)
                 $fixturePosition = $Position
                 Mock Search-AzGraphSafe { throw 'Use the REST fallback.' }
@@ -1335,7 +1335,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Retains successful subscriptions without hiding denied reads or publishing a partial total' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { throw 'Use the REST fallback.' }
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -match '/subscriptions/denied/') { return [pscustomobject]@{ StatusCode = 403; Content = '' } }
@@ -1359,7 +1359,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Keeps modern Money and legacy scalar amounts with their own currencies, locations, and periods' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { @{ Data = @() } }
                 Mock Invoke-AzRestMethodWithRetry {
                     $items = if ([uri]::UnescapeDataString($Path) -match "resourceType eq 'VirtualMachines'") {
@@ -1400,7 +1400,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Retains valid rows after an invalid Money record and reports the data error' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { @{ Data = @() } }
                 Mock Invoke-AzRestMethodWithRetry {
                     $items = if ([uri]::UnescapeDataString($Path) -match "resourceType eq 'VirtualMachines'") {
@@ -1427,7 +1427,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Difference = 'overlapping savings plans'; ExpectedCount = 2; Total = $null }
             @{ Difference = 'duplicate generations'; ExpectedCount = 1; Total = 100 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Difference = $Difference; ExpectedCount = $ExpectedCount; Total = $Total } {
+            InModuleScope FinOpsExplorer -Parameters @{ Difference = $Difference; ExpectedCount = $ExpectedCount; Total = $Total } {
                 param($Difference, $ExpectedCount, $Total)
                 $first = [pscustomobject]@{
                     subscriptionId = 'fixture'; recName = 'generation-1'; assessedResourceId = '/subscriptions/fixture/resourceGroups/a/providers/Microsoft.Compute/virtualMachines/same-name'
@@ -1460,7 +1460,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Source = 'ARG' }
             @{ Source = 'REST' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Source = $Source } {
+            InModuleScope FinOpsExplorer -Parameters @{ Source = $Source } {
                 param($Source)
                 $fixtureSource = $Source
                 Mock Search-AzGraphSafe {
@@ -1487,7 +1487,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Requests only provisioned vCore SQL AHB candidates and labels entitlement as unverified' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe {
                     if ($Query -match "type == 'microsoft.sql/servers/databases'") {
                         return @{ Data = @([pscustomobject]@{ name = 'provisioned'; sku = 'GeneralPurpose / GP_Gen5_2' }) }
@@ -1511,7 +1511,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Does not treat an unreadable AHB inventory as no opportunities' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { $null }
                 { Get-AHBOpportunities -Subscriptions @([pscustomobject]@{ Id = 'fixture'; Name = 'Fixture' }) } |
                     Should -Throw '*inventory is incomplete*'
@@ -1521,7 +1521,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
 
     Context 'Report and runner consumers' {
         BeforeAll {
-            $launcher = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1'
+            $launcher = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1'
             $script:LauncherFunctions = @(([System.Management.Automation.Language.Parser]::ParseFile($launcher, [ref]$null, [ref]$null)).FindAll({
                         $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                         $args[0].Name -in @('Invoke-SelectedScans', 'Get-FinOpsReportRoot', 'Assert-FinOpsReportPath', 'New-FinOpsReportDirectory', 'Write-FinOpsReportFile',
@@ -1530,7 +1530,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Reports incomplete Advisor coverage instead of a healthy environment' {
-            InModuleScope FinOpsMultitool -Parameters @{ Functions = $script:LauncherFunctions; ReportRoot = (Join-Path $TestDrive 'advisor-coverage') } {
+            InModuleScope FinOpsExplorer -Parameters @{ Functions = $script:LauncherFunctions; ReportRoot = (Join-Path $TestDrive 'advisor-coverage') } {
                 param($Functions, $ReportRoot)
                 foreach ($definition in $Functions) { . ([scriptblock]::Create($definition)) }
                 $results = @{ 'Get-OptimizationAdvice' = [pscustomobject]@{ Recommendations = @(); TotalCount = 0; EstimatedAnnualSavings = $null; Currency = $null; CostIssue = $null; CoverageIncomplete = $true; ReadErrors = @('A: 403'); Note = 'Advisor recommendations are incomplete. A: 403' } }
@@ -1551,7 +1551,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Scenario = 'all failed'; Purchase = $false; Incomplete = $true }
             @{ Scenario = 'complete empty'; Purchase = $false; Incomplete = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{
+            InModuleScope FinOpsExplorer -Parameters @{
                 Functions = $script:LauncherFunctions; ReportRoot = (Join-Path $TestDrive $Scenario)
                 Purchase = $Purchase; Incomplete = $Incomplete
             } {
@@ -1629,7 +1629,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Source = 'REST'; DifferentGroups = $true }
             @{ Source = 'REST'; DifferentGroups = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{
+            InModuleScope FinOpsExplorer -Parameters @{
                 Functions = $script:LauncherFunctions; ReportRoot = (Join-Path $TestDrive "identity-$Source-$DifferentGroups")
                 Source = $Source; DifferentGroups = $DifferentGroups
             } {
@@ -1711,7 +1711,7 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
         }
 
         It 'Passes verified cost data to the resource cost scan' {
-            InModuleScope FinOpsMultitool -Parameters @{ Functions = $script:LauncherFunctions } {
+            InModuleScope FinOpsExplorer -Parameters @{ Functions = $script:LauncherFunctions } {
                 param($Functions)
                 foreach ($definition in $Functions) { . ([scriptblock]::Create($definition)) }
                 Mock Get-CostData { @{ '11111111-1111-1111-1111-111111111111' = @{ Actual = 100; Forecast = 100; ForecastSource = 'Forecast'; Currency = 'USD' } } }

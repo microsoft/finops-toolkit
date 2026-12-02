@@ -1,4 +1,4 @@
-﻿Describe 'FinOps Explorer packaged integration' -Tag 'MultitoolLocal' {
+﻿Describe 'FinOps Explorer packaged integration' -Tag 'ExplorerLocal' {
     BeforeAll {
         $previousResults = Get-Variable -Name FinOpsResults -Scope Global -ErrorAction SilentlyContinue
         $script:HadFinOpsResults = $null -ne $previousResults
@@ -22,11 +22,11 @@
         $script:PackageRoot = Join-Path $script:BuildRoot "release/FinOpsToolkit/$version"
         $script:PackageManifest = Join-Path $script:PackageRoot 'FinOpsToolkit.psd1'
         Import-Module $script:PackageManifest -Force -ErrorAction Stop
-        Import-Module (Join-Path $script:PackageRoot 'Private/FinOpsMultitool/FinOpsMultitool.psm1') -Force -Global -ErrorAction Stop
+        Import-Module (Join-Path $script:PackageRoot 'Private/FinOpsExplorer/FinOpsExplorer.psm1') -Force -Global -ErrorAction Stop
     }
 
     AfterAll {
-        Remove-Module FinOpsToolkit, FinOpsMultitool, BuildHelper -ErrorAction SilentlyContinue
+        Remove-Module FinOpsToolkit, FinOpsExplorer, BuildHelper -ErrorAction SilentlyContinue
         if ($script:HadFinOpsResults) {
             Set-Variable -Name FinOpsResults -Scope Global -Value $script:PreviousFinOpsResultsValue
         }
@@ -54,19 +54,19 @@
 
     It 'Packages the nested scanner, Parquet reader, and KPI catalog' {
         foreach ($relativePath in @(
-                'Private/FinOpsMultitool/FinOpsMultitool.psm1'
-                'Private/FinOpsMultitool/Invoke-FinOpsMultitool.ps1'
-                'Private/FinOpsMultitool/modules/helpers/Read-FinOpsHubData.ps1'
-                'Private/FinOpsMultitool/kpi/kpi-catalog.json'
+                'Private/FinOpsExplorer/FinOpsExplorer.psm1'
+                'Private/FinOpsExplorer/Invoke-FinOpsExplorer.ps1'
+                'Private/FinOpsExplorer/modules/helpers/Read-FinOpsHubData.ps1'
+                'Private/FinOpsExplorer/kpi/kpi-catalog.json'
             )) {
             Test-Path -LiteralPath (Join-Path $script:PackageRoot $relativePath) -PathType Leaf | Should -BeTrue
         }
-        $catalog = Get-Content -LiteralPath (Join-Path $script:PackageRoot 'Private/FinOpsMultitool/kpi/kpi-catalog.json') -Raw | ConvertFrom-Json
+        $catalog = Get-Content -LiteralPath (Join-Path $script:PackageRoot 'Private/FinOpsExplorer/kpi/kpi-catalog.json') -Raw | ConvertFrom-Json
         $catalog.kpis.Count | Should -BeGreaterThan 0
     }
 
     It 'Runs the packaged public launcher and writes CSV, HTML, and text reports without Azure access' {
-        (Get-Module FinOpsMultitool).Path | Should -Be (Join-Path $script:PackageRoot 'Private/FinOpsMultitool/FinOpsMultitool.psm1')
+        (Get-Module FinOpsExplorer).Path | Should -Be (Join-Path $script:PackageRoot 'Private/FinOpsExplorer/FinOpsExplorer.psm1')
         Mock Import-Module -ModuleName FinOpsToolkit { }
         Mock Clear-Host -ModuleName FinOpsToolkit { }
         Mock Write-Host -ModuleName FinOpsToolkit { }
@@ -81,14 +81,14 @@
         }
         Mock Set-AzContext -ModuleName FinOpsToolkit { }
         Mock Search-AzGraph -ModuleName FinOpsToolkit { throw 'Explicit API mode must not discover a hub.' }
-        Mock Resolve-CostMgId -ModuleName FinOpsMultitool { $null }
-        foreach ($moduleName in @('FinOpsToolkit', 'FinOpsMultitool')) {
+        Mock Resolve-CostMgId -ModuleName FinOpsExplorer { $null }
+        foreach ($moduleName in @('FinOpsToolkit', 'FinOpsExplorer')) {
             Mock Invoke-RestMethod -ModuleName $moduleName { throw 'Unexpected external HTTP request.' }
             Mock Invoke-WebRequest -ModuleName $moduleName { throw 'Unexpected external HTTP request.' }
             Mock Get-AzAccessToken -ModuleName $moduleName { throw 'The packaged smoke test must not request a token.' }
         }
-        Mock Invoke-AzRestMethod -ModuleName FinOpsMultitool { throw 'Unexpected direct Azure REST request.' }
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethod -ModuleName FinOpsExplorer { throw 'Unexpected direct Azure REST request.' }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -notmatch '^/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft\.CostManagement/(query|forecast)\?') {
                 throw 'Unexpected API path in the packaged smoke test.'
             }
@@ -118,8 +118,8 @@
         $summary = Get-Content -LiteralPath (Join-Path $runs[0].FullName 'ScanSummary.txt') -Raw
         $summary | Should -Match 'Cost Data'
         $summary | Should -Not -Match 'ERROR:'
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 2 -Exactly
-        Should -Invoke Invoke-AzRestMethod -ModuleName FinOpsMultitool -Times 0 -Exactly
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 2 -Exactly
+        Should -Invoke Invoke-AzRestMethod -ModuleName FinOpsExplorer -Times 0 -Exactly
         Should -Invoke Connect-AzAccount -ModuleName FinOpsToolkit -Times 0 -Exactly
         Should -Invoke Get-AzTenant -ModuleName FinOpsToolkit -Times 0 -Exactly
         Should -Invoke Get-AzSubscription -ModuleName FinOpsToolkit -Times 1 -Exactly -ParameterFilter {

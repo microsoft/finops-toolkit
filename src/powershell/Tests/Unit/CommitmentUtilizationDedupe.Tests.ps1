@@ -8,8 +8,8 @@ Describe 'Commitment utilization de-duplication' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         $script:TwoSubs = @(
             [PSCustomObject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Sub one' }
@@ -63,11 +63,11 @@ Describe 'Commitment utilization de-duplication' {
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     It 'Counts one reservation when it is reported for several months' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match 'billingAccounts\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
             elseif ($Path -match 'billingProperty/default') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
             elseif ($Path -match 'reservationSummaries') { [PSCustomObject]@{ StatusCode = 200; Content = $script:ReservationPayload } }
@@ -86,7 +86,7 @@ Describe 'Commitment utilization de-duplication' {
         # Subscription-scoped paths answer 404, so a regression back to them
         # would silently report zero commitments.
         $script:SeenPaths = [System.Collections.Generic.List[string]]::new()
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match 'billingAccounts\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
             elseif ($Path -match 'billingProperty/default') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
             elseif ($Path -match 'reservationSummaries') {
@@ -127,7 +127,7 @@ Describe 'Commitment utilization de-duplication' {
         $script:McaProfilePayload = @{
             value = @(@{ id = '/providers/Microsoft.Billing/billingAccounts/TEST-MCA/billingProfiles/TEST-BP'; name = 'TEST-BP' })
         } | ConvertTo-Json -Depth 8
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match 'billingAccounts\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:McaAccountPayload } }
             elseif ($Path -match 'billingProperty/default') { [PSCustomObject]@{ StatusCode = 200; Content = $script:McaPropertyPayload } }
             elseif ($Path -match 'billingProfiles\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:McaProfilePayload } }
@@ -148,7 +148,7 @@ Describe 'Commitment utilization de-duplication' {
     }
 
     It 'Keeps distinct savings plans that share one benefit order' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match 'billingAccounts\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
             elseif ($Path -match 'billingProperty/default') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
             elseif ($Path -match 'benefitUtilizationSummaries') { [PSCustomObject]@{ StatusCode = 200; Content = $script:SavingsPlanPayload } }
@@ -169,7 +169,7 @@ Describe 'Commitment utilization de-duplication' {
         $pagedPayload = (Get-Variable -Name $PayloadName -Scope Script -ValueOnly) | ConvertFrom-Json
         $pagedPayload | Add-Member -NotePropertyName nextLink -NotePropertyValue "/providers/Microsoft.Billing/billingAccounts/TEST-BA/$Endpoint`?page=2"
         $firstPageContent = $pagedPayload | ConvertTo-Json -Depth 10
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -like '*page=2') { [PSCustomObject]@{ StatusCode = 503; Content = '{}' } }
             elseif ($Path -match 'billingAccounts\?') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
             elseif ($Path -match 'billingProperty/default') { [PSCustomObject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
@@ -178,7 +178,7 @@ Describe 'Commitment utilization de-duplication' {
         }
 
         { Get-CommitmentUtilization -Subscriptions $script:TwoSubs -WarningAction SilentlyContinue } | Should -Throw '*incomplete*'
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
             $Path -like '*page=2' -and $Method -eq 'GET' -and [string]::IsNullOrEmpty($Payload)
         }
     }
@@ -191,7 +191,7 @@ Describe 'Commitment utilization de-duplication' {
         ) {
             $scopeResolved = $Resolved
             $reservationStatus = $SummaryStatus
-            Mock Get-FinOpsBillingScope -ModuleName FinOpsMultitool {
+            Mock Get-FinOpsBillingScope -ModuleName FinOpsExplorer {
                 [pscustomobject]@{
                     Resolved = $scopeResolved
                     CoverageIncomplete = -not $scopeResolved
@@ -200,7 +200,7 @@ Describe 'Commitment utilization de-duplication' {
                     Accounts = $(if ($scopeResolved) { @(@{ id = '/providers/Microsoft.Billing/billingAccounts/TEST-BA'; properties = @{ agreementType = 'EnterpriseAgreement' } }) } else { @() })
                 }
             }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 if ($Path -match 'billingAccounts\?') { [pscustomobject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
                 elseif ($Path -match 'reservationSummaries') { [pscustomobject]@{ StatusCode = $reservationStatus; Content = '{"value":[]}' } }
                 elseif ($Path -match 'benefitUtilizationSummaries') { [pscustomobject]@{ StatusCode = 200; Content = $script:SavingsPlanPayload } }
@@ -220,7 +220,7 @@ Describe 'Commitment utilization de-duplication' {
                 else { $result.SPAvgUtilization | Should -Be 50 }
             }
             else { $result.SPCount | Should -Be 0; $result.ScopesQueried | Should -Be 0 }
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly -ParameterFilter { $Path -match '^/providers/Microsoft\.Capacity/reservationOrders' }
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly -ParameterFilter { $Path -match '^/providers/Microsoft\.Capacity/reservationOrders' }
         }
 
         It 'Retains utilization with <MetadataState> reservation metadata' -Tag 'CommitmentMetadata' -ForEach @(
@@ -232,7 +232,7 @@ Describe 'Commitment utilization de-duplication' {
             $matchingMetadata = $Matches
             $reservationPath = '/providers/Microsoft.Capacity/reservationOrders/order-1/reservations/res-1'
             $summary = @{ value = @(@{ properties = @{ reservationOrderId = 'order-1'; reservationId = 'res-1'; avgUtilizationPercentage = 90; usageDate = '2026-09-01T00:00:00Z' } }) } | ConvertTo-Json -Depth 8
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 if ($Path -match 'billingAccounts\?') { [pscustomobject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
                 elseif ($Path -match 'billingProperty/default') { [pscustomobject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
                 elseif ($Path -match 'reservationSummaries') { [pscustomobject]@{ StatusCode = 200; Content = $summary } }
@@ -273,7 +273,7 @@ Describe 'Commitment utilization de-duplication' {
         ) {
             $includeReservation = $ReturnReservation
             $utilizationValue = $Utilization
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 if ($Path -match 'billingAccounts\?') { [pscustomobject]@{ StatusCode = 200; Content = $script:BillingAccountPayload } }
                 elseif ($Path -match 'billingProperty/default') { [pscustomobject]@{ StatusCode = 200; Content = $script:BillingPropertyPayload } }
                 elseif ($Path -match 'reservationSummaries' -and $includeReservation) {

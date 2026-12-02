@@ -8,13 +8,13 @@ Describe 'FinOps Explorer safety' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:ModuleRoot = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool'
-        $script:MultitoolModule = Join-Path $script:ModuleRoot 'FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ModuleRoot = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer'
+        $script:ExplorerModule = Join-Path $script:ModuleRoot 'FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Every command the module calls actually resolves' {
@@ -141,8 +141,8 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Documents every private launcher parameter without executing the launcher' -Tag 'DeferredReview' {
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
-            $launcher = $ast.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-FinOpsMultitool' }, $true)
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
+            $launcher = $ast.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-FinOpsExplorer' }, $true)
             $help = $launcher.GetHelpContent()
             $help.Synopsis | Should -Match 'local reports'
             foreach ($parameter in $launcher.Body.ParamBlock.Parameters) { $help.Parameters.ContainsKey($parameter.Name.VariablePath.UserPath.ToUpperInvariant()) | Should -BeTrue }
@@ -179,7 +179,7 @@ Describe 'FinOps Explorer safety' {
             @{ Failure = 'total count'; Incomplete = $true }
             @{ Failure = 'locations'; Incomplete = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failure = $Failure; Incomplete = $Incomplete } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failure = $Failure; Incomplete = $Incomplete } {
                 param($Failure, $Incomplete)
                 $fixtureFailure = $Failure
                 Mock Search-AzGraphSafe {
@@ -225,7 +225,7 @@ Describe 'FinOps Explorer safety' {
 
     Context 'Anomaly alert evidence' {
         It 'Preserves alert labels and counts only anomaly notification rules' {
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 $items = if ($Path -like '*alerts?*') {
                     @(
                         @{ name = 'first'; properties = @{ description = 'Describe this alert'; status = 'Active'; definition = @{ type = 'Anomaly' }; details = @{ amount = 0; currentSpend = 0; unit = 'EUR' } } }
@@ -260,7 +260,7 @@ Describe 'FinOps Explorer safety' {
             @{ Scenario = 'zero baseline'; Incomplete = $false }
             @{ Scenario = 'failed recent probe'; Incomplete = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete } {
                 param($Scenario, $Incomplete)
                 $fixtureScenario = $Scenario
                 $probeState = @{ SummaryCalls = 0; Windows = [Collections.Generic.List[string]]::new() }
@@ -312,7 +312,7 @@ Describe 'FinOps Explorer safety' {
             @{ Case = 'missing network'; Cpu = 2; Network = $null; Classification = $null; Failed = $true }
             @{ Case = 'denied'; Cpu = 2; Network = 1MB; Classification = $null; Failed = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Case = $Case; Cpu = $Cpu; Network = $Network; Classification = $Classification; Failed = $Failed } {
+            InModuleScope FinOpsExplorer -Parameters @{ Case = $Case; Cpu = $Cpu; Network = $Network; Classification = $Classification; Failed = $Failed } {
                 param($Case, $Cpu, $Network, $Classification, $Failed)
                 $fixtureCase = $Case
                 $fixtureCpu = $Cpu
@@ -342,20 +342,20 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Skips metrics when all virtual machines are deallocated' {
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool { @{ Data = @([pscustomobject]@{ powerState = 'PowerState/deallocated' }) } }
-            Mock Get-PlainAccessToken -ModuleName FinOpsMultitool { throw 'No token should be requested.' }
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer { @{ Data = @([pscustomobject]@{ powerState = 'PowerState/deallocated' }) } }
+            Mock Get-PlainAccessToken -ModuleName FinOpsExplorer { throw 'No token should be requested.' }
 
             $result = Get-IdleVMs -Subscriptions @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111' })
 
             $result.TotalVMs | Should -Be 1
             $result.Note | Should -Match 'none are running'
-            Should -Invoke Get-PlainAccessToken -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Get-PlainAccessToken -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
     }
 
     Context 'Scanner domain behavior' {
         It 'Calculates AHB rates from matching Windows and Linux consumption meters and caches by SKU and region' -Tag 'DeferredReview' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $script:AhbRateCache = @{}
                 Mock Invoke-RestMethod {
                     @{ Items = @(
@@ -387,7 +387,7 @@ Describe 'FinOps Explorer safety' {
             @{ Scenario = 'invalid premium'; Failure = 'reversed' }
             @{ Scenario = 'lookup failure'; Failure = 'throw' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failure = $Failure } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failure = $Failure } {
                 param($Failure)
                 $fixtureFailure = $Failure
                 $script:AhbRateCache = @{}
@@ -406,7 +406,7 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Prioritizes high-impact legacy resources and preserves category counts' {
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 $rows = if ($Query -like '*publicipaddresses*') { @([pscustomobject]@{ name = 'basic-ip'; sku = 'Basic' }) }
                 elseif ($Query -like '*microsoft.compute/disks*') { @([pscustomobject]@{ name = 'hdd'; diskSizeGb = 256; sku = 'Standard_LRS' }) }
                 else { @() }
@@ -422,14 +422,14 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Labels AHB retail estimates and preserves unavailable per-VM rates' {
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 @{ Data = @(if ($Query -like '*microsoft.compute/virtualmachines*') {
                             @([pscustomobject]@{ name = 'priced'; vmSize = 'known'; location = 'eastus' }, [pscustomobject]@{ name = 'unpriced'; vmSize = 'unknown'; location = 'eastus' })
                         }
                         else { @() })
                 }
             }
-            Mock Get-AhbVmRates -ModuleName FinOpsMultitool { if ($VmSize -eq 'known') { @{ HourlyPremium = 0.1 } } }
+            Mock Get-AhbVmRates -ModuleName FinOpsExplorer { if ($VmSize -eq 'known') { @{ HourlyPremium = 0.1 } } }
 
             $result = Get-AHBOpportunities -Subscriptions @([pscustomobject]@{ Id = 'fixture' })
 
@@ -452,8 +452,8 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Allocates a shared pool once per case-insensitive spoke and reconciles the split' {
-            Mock Resolve-SharedCostPool -ModuleName FinOpsMultitool { @([pscustomobject]@{ Id = 'pool'; Name = 'Pool'; Type = 'fixture'; SubscriptionId = 'hub' }) }
-            Mock Get-AllocationCostMaps -ModuleName FinOpsMultitool { @{ ByResource = @{ pool = 1000 }; BySub = @{ 'spoke-a' = 200; 'spoke-b' = 300 }; Currency = 'EUR'; Source = 'LiveApi'; Period = 'MonthToDate' } }
+            Mock Resolve-SharedCostPool -ModuleName FinOpsExplorer { @([pscustomobject]@{ Id = 'pool'; Name = 'Pool'; Type = 'fixture'; SubscriptionId = 'hub' }) }
+            Mock Get-AllocationCostMaps -ModuleName FinOpsExplorer { @{ ByResource = @{ pool = 1000 }; BySub = @{ 'spoke-a' = 200; 'spoke-b' = 300 }; Currency = 'EUR'; Source = 'LiveApi'; Period = 'MonthToDate' } }
 
             $result = Get-SharedCostAllocation -SharedResourceIds 'pool' -Spokes @('spoke-a', 'spoke-b', 'SPOKE-A') -WeightingValues @{ 'spoke-a' = 3; 'spoke-b' = 1 } -FixedRatio 0.5
 
@@ -484,15 +484,15 @@ Describe 'FinOps Explorer safety' {
             $fixtureAmount = $Amount
             $fixtureSpokes = @(1..$SpokeCount | ForEach-Object { "spoke-$_" })
             $fixtureZeroWeights = $ZeroWeights
-            Mock Resolve-SharedCostPool -ModuleName FinOpsMultitool {
+            Mock Resolve-SharedCostPool -ModuleName FinOpsExplorer {
                 @([pscustomobject]@{ Id = 'pool'; Name = 'Pool'; Type = 'fixture'; SubscriptionId = 'hub' })
             }
-            Mock Get-AllocationCostMaps -ModuleName FinOpsMultitool {
+            Mock Get-AllocationCostMaps -ModuleName FinOpsExplorer {
                 $ownCosts = @{}
                 foreach ($spoke in $fixtureSpokes) { $ownCosts[$spoke] = 200.004 }
                 @{ ByResource = @{ pool = $fixtureAmount }; BySub = $ownCosts; Currency = 'EUR'; Source = 'FinOpsHub'; Period = '2026-08' }
             }
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 @{ Data = @(for ($i = 0; $i -lt $fixtureSpokes.Count; $i++) {
                             [pscustomobject]@{ subscriptionId = $fixtureSpokes[$i]; c = $(if ($fixtureZeroWeights) { 0 } else { $i + 1 }) }
                         })
@@ -562,12 +562,12 @@ Describe 'FinOps Explorer safety' {
             @{ Amount = 0.01; Consumers = 9 }
         ) {
             $fixtureConsumers = $Consumers
-            Mock Get-TelemetryWeighting -ModuleName FinOpsMultitool {
+            Mock Get-TelemetryWeighting -ModuleName FinOpsExplorer {
                 $weights = @{}
                 foreach ($consumer in 1..$fixtureConsumers) { $weights["consumer-$consumer"] = 1 }
                 [pscustomobject]@{ Ok = $true; Weights = $weights; ConsumerDimension = 'KubernetesNamespace'; Source = 'Fixture'; Note = '' }
             }
-            Mock Resolve-SharedCostPool -ModuleName FinOpsMultitool { throw 'Explicit pools must not query resources.' }
+            Mock Resolve-SharedCostPool -ModuleName FinOpsExplorer { throw 'Explicit pools must not query resources.' }
 
             $result = Get-UsageProportionalAllocation -WorkspaceId 'fixture' -PoolAmount $Amount -PoolCurrency 'EUR' -PoolPeriod '2026-08'
 
@@ -578,7 +578,7 @@ Describe 'FinOps Explorer safety' {
             $result.Mode | Should -Be 'Showback'
             $result.BillingWritable | Should -BeFalse
             $result.RuleTargets | Should -BeNullOrEmpty
-            Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
     }
 
@@ -602,24 +602,24 @@ Describe 'FinOps Explorer safety' {
             @{ Selector = 'resource group'; Scope = @{ SharedResourceGroup = 'pool' } }
             @{ Selector = 'IDs with an explicit fallback'; Scope = @{ SharedResourceIds = @('pool'); PoolAmount = 100 } }
         ) {
-            Mock Resolve-SharedCostPool -ModuleName FinOpsMultitool { throw 'Unsafe allocation must stop before discovery.' }
-            Mock Get-TelemetryWeighting -ModuleName FinOpsMultitool { throw 'Unsafe allocation must not query telemetry.' }
+            Mock Resolve-SharedCostPool -ModuleName FinOpsExplorer { throw 'Unsafe allocation must stop before discovery.' }
+            Mock Get-TelemetryWeighting -ModuleName FinOpsExplorer { throw 'Unsafe allocation must not query telemetry.' }
 
             $r = Get-UsageProportionalAllocation @Scope -WorkspaceId fixture
 
             $r.HasData | Should -BeFalse
             $r.Allocations | Should -BeNullOrEmpty
             $r.Note | Should -Match 'WeightingQuery'
-            Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsMultitool -Times 0 -Exactly
-            Should -Invoke Get-TelemetryWeighting -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsExplorer -Times 0 -Exactly
+            Should -Invoke Get-TelemetryWeighting -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
 
         It 'Preserves <Path> weighting' -ForEach @(
             @{ Path = 'caller query with selectors and fallback'; Custom = $true }
             @{ Path = 'explicit amount without selectors'; Custom = $false }
         ) {
-            Mock Resolve-SharedCostPool -ModuleName FinOpsMultitool { @() }
-            Mock Invoke-AzOperationalInsightsQuery -ModuleName FinOpsMultitool {
+            Mock Resolve-SharedCostPool -ModuleName FinOpsExplorer { @() }
+            Mock Invoke-AzOperationalInsightsQuery -ModuleName FinOpsExplorer {
                 [pscustomobject]@{ Results = @(
                         [pscustomobject]@{ Consumer = 'consumer-not-an-ARM-ID'; Weight = '1.75' }
                         [pscustomobject]@{ Consumer = 'consumer-b'; Weight = '2' }
@@ -631,7 +631,7 @@ Describe 'FinOps Explorer safety' {
             $originalCulture = [Threading.Thread]::CurrentThread.CurrentCulture
             try {
                 [Threading.Thread]::CurrentThread.CurrentCulture = [cultureinfo]::GetCultureInfo('de-DE')
-                $weights = InModuleScope FinOpsMultitool { (Get-TelemetryWeighting -WorkspaceId fixture).Weights }
+                $weights = InModuleScope FinOpsExplorer { (Get-TelemetryWeighting -WorkspaceId fixture).Weights }
                 $weights['consumer-not-an-ARM-ID'] | Should -Be 1.75
                 $weights.Count | Should -Be 2
                 $r = Get-UsageProportionalAllocation @scope -PoolAmount 100 -PoolCurrency EUR -PoolPeriod '2026-10' -WorkspaceId fixture
@@ -644,9 +644,9 @@ Describe 'FinOps Explorer safety' {
                 $r.BillingWritable | Should -BeFalse
                 $r.RuleTargets | Should -BeNullOrEmpty
                 if ($Custom) {
-                    Should -Invoke Invoke-AzOperationalInsightsQuery -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter { $Query -ceq 'Usage | project Consumer, Weight' }
+                    Should -Invoke Invoke-AzOperationalInsightsQuery -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter { $Query -ceq 'Usage | project Consumer, Weight' }
                 }
-                else { Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsMultitool -Times 0 -Exactly }
+                else { Should -Invoke Resolve-SharedCostPool -ModuleName FinOpsExplorer -Times 0 -Exactly }
             }
             finally {
                 [Threading.Thread]::CurrentThread.CurrentCulture = $originalCulture
@@ -656,7 +656,7 @@ Describe 'FinOps Explorer safety' {
 
     Context 'RAM capacity completeness' {
         It 'Parses fractional SKU memory invariantly without accepting localized grouping' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{
                         StatusCode = 200
@@ -685,7 +685,7 @@ Describe 'FinOps Explorer safety' {
             @{ CapabilityCase = 'positive CPU with overflowing RAM'; Complete = $false; ExactCpu = $true; Compute = 120 }
             @{ CapabilityCase = 'complete RAM and zero cost'; Complete = $true; ExactCpu = $true; Compute = 0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ CapabilityCase = $CapabilityCase; Complete = $Complete; ExactCpu = $ExactCpu; Compute = $Compute } {
+            InModuleScope FinOpsExplorer -Parameters @{ CapabilityCase = $CapabilityCase; Complete = $Complete; ExactCpu = $ExactCpu; Compute = $Compute } {
                 param($CapabilityCase, $Complete, $ExactCpu, $Compute)
                 $fixtureCase = $CapabilityCase
                 $fixtureCompute = $Compute
@@ -757,11 +757,11 @@ Describe 'FinOps Explorer safety' {
         ) {
             $fixtureTransactions = $TransactionPoints
             $fixtureCapacity = $CapacityPoints
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 @{ Data = @([pscustomobject]@{ name = 'fixture'; resourceGroup = 'fixture'; subscriptionId = '11111111-1111-1111-1111-111111111111'; accessTier = 'Hot'; sku = 'Standard_LRS' }) }
             }
-            Mock Get-PlainAccessToken -ModuleName FinOpsMultitool { 'synthetic-token' }
-            Mock Invoke-WebRequest -ModuleName FinOpsMultitool {
+            Mock Get-PlainAccessToken -ModuleName FinOpsExplorer { 'synthetic-token' }
+            Mock Invoke-WebRequest -ModuleName FinOpsExplorer {
                 $points = if ($Uri -like '*metricnames=Transactions*') { $fixtureTransactions } else { $fixtureCapacity }
                 [pscustomobject]@{ Content = (@{ value = @(@{ timeseries = @(@{ data = @($points) }) }) } | ConvertTo-Json -Depth 8) }
             }
@@ -771,7 +771,7 @@ Describe 'FinOps Explorer safety' {
             $result.MetricFailures | Should -Be $ExpectedFailures
             $result.EvaluatedAccounts | Should -Be (1 - $ExpectedFailures)
             @($result.Recommendations).Count | Should -Be $ExpectedRecommendations
-            Should -Invoke Invoke-WebRequest -ModuleName FinOpsMultitool -Times 0 -Exactly -ParameterFilter { $MaximumRedirection -ne 0 }
+            Should -Invoke Invoke-WebRequest -ModuleName FinOpsExplorer -Times 0 -Exactly -ParameterFilter { $MaximumRedirection -ne 0 }
         }
     }
 
@@ -840,7 +840,7 @@ Describe 'FinOps Explorer safety' {
 
     Context 'Automatic report storage' {
         BeforeAll {
-            $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+            $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
             foreach ($definition in $launcherAst.FindAll({
                         $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
                         $args[0].Name -in @('Get-FinOpsReportRoot', 'Assert-FinOpsReportPath', 'New-FinOpsReportDirectory', 'Write-FinOpsReportFile',
@@ -917,7 +917,7 @@ Describe 'FinOps Explorer safety' {
         }
 
         It 'Sorts credits and unavailable values using the actual report JavaScript' -Tag 'ReportGridSorting' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
-            $source = [IO.File]::ReadAllText((Join-Path $script:ModuleRoot 'Invoke-FinOpsMultitool.ps1'))
+            $source = [IO.File]::ReadAllText((Join-Path $script:ModuleRoot 'Invoke-FinOpsExplorer.ps1'))
             $functions = [regex]::Match($source, '(?s)        function parseGridNumber\(text\).*?(?=        function updateRows\(\))').Value
             $functions | Should -Not -BeNullOrEmpty
             $inputData = @{
@@ -1210,14 +1210,14 @@ console.log('Credit, numeric, and unavailable sorting passed');
             $captured = [System.Collections.Generic.List[string]]::new()
             Mock Write-Host { [void]$captured.Add([string]$Object) }
             Mock Write-Warning { }
-            Mock Write-Host -ModuleName FinOpsMultitool { }
-            Mock Write-Warning -ModuleName FinOpsMultitool { }
-            Mock Get-AzContext -ModuleName FinOpsMultitool { throw 'Report fixtures must not read an Azure context.' }
-            Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Report fixtures must not make HTTP requests.' }
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Write-Host -ModuleName FinOpsExplorer { }
+            Mock Write-Warning -ModuleName FinOpsExplorer { }
+            Mock Get-AzContext -ModuleName FinOpsExplorer { throw 'Report fixtures must not read an Azure context.' }
+            Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Report fixtures must not make HTTP requests.' }
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 [pscustomobject]@{ Data = @([pscustomobject]@{ subscriptionId = '11111111-1111-1111-1111-111111111111'; Total = 10; Compliant = 10; NonCompliant = 0 }) }
             }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 if ($Path -eq '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.Authorization/policyAssignments?api-version=2022-06-01') {
                     return [pscustomobject]@{ StatusCode = 200; Content = (@{
                                 value = @(@{
@@ -1260,9 +1260,9 @@ console.log('Credit, numeric, and unavailable sorting passed');
             $data.AssignmentCount | Should -Be 1
             $data.CompliancePct | Should -Be 100
             $data.ComplianceCoverageIncomplete | Should -BeFalse
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 2 -Exactly
-            Should -Invoke Get-AzContext -ModuleName FinOpsMultitool -Times 0 -Exactly
-            Should -Invoke Invoke-RestMethod -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 2 -Exactly
+            Should -Invoke Get-AzContext -ModuleName FinOpsExplorer -Times 0 -Exactly
+            Should -Invoke Invoke-RestMethod -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
 
         It 'Explains screening thresholds and separates budget coverage from forecast availability' {
@@ -1366,7 +1366,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
             $reportRoot = Join-Path $TestDrive 'catalog-failure'
             Mock Write-Host { }
             Mock Get-KpiCatalog { throw 'Synthetic malformed catalog.' }
-            Mock Get-KpiCatalog -ModuleName FinOpsMultitool { throw 'Synthetic malformed catalog.' }
+            Mock Get-KpiCatalog -ModuleName FinOpsExplorer { throw 'Synthetic malformed catalog.' }
             $results = @{ 'Get-CostData' = @{ 'fixture' = @{ Actual = 10; Currency = 'EUR'; Forecast = $null; ForecastSource = 'Unavailable' } } }
             $modules = @(@{ Fn = 'Get-CostData'; Name = 'Cost Data'; Selected = $true; Category = 'Cost Analysis' })
 
@@ -1529,7 +1529,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Does not claim healthy VM utilization or alerting when the reads fail' {
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { [pscustomobject]@{ StatusCode = 403; Content = '{}' } }
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { [pscustomobject]@{ StatusCode = 403; Content = '{}' } }
             $alerts = Get-AnomalyAlerts -Subscriptions @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Fixture' })
             $reportRoot = Join-Path $TestDrive 'failed-utilization-alerts'
             $results = @{
@@ -2068,15 +2068,15 @@ console.log('Credit, numeric, and unavailable sorting passed');
         It 'Carries resource query-window and identity metadata into HTML and CSV' -Tag 'ResourceCostMetadata' {
             $reportRoot = Join-Path $TestDrive 'resource-metadata-report'
             Mock Write-Host { }
-            Mock Write-Host -ModuleName FinOpsMultitool { }
-            Mock Resolve-CostMgId -ModuleName FinOpsMultitool { 'fixture-mg' }
-            Mock Test-CostMgCoverage -ModuleName FinOpsMultitool { $true }
-            Mock Get-Date -ModuleName FinOpsMultitool { [datetime]::new(2026, 10, 1, 0, 30, 0, [DateTimeKind]::Utc) }
-            Mock Get-AzContext -ModuleName FinOpsMultitool { throw 'Resource report fixtures must not read an Azure context.' }
-            Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Resource report fixtures must not send HTTP requests.' }
+            Mock Write-Host -ModuleName FinOpsExplorer { }
+            Mock Resolve-CostMgId -ModuleName FinOpsExplorer { 'fixture-mg' }
+            Mock Test-CostMgCoverage -ModuleName FinOpsExplorer { $true }
+            Mock Get-Date -ModuleName FinOpsExplorer { [datetime]::new(2026, 10, 1, 0, 30, 0, [DateTimeKind]::Utc) }
+            Mock Get-AzContext -ModuleName FinOpsExplorer { throw 'Resource report fixtures must not read an Azure context.' }
+            Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Resource report fixtures must not send HTTP requests.' }
             $resourcePath = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Compute/virtualMachines/example-<vm>'
             $reservationPath = '/providers/Microsoft.Capacity/reservationOrders/fixture-order/reservations/'
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 [pscustomobject]@{ StatusCode = 200; Content = (@{
                             properties = @{
                                 columns = @(@{ name = 'Cost' }, @{ name = 'ResourceId' }, @{ name = 'ResourceGroupName' }, @{ name = 'Currency' })
@@ -2109,9 +2109,9 @@ console.log('Credit, numeric, and unavailable sorting passed');
             foreach ($row in $rows) { $row.ActualPeriodSource | Should -Be 'Query window'; $row.ActualPeriodStart | Should -Match '^2026-10-01T00:00:00'; $row.ActualPeriodEnd | Should -Match '^2026-10-01T00:30:00' }
             ($rows | Where-Object ResourcePath -EQ $resourcePath).ResourceName | Should -Be 'example-<vm>'
             ($rows | Where-Object ResourcePath -EQ $reservationPath).Subscription | Should -Be 'Not attributed'
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly
-            Should -Invoke Get-AzContext -ModuleName FinOpsMultitool -Times 0 -Exactly
-            Should -Invoke Invoke-RestMethod -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly
+            Should -Invoke Get-AzContext -ModuleName FinOpsExplorer -Times 0 -Exactly
+            Should -Invoke Invoke-RestMethod -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
 
         It 'Shows the largest resource costs by currency and period with links to every underlying row' {
@@ -2287,7 +2287,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         BeforeAll {
-            $launcher = Join-Path $script:ModuleRoot 'Invoke-FinOpsMultitool.ps1'
+            $launcher = Join-Path $script:ModuleRoot 'Invoke-FinOpsExplorer.ps1'
             $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile($launcher, [ref]$null, [ref]$null)
             foreach ($definition in $launcherAst.FindAll({
                         $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
@@ -2529,9 +2529,9 @@ console.log('Credit, numeric, and unavailable sorting passed');
             @{ Case = 'net cost is zero'; Tagged = 0.0; Untagged = 0.0; Expected = 'no positive net cost'; HasRows = $true }
             @{ Case = 'no rows are available'; Tagged = 0.0; Untagged = 0.0; Expected = 'No cost data was returned'; HasRows = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ModuleRoot = $script:ModuleRoot; Tagged = $Tagged; Untagged = $Untagged; Expected = $Expected; HasRows = $HasRows } {
+            InModuleScope FinOpsExplorer -Parameters @{ ModuleRoot = $script:ModuleRoot; Tagged = $Tagged; Untagged = $Untagged; Expected = $Expected; HasRows = $HasRows } {
                 param($ModuleRoot, $Tagged, $Untagged, $Expected, $HasRows)
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $switches = $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
                 $branch = @($switches.Clauses | Where-Object {
                         $_.Item1.Value -eq 'Get-CostByTag' -and $_.Item2.Extent.Text.Contains('No cost data was returned')
@@ -2562,7 +2562,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
             @{ Case = 'per-resource unallocated cost above the total'; ResourceTotals = $true; Tagged = -5.0; Untagged = 125.0 }
             @{ Case = 'zero per-resource cost'; ResourceTotals = $true; Tagged = 0.0; Untagged = 0.0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResourceTotals = $ResourceTotals; Tagged = $Tagged; Untagged = $Untagged } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResourceTotals = $ResourceTotals; Tagged = $Tagged; Untagged = $Untagged } {
                 param($ResourceTotals, $Tagged, $Untagged)
                 $data = if ($ResourceTotals) {
                     [pscustomobject]@{ ResourceCostSeen = $Tagged + $Untagged; UnallocatedCost = $Untagged }
@@ -2588,7 +2588,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
             @{ Case = 'aggregate rows'; ResourceTotals = $false }
             @{ Case = 'resource totals'; ResourceTotals = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResourceTotals = $ResourceTotals } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResourceTotals = $ResourceTotals } {
                 param($ResourceTotals)
                 $data = if ($ResourceTotals) {
                     [pscustomobject]@{ ResourceCostSeen = 100.0; UnallocatedCost = 20.0 }
@@ -2609,21 +2609,21 @@ console.log('Credit, numeric, and unavailable sorting passed');
 
     Context 'Savings estimate contract' {
         BeforeEach {
-            Mock Write-Host -ModuleName FinOpsMultitool { }
-            Mock Get-Date -ModuleName FinOpsMultitool { [datetime]::new(2026, 9, 16, 12, 0, 0, [DateTimeKind]::Utc) }
-            Mock Resolve-CostMgId -ModuleName FinOpsMultitool { $null }
-            Mock Search-AzGraphSafe -ModuleName FinOpsMultitool {
+            Mock Write-Host -ModuleName FinOpsExplorer { }
+            Mock Get-Date -ModuleName FinOpsExplorer { [datetime]::new(2026, 9, 16, 12, 0, 0, [DateTimeKind]::Utc) }
+            Mock Resolve-CostMgId -ModuleName FinOpsExplorer { $null }
+            Mock Search-AzGraphSafe -ModuleName FinOpsExplorer {
                 @{ Data = @([pscustomobject]@{ vmSize = 'Standard_D2s_v5'; location = 'eastus' }) }
             }
-            Mock Get-AhbVmRates -ModuleName FinOpsMultitool { [pscustomobject]@{ HourlyPremium = 0.1 } }
-            Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Savings tests must not access the network.' }
+            Mock Get-AhbVmRates -ModuleName FinOpsExplorer { [pscustomobject]@{ HourlyPremium = 0.1 } }
+            Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Savings tests must not access the network.' }
         }
 
         It 'Separates <BillingCurrency> month-to-date commitments from the USD AHB run rate' -ForEach @(
             @{ BillingCurrency = 'EUR' }
             @{ BillingCurrency = 'USD' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ BillingCurrency = $BillingCurrency } {
+            InModuleScope FinOpsExplorer -Parameters @{ BillingCurrency = $BillingCurrency } {
                 param($BillingCurrency)
                 $fixtureCurrency = $BillingCurrency
                 Mock Invoke-AzRestMethodWithRetry {
@@ -2672,7 +2672,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
             @{ Case = 'test currency code'; First = 'XTS'; Second = 'XTS'; IncludeColumn = $true }
             @{ Case = 'unsupported currency code'; First = 'ABC'; Second = 'ABC'; IncludeColumn = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ First = $First; Second = $Second; IncludeColumn = $IncludeColumn } {
+            InModuleScope FinOpsExplorer -Parameters @{ First = $First; Second = $Second; IncludeColumn = $IncludeColumn } {
                 param($First, $Second, $IncludeColumn)
                 $firstCurrency = $First
                 $secondCurrency = $Second
@@ -2699,7 +2699,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Excludes purchases, refunds, and unused commitments before aggregation' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     $request = $Payload | ConvertFrom-Json
                     if ($request.type -eq 'ActualCost') {
@@ -2737,7 +2737,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
             @{ Amount = -100.0 }
             @{ Amount = -0.001 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Adjustment = $Amount } {
+            InModuleScope FinOpsExplorer -Parameters @{ Adjustment = $Amount } {
                 param($Adjustment)
                 $fixtureAdjustment = $Adjustment
                 Mock Invoke-AzRestMethodWithRetry {
@@ -2757,7 +2757,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Rejects a currency change on a later page without emitting partial savings' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     $isNext = $Path -like '*page=2'
                     $currency = if ($isNext) { 'USD' } else { 'EUR' }
@@ -2778,7 +2778,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Discards a failed management-group attempt including its currency' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'test-management-group' }
                 Mock Test-CostMgCoverage { $true }
                 Mock Search-AzGraphSafe { @{ Data = @() } }
@@ -2813,7 +2813,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Retains an AHB read failure without inventing zero or a commitment currency' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { throw '403: inventory unavailable' }
                 Mock Invoke-AzRestMethodWithRetry { throw 'A confirmed empty commitment inventory should skip cost queries.' }
 
@@ -2828,7 +2828,7 @@ console.log('Credit, numeric, and unavailable sorting passed');
         }
 
         It 'Does not substitute USD for an unknown savings currency in the KPI' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ CommitmentSavingsMonthToDate = 66.67; Period = 'Month to date'; TotalMonthly = 66.67 }
 
                 $result = Get-KpiComputedValue -KpiId 'effective-savings-rate' -Data $data
@@ -2841,9 +2841,9 @@ console.log('Credit, numeric, and unavailable sorting passed');
 
     Context 'Savings estimate presentation' {
         It 'Labels terminal, guidance, HTML, and KPI output as estimates' {
-            InModuleScope FinOpsMultitool -Parameters @{ ModuleRoot = $script:ModuleRoot } {
+            InModuleScope FinOpsExplorer -Parameters @{ ModuleRoot = $script:ModuleRoot } {
                 param($ModuleRoot)
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $console = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Write-FinOpsConsole' }, $true)
                 . ([scriptblock]::Create($console.Extent.Text))
                 $formatter = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Write-ColorizedLine' }, $true)
@@ -2994,12 +2994,12 @@ console.log('Credit, numeric, and unavailable sorting passed');
 Describe 'FinOps Explorer cost math' {
 
     BeforeAll {
-        $script:ModuleRoot = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool'
-        Import-Module (Join-Path $script:ModuleRoot 'FinOpsMultitool.psm1') -Force
+        $script:ModuleRoot = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer'
+        Import-Module (Join-Path $script:ModuleRoot 'FinOpsExplorer.psm1') -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Cost column resolution' {
@@ -3008,7 +3008,7 @@ Describe 'FinOps Explorer cost math' {
         # the loop kept going, the later match won -- so the cost index pointed at
         # a column holding the text 'Actual' or 'Forecast'.
         It 'Resolves Cost and not CostStatus when both are present' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $columns = @(
                     [pscustomobject]@{ name = 'Cost' }
                     [pscustomobject]@{ name = 'SubscriptionId' }
@@ -3020,7 +3020,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Reports -1 rather than guessing when the column is absent' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $columns = @([pscustomobject]@{ name = 'CostStatus' })
                 Get-CostColumnIndex -Columns $columns -Names @('cost') | Should -Be -1
             }
@@ -3034,7 +3034,7 @@ Describe 'FinOps Explorer cost math' {
             @{ QueryPath = 'ManagementGroup' }
             @{ QueryPath = 'ManagementGroupFallback' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
 
                 Mock Get-Date { [datetime]'2026-09-16T12:00:00Z' }
@@ -3100,7 +3100,7 @@ Describe 'FinOps Explorer cost math' {
         # Month-to-date spend presented as a forecast understates the full month,
         # so callers need to be able to tell the two apart.
         It 'Keeps actual spend and leaves an unavailable forecast empty instead of presenting actual spend as a projection' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -like '*forecast*') {
@@ -3136,7 +3136,7 @@ Describe 'FinOps Explorer cost math' {
         # On Track. Azure already computes currentSpend for the budget's own scope,
         # filter and time grain.
         It 'Prefers the budget currentSpend over subscription month-to-date' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $budget = [pscustomobject]@{
                     name       = 'annual-budget'
                     properties = [pscustomobject]@{
@@ -3171,7 +3171,7 @@ Describe 'FinOps Explorer cost math' {
 
     Context 'Export scope' {
         It 'Keeps unattributed resource charges in the selected subscription total' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptionId = '44444444-4444-4444-4444-444444444444'
                 $data = [pscustomobject]@{ CostBasis = 'ActualCost'; Rows = @(
                         [pscustomobject]@{ SubscriptionId = $subscriptionId; Cost = 10; Currency = 'USD'; ResourceId = "/subscriptions/$subscriptionId/resourceGroups/test/providers/Microsoft.Compute/disks/test" }
@@ -3193,7 +3193,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Source = 'Hub' }
             @{ Source = 'Export' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Source = $Source } {
+            InModuleScope FinOpsExplorer -Parameters @{ Source = $Source } {
                 param($Source)
                 $currentId = '44444444-4444-4444-4444-444444444444'
                 $staleId = '55555555-5555-5555-5555-555555555555'
@@ -3212,7 +3212,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Reports historical actuals without synthesizing a current-month forecast' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptionId = '44444444-4444-4444-4444-444444444444'
                 $data = [pscustomobject]@{
                     CostBasis = 'ActualCost'
@@ -3241,7 +3241,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Basis = 'AmortizedCost' }
             @{ Basis = 'ActualCost' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Basis = $Basis } {
+            InModuleScope FinOpsExplorer -Parameters @{ Basis = $Basis } {
                 param($Basis)
                 $data = [pscustomobject]@{
                     CostBasis = $Basis; Currency = 'USD'
@@ -3258,7 +3258,7 @@ Describe 'FinOps Explorer cost math' {
         # Treating an unrecognised subscription as a new entry reported cost for
         # every subscription in the file, not the ones the user asked to scan.
         It 'Ignores rows for subscriptions that were not selected' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $selected = '44444444-4444-4444-4444-444444444444'
                 $other = '55555555-5555-5555-5555-555555555555'
 
@@ -3287,7 +3287,7 @@ Describe 'FinOps Explorer cost math' {
             @{ View = 'Tags' }
             @{ View = 'Trend' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ View = $View } {
+            InModuleScope FinOpsExplorer -Parameters @{ View = $View } {
                 param($View)
                 $selected = '44444444-4444-4444-4444-444444444444'
                 $other = '55555555-5555-5555-5555-555555555555'
@@ -3308,7 +3308,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Does not report an uncovered selected subscription as zero spend' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $selected = '44444444-4444-4444-4444-444444444444'
                 $missing = '55555555-5555-5555-5555-555555555555'
                 $data = [pscustomobject]@{
@@ -3327,7 +3327,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Value = 'NaN' }
             @{ Value = 'Infinity' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Value = $Value } {
+            InModuleScope FinOpsExplorer -Parameters @{ Value = $Value } {
                 param($Value)
                 $rawValue = $Value
                 { ConvertTo-ExportAmount -Value $rawValue } | Should -Throw '*cost*'
@@ -3335,7 +3335,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Merges resource and date aliases using row subscription IDs instead of storage ownership' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $selected = '44444444-4444-4444-4444-444444444444'
                 $other = '55555555-5555-5555-5555-555555555555'
                 Mock Get-CostExportData {
@@ -3363,7 +3363,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'unreadable'; Currency = $null }
             @{ Case = 'different currency'; Currency = 'EUR' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Currency = $Currency } {
+            InModuleScope FinOpsExplorer -Parameters @{ Currency = $Currency } {
                 param($Currency)
                 $secondCurrency = $Currency
                 Mock Get-CostExportData {
@@ -3377,7 +3377,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Retains readable exports when another account denies container discovery' -Tag 'AutomaticExportDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $storagePrefix = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/'
                 Mock Get-ExportStorageCandidates {
                     @([pscustomobject]@{ Name = 'deniedstore'; ResourceId = "${storagePrefix}deniedstore"; SubId = '11111111-1111-1111-1111-111111111111' }, [pscustomobject]@{ Name = 'readablestore'; ResourceId = "${storagePrefix}readablestore"; SubId = '11111111-1111-1111-1111-111111111111' })
@@ -3410,7 +3410,7 @@ Describe 'FinOps Explorer cost math' {
             @{ ContainerCase = 'uppercase'; ContainerName = 'CostExports'; ExpectedCount = 0 }
             @{ ContainerCase = 'trailing newline'; ContainerName = "exports`n"; ExpectedCount = 0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ContainerName = $ContainerName; ExpectedCount = $ExpectedCount } {
+            InModuleScope FinOpsExplorer -Parameters @{ ContainerName = $ContainerName; ExpectedCount = $ExpectedCount } {
                 param($ContainerName, $ExpectedCount)
                 $fixtureContainerName = $ContainerName
                 Mock Get-ExportStorageCandidates { @([pscustomobject]@{ Name = 'fixturestore'; ResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/fixturestore'; SubId = '11111111-1111-1111-1111-111111111111' }) }
@@ -3429,7 +3429,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Escapes failed storage-account discovery diagnostics' -Tag 'ExportReaderHardening' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $fixtureControlText = "fixture$([char]27)[2J$([char]0x202E)`r`nmessage"
                 $warnings = [Collections.Generic.List[string]]::new()
                 Mock Write-Warning { $warnings.Add([string]$Message) }
@@ -3445,7 +3445,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Escapes failed storage discovery diagnostics' -Tag 'ExportReaderHardening' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $fixtureControlText = "fixture$([char]27)[2J$([char]0x202E)`r`nmessage"
                 $warnings = [Collections.Generic.List[string]]::new()
                 $verboseMessages = [Collections.Generic.List[string]]::new()
@@ -3468,7 +3468,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Stops extended export discovery before requests on a tenant mismatch' -Tag 'AutomaticExportDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-AzContext { [pscustomobject]@{ Tenant = @{ Id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' } } }
                 Mock Search-AzGraphSafe { throw 'No resource query is allowed.' }
                 Mock Invoke-AzRestMethodWithRetry { throw 'No ARM request is allowed.' }
@@ -3482,7 +3482,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Uses container metadata to find exports without probing unrelated account data' -Tag 'AutomaticExportDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $storagePrefix = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/'
                 Mock Get-ExportStorageCandidates {
                     @([pscustomobject]@{ Name = 'applicationstore'; ResourceId = "${storagePrefix}applicationstore"; SubId = '11111111-1111-1111-1111-111111111111' }, [pscustomobject]@{ Name = 'exportstore'; ResourceId = "${storagePrefix}exportstore"; SubId = '11111111-1111-1111-1111-111111111111' })
@@ -3508,7 +3508,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Scans only the given storage accounts and shows exports found and slow Azure responses' -Tag 'AutomaticExportDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $storagePrefix = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/'
                 $titles = [Collections.Generic.List[string]]::new()
                 Mock Get-ExportStorageCandidates { throw 'Given storage accounts must not be listed again.' }
@@ -3536,7 +3536,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Skips supplied storage accounts that fail the discovery checks' -Tag 'ExportReaderHardening' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $warnings = [Collections.Generic.List[string]]::new()
                 Mock Write-Warning { $warnings.Add([string]$Message) }
                 Mock Invoke-AzRestMethodWithRetry { throw 'An unchecked storage account must not be requested.' }
@@ -3557,7 +3557,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Finds central exports only at selected-subscription ancestors and linked billing accounts' -Tag 'AutomaticExportDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $selectedId = '11111111-1111-1111-1111-111111111111'
                 Mock Get-AzContext { [pscustomobject]@{ Tenant = @{ Id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' } } }
                 Mock Search-AzGraphSafe {
@@ -3598,7 +3598,7 @@ Describe 'FinOps Explorer cost math' {
             @{ CultureName = 'en-GB' }
             @{ CultureName = 'de-DE' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ CultureName = $CultureName } {
+            InModuleScope FinOpsExplorer -Parameters @{ CultureName = $CultureName } {
                 param($CultureName)
                 $originalCulture = [Threading.Thread]::CurrentThread.CurrentCulture
                 try {
@@ -3621,7 +3621,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Compressed = $false }
             @{ Compressed = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Compressed = $Compressed } {
+            InModuleScope FinOpsExplorer -Parameters @{ Compressed = $Compressed } {
                 param($Compressed)
                 $fixturePartSuffix = if ($Compressed) { '.csv.gz' } else { '.csv' }
                 Mock Get-PlainAccessToken { 'synthetic-token' }
@@ -3659,7 +3659,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Kind = 'definitions' }
             @{ Kind = 'storage accounts' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Kind = $Kind } {
+            InModuleScope FinOpsExplorer -Parameters @{ Kind = $Kind } {
                 param($Kind)
                 $discoveryKind = $Kind
                 $subscriptionId = '11111111-1111-1111-1111-111111111111'
@@ -3683,7 +3683,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Keeps a selected export inside its exact folder' -Tag 'GenericExportStorage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { 'synthetic-token' }
                 Mock Get-StorageBlobList {
                     @{ Listed = $true; Blobs = @([pscustomobject]@{ Name = 'another-export/20260901-20260930/run/part.csv'; LastModified = [datetime]'2026-10-01' }) }
@@ -3705,7 +3705,7 @@ Describe 'FinOps Explorer cost math' {
             @{ PathCase = 'backslash'; RelativePath = 'run/..\part.csv' }
             @{ PathCase = 'terminal control'; RelativePath = "run/$([char]27)part.csv" }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ RelativePath = $RelativePath } {
+            InModuleScope FinOpsExplorer -Parameters @{ RelativePath = $RelativePath } {
                 param($RelativePath)
                 $fixtureBlobName = "costs/selected/$RelativePath"
                 $fixtureManifestName = ($fixtureBlobName -replace '/[^/]+$', '/manifest.json')
@@ -3732,7 +3732,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Failure = 'failed second page'; Listing = 'containers'; Repeat = $false }
             @{ Failure = 'repeated marker'; Listing = 'containers'; Repeat = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Listing = $Listing; Repeat = $Repeat } {
+            InModuleScope FinOpsExplorer -Parameters @{ Listing = $Listing; Repeat = $Repeat } {
                 param($Listing, $Repeat)
                 $fixtureListing = $Listing
                 $repeatMarker = $Repeat
@@ -3749,7 +3749,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Rejects a failed CSV partition instead of returning the readable part' -Tag 'GenericExportStorage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { 'test-token' }
                 Mock Get-StorageBlobList {
                     @{ Listed = $true; Blobs = @(
@@ -3768,7 +3768,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Rejects an export run missing a manifest-declared partition' -Tag 'GenericExportStorage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { 'synthetic-token' }
                 Mock Get-StorageBlobList {
                     @{ Listed = $true; Blobs = @(
@@ -3790,7 +3790,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Excludes tenant-level export rows with no subscription instead of failing the read' -Tag 'GenericExportStorage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptionId = '11111111-1111-1111-1111-111111111111'
                 $exportRows = @(
                     [pscustomobject]@{ SubAccountId = "/subscriptions/$subscriptionId"; BilledCost = 10; BillingCurrency = 'USD'; ChargePeriodStart = '2026-09-01' }
@@ -3811,7 +3811,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Binds classic resource names to subscription and resource group' -Tag 'GenericExportStorage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $first = '11111111-1111-1111-1111-111111111111'
                 $second = '22222222-2222-2222-2222-222222222222'
                 $exportRows = @(
@@ -3841,7 +3841,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Keeps untagged charges and escaped JSON values in the selected tag total' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptionId = '44444444-4444-4444-4444-444444444444'
                 $rows = @(
                     [pscustomobject]@{ SubscriptionId = $subscriptionId; Cost = 10; Currency = 'USD'; Tags = '{"CostCenter":"A\"B"}' }
@@ -3856,7 +3856,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Does not present missing date or tag columns as complete empty breakdowns' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ CostBasis = 'ActualCost'; Rows = @([pscustomobject]@{ SubscriptionId = '44444444-4444-4444-4444-444444444444'; Cost = 10; Currency = 'USD' }) }
                 { ConvertTo-CostByTagFromExport -ExportData $data } | Should -Throw '*coverage*'
                 { ConvertTo-CostTrendFromExport -ExportData $data } | Should -Throw '*coverage*'
@@ -3872,7 +3872,7 @@ Describe 'FinOps Explorer cost math' {
         # picked BilledCost on the purchase and EffectiveCost on the usage, so every
         # commitment landed in the total twice.
         It 'Counts a commitment once rather than twice' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $sub = '66666666-6666-6666-6666-666666666666'
                 $hubData = @(
                     # Reservation purchase: billed in full, zero amortized (EC6).
@@ -3899,7 +3899,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Resolves one cost column for the whole dataset' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Resolve-HubCostColumn -Props @('BilledCost', 'EffectiveCost') | Should -Be 'BilledCost'
                 Resolve-HubCostColumn -Props @('BilledCost', 'EffectiveCost') -CostBasis 'AmortizedCost' | Should -Be 'EffectiveCost'
                 Resolve-HubCostColumn -Props @('CostInBillingCurrency') | Should -Be 'CostInBillingCurrency'
@@ -3908,7 +3908,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Uses billed cost for actual spend even when amortization differs' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ SubAccountId = '66666666-6666-6666-6666-666666666666'; BilledCost = 12000; EffectiveCost = 0; BillingCurrency = 'USD' }
                     [pscustomobject]@{ SubAccountId = '66666666-6666-6666-6666-666666666666'; BilledCost = 0; EffectiveCost = 1000; BillingCurrency = 'USD' }
@@ -3927,7 +3927,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'NaN'; Amount = 'NaN' }
             @{ Case = 'infinity'; Amount = 'Infinity' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Amount = $Amount } {
+            InModuleScope FinOpsExplorer -Parameters @{ Amount = $Amount } {
                 param($Amount)
                 $row = [pscustomobject]@{ EffectiveCost = $Amount; BilledCost = 500 }
                 { Get-HubCostValue -Row $row -Column 'EffectiveCost' } | Should -Throw '*cost*'
@@ -3935,7 +3935,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Rejects a missing selected column on a later row' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ SubAccountId = '66666666-6666-6666-6666-666666666666'; BilledCost = 10; BillingCurrency = 'USD' }
                     [pscustomobject]@{ SubAccountId = '66666666-6666-6666-6666-666666666666'; CostInBillingCurrency = 20; BillingCurrency = 'USD' }
@@ -3945,14 +3945,14 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Preserves a measured zero and negative credit in the selected basis' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Get-HubCostValue -Row ([pscustomobject]@{ BilledCost = 0; EffectiveCost = 500 }) -Column 'BilledCost' | Should -Be 0
                 Get-HubCostValue -Row ([pscustomobject]@{ BilledCost = -25 }) -Column 'BilledCost' | Should -Be -25
             }
         }
 
         It 'Keeps billed reporting separate from amortized allocation and unit costs' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptionId = '66666666-6666-6666-6666-666666666666'
                 $targetResourceId = "/subscriptions/$subscriptionId/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test"
                 $rows = @([pscustomobject]@{
@@ -3984,7 +3984,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Currency = 'EUR' }
             @{ Currency = '' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Currency = $Currency } {
+            InModuleScope FinOpsExplorer -Parameters @{ Currency = $Currency } {
                 param($Currency)
                 $rows = @(
                     [pscustomobject]@{ SubAccountId = '66666666-6666-6666-6666-666666666666'; BilledCost = 10; BillingCurrency = 'USD' }
@@ -3999,7 +3999,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Currency = 'EUR' }
             @{ Currency = '' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Currency = $Currency } {
+            InModuleScope FinOpsExplorer -Parameters @{ Currency = $Currency } {
                 param($Currency)
                 $rows = @(
                     [pscustomobject]@{ SubAccountId = '11111111-1111-1111-1111-111111111111'; ResourceId = '/resources/one'; EffectiveCost = 100; BillingCurrency = 'USD' }
@@ -4014,7 +4014,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Rejects resource column drift even when the cost column is unchanged' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ BilledCost = 10; BillingCurrency = 'USD'; ResourceId = 'resource-a' }
                     [pscustomobject]@{ BilledCost = 20; BillingCurrency = 'USD'; x_ResourceId = 'resource-b' }
@@ -4024,7 +4024,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Discovers all hub tag keys and keeps case-distinct values' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ BilledCost = 10; BillingCurrency = 'USD'; Tags = '{"env":"Prod"}' }
                     [pscustomobject]@{ BilledCost = 20; BillingCurrency = 'USD'; Tags = '{"env":"prod","Project":"test"}' }
@@ -4047,7 +4047,7 @@ Describe 'FinOps Explorer cost math' {
             @{ TagCase = 'non-string value'; Tags = '{"Owner":123}'; MissingColumn = $false }
             @{ TagCase = 'missing column'; Tags = $null; MissingColumn = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Tags = $Tags; MissingColumn = $MissingColumn } {
+            InModuleScope FinOpsExplorer -Parameters @{ Tags = $Tags; MissingColumn = $MissingColumn } {
                 param($Tags, $MissingColumn)
                 $unreadable = [pscustomobject]@{ ResourceId = '/subscriptions/test/resources/unreadable'; Tags = $Tags }
                 if ($MissingColumn) { $unreadable.PSObject.Properties.Remove('Tags') }
@@ -4087,7 +4087,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Handles case-variant tag keys within the same hub record without double counting' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ BilledCost = 10; BillingCurrency = 'USD'; ResourceId = '/subscriptions/test/resources/one'; Tags = '{"project":"shared","Project":"shared","Environment":"Prod"}' }
                     [pscustomobject]@{ BilledCost = 20; BillingCurrency = 'USD'; ResourceId = '/subscriptions/test/resources/two'; Tags = '{"PROJECT":"shared","Environment":"prod"}' }
@@ -4109,7 +4109,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Reports conflicting case-variant tag values once instead of choosing one' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $rows = @(
                     [pscustomobject]@{ BilledCost = 10; BillingCurrency = 'USD'; ResourceId = '/subscriptions/test/resources/one'; Tags = '{"project":"team-a","Project":"team-b"}' }
                     [pscustomobject]@{ BilledCost = 20; BillingCurrency = 'USD'; ResourceId = '/subscriptions/test/resources/two'; Tags = '"project":"team-a"' }
@@ -4127,14 +4127,14 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Renders Hub tag values in terminal and HTML using the live-inventory contract' {
-            InModuleScope FinOpsMultitool -Parameters @{ ModuleRoot = $script:ModuleRoot } {
+            InModuleScope FinOpsExplorer -Parameters @{ ModuleRoot = $script:ModuleRoot } {
                 param($ModuleRoot)
                 $hubRows = @(
                     [pscustomobject]@{ ResourceId = '/subscriptions/test/resources/one'; ResourceType = 'fixture'; Tags = '{"Environment":"Prod","CostCenter":"team-a"}' }
                     [pscustomobject]@{ ResourceId = '/subscriptions/test/resources/two'; ResourceType = 'fixture'; Tags = '{"environment":"prod","CostCenter":"team-a"}' }
                 )
                 $data = ConvertTo-TagInventoryFromHub -HubData $hubRows
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $console = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Write-FinOpsConsole' }, $true)
                 . ([scriptblock]::Create($console.Extent.Text))
                 $switches = $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
@@ -4170,7 +4170,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'mixed'; Currency = 'EUR' }
             @{ Case = 'missing column'; Currency = $null }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Currency = $Currency } {
+            InModuleScope FinOpsExplorer -Parameters @{ Currency = $Currency } {
                 param($Currency)
                 $targetId = '/subscriptions/44444444-4444-4444-4444-444444444444/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/test'
                 $columns = @(@{ name = 'Cost' }, @{ name = 'ResourceId' }, @{ name = 'Currency' })
@@ -4201,7 +4201,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Format = 'CSV' }
             @{ Format = 'Parquet' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ExpectedFormat = $Format } {
+            InModuleScope FinOpsExplorer -Parameters @{ ExpectedFormat = $Format } {
                 param($ExpectedFormat)
                 $useParquet = $ExpectedFormat -eq 'Parquet'
                 Mock Write-Host { }
@@ -4251,11 +4251,11 @@ Describe 'FinOps Explorer cost math' {
             @{ Period = 'Stale'; ChargeDate = '2026-08-31T00:00:00Z' }
             @{ Period = 'Unknown'; ChargeDate = $null }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Period = $Period; ChargeDate = $ChargeDate; ModuleRoot = $script:ModuleRoot } {
+            InModuleScope FinOpsExplorer -Parameters @{ Period = $Period; ChargeDate = $ChargeDate; ModuleRoot = $script:ModuleRoot } {
                 param($Period, $ChargeDate, $ModuleRoot)
                 $fixtureDate = $ChargeDate
                 $mixedPeriods = $Period -eq 'Mixed'
-                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($definition in $scriptAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Invoke-SelectedScans', 'Write-SectionHeader', 'Write-FinOpsConsole') }, $true)) {
                     . ([scriptblock]::Create($definition.Extent.Text))
                 }
@@ -4303,7 +4303,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Source = 'Parquet' }
             @{ Source = 'CSV' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Source = $Source } {
+            InModuleScope FinOpsExplorer -Parameters @{ Source = $Source } {
                 param($Source)
                 $useCsv = $Source -eq 'CSV'
                 Mock New-AzStorageContext { $null }
@@ -4339,7 +4339,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Does not accept missing selected subscriptions as complete hub coverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock New-AzStorageContext { $null }
                 Mock Install-ParquetReader { $true }
                 Mock Get-AzDataLakeGen2ChildItem { [pscustomobject]@{ Name = 'one.parquet'; Path = 'one.parquet'; IsDirectory = $false } }
@@ -4356,10 +4356,10 @@ Describe 'FinOps Explorer cost math' {
             @{ Source = 'Kusto' }
             @{ Source = 'KustoAI' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Source = $Source; ModuleRoot = $script:ModuleRoot } {
+            InModuleScope FinOpsExplorer -Parameters @{ Source = $Source; ModuleRoot = $script:ModuleRoot } {
                 param($Source, $ModuleRoot)
                 $sourceName = $Source
-                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $console = $scriptAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Write-FinOpsConsole' }, $true)
                 . ([scriptblock]::Create($console.Extent.Text))
                 $runner = $scriptAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Invoke-SelectedScans' }, $true)
@@ -4389,7 +4389,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Keeps a measured zero AI hub result on the selected source' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe {
                     @{ Data = @([pscustomobject]@{ type = 'microsoft.cognitiveservices/accounts'; lkind = 'OpenAI'; id = '/subscriptions/test/providers/Microsoft.CognitiveServices/accounts/ai'; name = 'ai' }) }
                 }
@@ -4415,21 +4415,21 @@ Describe 'FinOps Explorer cost math' {
         # owns reservations but no savings plans, and reports 100% waste when the
         # utilization read was denied.
         It 'Ignores a family that has no commitments' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ RICount = 10; RIAvgUtilization = 100; SPCount = 0; SPAvgUtilization = 0 }
                 @(Get-CommitmentUtilizationValue -Data $data) | Should -Be @(100)
             }
         }
 
         It 'Keeps a real 0% when commitments exist' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ RICount = 3; RIAvgUtilization = 0; SPCount = 0; SPAvgUtilization = 0 }
                 @(Get-CommitmentUtilizationValue -Data $data) | Should -Be @(0)
             }
         }
 
         It 'Reports nothing when no commitments were found at all' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ RICount = 0; RIAvgUtilization = 0; SPCount = 0; SPAvgUtilization = 0 }
                 @(Get-CommitmentUtilizationValue -Data $data).Count | Should -Be 0
             }
@@ -4445,7 +4445,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'different billing currencies'; Now = '2026-09-18T12:00:00Z'; Dates = @('2026-07-01', '2026-08-01'); Costs = @(100, 10); Currencies = @('EUR', 'USD'); Expected = 'unknown or different currencies' }
             @{ Case = 'a zero baseline'; Now = '2026-09-18T12:00:00Z'; Dates = @('2026-07-01', '2026-08-01'); Costs = @(0, 10); Currencies = @('USD', 'USD'); Expected = 'no positive net cost' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ModuleRoot = $script:ModuleRoot; Now = $Now; Dates = $Dates; Costs = $Costs; Currencies = $Currencies; Expected = $Expected } {
+            InModuleScope FinOpsExplorer -Parameters @{ ModuleRoot = $script:ModuleRoot; Now = $Now; Dates = $Dates; Costs = $Costs; Currencies = $Currencies; Expected = $Expected } {
                 param($ModuleRoot, $Now, $Dates, $Costs, $Currencies, $Expected)
                 $fixtureNow = [datetime]::Parse($Now, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
                 Mock Get-Date { $fixtureNow }
@@ -4454,7 +4454,7 @@ Describe 'FinOps Explorer cost math' {
                         [pscustomobject]@{ Month = $monthDate.ToString('MMM yyyy'); MonthDate = $monthDate; Cost = $Costs[$index]; Currency = $Currencies[$index] }
                     })
                 $data = [pscustomobject]@{ Months = $months }
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $switches = $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
                 $branch = @($switches.Clauses | Where-Object { $_.Item1.Value -eq 'Get-CostTrend' -and $_.Item2.Extent.Text.Contains('$guidanceItems') })
                 $branch.Count | Should -Be 1
@@ -4495,7 +4495,7 @@ Describe 'FinOps Explorer cost math' {
             @{ CostPath = 'management group'; CurrencyCase = 'missing'; SecondCurrency = $null }
             @{ CostPath = 'per subscription'; CurrencyCase = 'missing'; SecondCurrency = $null }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ CostPath = $CostPath; SecondCurrency = $SecondCurrency } {
+            InModuleScope FinOpsExplorer -Parameters @{ CostPath = $CostPath; SecondCurrency = $SecondCurrency } {
                 param($CostPath, $SecondCurrency)
                 $fixtureCostPath = $CostPath
                 $fixtureCurrency = $SecondCurrency
@@ -4544,7 +4544,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Keeps small unit costs and hourly rates above zero' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Host { }
                 Mock Get-Date { [datetime]::new(2026, 9, 17, 0, 0, 0, [DateTimeKind]::Utc) }
                 Mock Search-AzGraphSafe {
@@ -4576,7 +4576,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Uses the UTC month instead of a local calendar that is still in August' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-Date { [datetime]::new(2026, 9, 1, 2, 0, 0, [DateTimeKind]::Utc) }
                 Mock Get-Date { [datetime]::new(2026, 8, 1) } -ParameterFilter { $Day -eq 1 }
                 $data = [pscustomobject]@{ CostPerVCpu = 2.0; Currency = 'USD' }
@@ -4588,7 +4588,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Uses the captured cost window when the report is rendered later' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-Date { [datetime]::new(2026, 10, 2, 0, 0, 0, [DateTimeKind]::Utc) }
                 Mock Get-Date { [datetime]::new(2026, 10, 1) } -ParameterFilter { $Day -eq 1 }
                 $data = [pscustomobject]@{
@@ -4608,7 +4608,7 @@ Describe 'FinOps Explorer cost math' {
 
     Context 'Budget KPI completeness' {
         It 'Does not label an unavailable budget KPI as computed' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-KpiCatalog {
                     @{ kpis = @([pscustomobject]@{ id = 'variance-budget-vs-actual'; sourceTool = 'scan_budget_status'; compute = $true }) }
                 }
@@ -4627,7 +4627,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'overlapping scopes'; Change = 'Scope' }
             @{ Case = 'incomplete inventory'; Change = 'Coverage' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Change = $Change } {
+            InModuleScope FinOpsExplorer -Parameters @{ Change = $Change } {
                 param($Change)
                 $first = [pscustomobject]@{ Amount = 1000; ActualSpend = 500; PctUsed = 50; Currency = 'EUR'; TimeGrain = 'Monthly'; Category = 'Cost'; SubscriptionId = 'one'; SpendSource = 'Budget' }
                 $second = [pscustomobject]@{ Amount = 9000; ActualSpend = 4500; PctUsed = 50; Currency = 'EUR'; TimeGrain = 'Monthly'; Category = 'Cost'; SubscriptionId = 'two'; SpendSource = 'Budget' }
@@ -4651,7 +4651,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Reports comparable known budgets using their currency' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $data = [pscustomobject]@{ Budgets = @(
                         [pscustomobject]@{ Amount = 1000; ActualSpend = 500; Currency = 'EUR'; TimeGrain = 'Monthly'; Category = 'Cost'; SubscriptionId = 'one'; TimePeriod = @{ startDate = (Get-Date).ToUniversalTime().Date.AddYears(-1) } }
                         [pscustomobject]@{ Amount = 1000; ActualSpend = 1500; Currency = 'EUR'; TimeGrain = 'Monthly'; Category = 'Cost'; SubscriptionId = 'two'; TimePeriod = @{ startDate = (Get-Date).ToUniversalTime().Date.AddYears(-1) } }
@@ -4670,9 +4670,9 @@ Describe 'FinOps Explorer cost math' {
 
     Context 'Observed-period reporting' {
         It 'Uses the AI result period in terminal, HTML, guidance, and KPI text' {
-            InModuleScope FinOpsMultitool -Parameters @{ ModuleRoot = $script:ModuleRoot } {
+            InModuleScope FinOpsExplorer -Parameters @{ ModuleRoot = $script:ModuleRoot } {
                 param($ModuleRoot)
-                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 foreach ($formatter in $scriptAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Write-ColorizedLine', 'Format-ReportMetric') }, $true)) {
                     . ([scriptblock]::Create($formatter.Extent.Text))
                 }
@@ -4709,7 +4709,7 @@ Describe 'FinOps Explorer cost math' {
     Context 'Budget reporting' {
 
         It 'Does not call budgets healthy when forecasts are unavailable' {
-            $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+            $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
             $switches = $scriptAst.FindAll({ $args[0] -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
             $branch = @($switches.Clauses | Where-Object { $_.Item1.Value -eq 'Get-BudgetStatus' -and $_.Item2.Extent.Text.Contains('$bCoverage') })
             $branch.Count | Should -Be 1
@@ -4728,7 +4728,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Displays unknown amounts explicitly while preserving known currency and zero' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Format-BudgetAmount -Value $null -Currency 'USD' | Should -Be 'Unavailable'
                 Format-BudgetAmount -Value 500 -Currency '' | Should -Be 'Unavailable'
                 Format-BudgetAmount -Value 'NaN' -Currency 'USD' | Should -Be 'Unavailable'
@@ -4738,7 +4738,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Keeps an unavailable forecast separate from known current spend' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{ StatusCode = 200; Content = '{"value":[{"name":"monthly","properties":{"amount":1000,"timeGrain":"Monthly","category":"Cost","currentSpend":{"amount":500,"unit":"EUR"}}}]}' }
                 }
@@ -4757,7 +4757,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Explains missing budget evidence in the same order as risk classification' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{ StatusCode = 200; Content = '{"value":[{"name":"monthly","properties":{"amount":100,"timeGrain":"Monthly","category":"Cost","forecastSpend":{"amount":95,"unit":"USD"}}}]}' }
                 }
@@ -4779,7 +4779,7 @@ Describe 'FinOps Explorer cost math' {
             @{ Case = 'negative'; Amount = -1 }
             @{ Case = 'NaN'; Amount = 'NaN' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Amount = $Amount } {
+            InModuleScope FinOpsExplorer -Parameters @{ Amount = $Amount } {
                 param($Amount)
                 $properties = @{ amount = $Amount; timeGrain = 'Monthly'; category = 'Cost'; currentSpend = @{ amount = 500; unit = 'USD' } }
                 $content = @{ value = @(@{ name = 'test'; properties = $properties }) } | ConvertTo-Json -Depth 8
@@ -4794,7 +4794,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Does not compare a forecast denominated in another unit to the budget' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{ StatusCode = 200; Content = '{"value":[{"name":"monthly","properties":{"amount":1000,"timeGrain":"Monthly","category":"Cost","currentSpend":{"amount":500,"unit":"USD"},"forecastSpend":{"amount":1500,"unit":"EUR"}}}]}' }
                 }
@@ -4808,7 +4808,7 @@ Describe 'FinOps Explorer cost math' {
         }
 
         It 'Preserves the budget filter and leaves unknown spend null' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{ StatusCode = 200; Content = '{"value":[{"name":"filtered","properties":{"amount":1000,"timeGrain":"Monthly","category":"Cost","filter":{"tags":{"name":"CostCenter","operator":"In","values":["team"]}},"timePeriod":{"startDate":"2026-01-01T00:00:00Z","endDate":"2026-12-31T00:00:00Z"}}}]}' }
                 }
@@ -4825,7 +4825,7 @@ Describe 'FinOps Explorer cost math' {
         # A budget whose spend could not be read must not average into burn-rate KPIs
         # as though it were untouched.
         It 'Leaves percentages null when spend is unknown' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $budget = [pscustomobject]@{
                     name       = 'quarterly-filtered'
                     properties = [pscustomobject]@{
@@ -4849,7 +4849,7 @@ Describe 'FinOps Explorer cost math' {
 
         # currentSpend carries its own unit; the subscription's currency may differ.
         It 'Reports the currency that belongs to the budget amount' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $budget = [pscustomobject]@{
                     name       = 'eur-budget'
                     properties = [pscustomobject]@{

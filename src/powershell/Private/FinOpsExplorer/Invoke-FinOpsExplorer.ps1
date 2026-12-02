@@ -8,15 +8,15 @@
 param()
 
 ###########################################################################
-# INVOKE-FINOPSMULTITOOL.PS1
+# INVOKE-FINOPSEXPLORER.PS1
 # INTERACTIVE TERMINAL LAUNCHER FOR FINOPS EXPLORER
 ###########################################################################
 # Purpose: Provides an arrow-key driven TUI for selecting and running
 #          FinOps Explorer scan modules without a GUI dependency.
 #
-# Usage:   Invoke-FinOpsMultitool
-#          Invoke-FinOpsMultitool -SubscriptionId '00000000-0000-0000-0000-000000000000'
-#          Invoke-FinOpsMultitool -OutputPath './results'
+# Usage:   Invoke-FinOpsExplorer
+#          Invoke-FinOpsExplorer -SubscriptionId '00000000-0000-0000-0000-000000000000'
+#          Invoke-FinOpsExplorer -OutputPath './results'
 #
 # Requirements:
 #   - PowerShell 7+
@@ -24,7 +24,7 @@ param()
 #   - Azure RBAC: Reader + Cost Management Reader on target scope
 ###########################################################################
 
-function Invoke-FinOpsMultitool {
+function Invoke-FinOpsExplorer {
     # .SYNOPSIS
     # Runs the private FinOps Explorer terminal interface and creates local reports.
     # .DESCRIPTION
@@ -43,7 +43,7 @@ function Invoke-FinOpsMultitool {
     # .PARAMETER Accessible
     # Uses numbered prompts without clearing the screen or repainting menus. NonInteractive disables all prompts.
     # .EXAMPLE
-    # Invoke-FinOpsMultitool -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-CostData -DataSource API -NonInteractive
+    # Invoke-FinOpsExplorer -SubscriptionId '11111111-1111-1111-1111-111111111111' -Scans Get-CostData -DataSource API -NonInteractive
     # Runs the cost-data scan for one selected subscription and saves reports locally.
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NonInteractive', Justification = 'Read by the nested picker functions, which PSScriptAnalyzer does not trace into.')]
@@ -80,15 +80,15 @@ function Invoke-FinOpsMultitool {
     }
 
     # -- Load modules (always force-reimport to pick up latest changes) ----
-    $multitoolRoot = $PSScriptRoot
+    $explorerRoot = $PSScriptRoot
     # Re-probe the console every run; the host can differ between invocations.
     $script:FinOpsRichConsole = $null
-    $psm1Path = Join-Path $multitoolRoot 'FinOpsMultitool.psm1'
+    $psm1Path = Join-Path $explorerRoot 'FinOpsExplorer.psm1'
     if (Test-Path $psm1Path) {
         Import-Module $psm1Path -Force
     }
     else {
-        Write-Error "FinOpsMultitool.psm1 not found at $psm1Path"
+        Write-Error "FinOpsExplorer.psm1 not found at $psm1Path"
         return
     }
 
@@ -4804,5 +4804,5 @@ h2[id] { scroll-margin-top: 85px; }
 
 # Auto-invoke when run directly (not dot-sourced or imported as module)
 if ($MyInvocation.InvocationName -ne '.') {
-    Invoke-FinOpsMultitool @PSBoundParameters
+    Invoke-FinOpsExplorer @PSBoundParameters
 }

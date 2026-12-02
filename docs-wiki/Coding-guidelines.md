@@ -119,7 +119,7 @@ These rules are enforced on every pull request by `src/powershell/Tests/Lint/Kql
 
 ## 📋 Changelog
 
-The [changelog](../docs-mslearn/toolkit/changelog.md) documents user-facing changes for each release. It follows [Keep a Changelog](https://keepachangelog.com) conventions adapted for this project's multi-tool structure.
+The [changelog](../docs-mslearn/toolkit/changelog.md) documents user-facing changes for each release. It follows [Keep a Changelog](https://keepachangelog.com) conventions, adapted for a project that includes many tools.
 
 ### Structure
 

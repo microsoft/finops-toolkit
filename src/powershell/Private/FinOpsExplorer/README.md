@@ -11,15 +11,15 @@ NuGet signed-package verification [isn't supported on macOS](https://learn.micro
 ## Quick start
 
 ```powershell
-# From the FinOpsMultitool directory
-. .\Invoke-FinOpsMultitool.ps1
-Invoke-FinOpsMultitool
+# From the FinOpsExplorer directory
+. .\Invoke-FinOpsExplorer.ps1
+Invoke-FinOpsExplorer
 ```
 
 Or target a specific subscription:
 
 ```powershell
-Invoke-FinOpsMultitool -SubscriptionId '00000000-0000-0000-0000-000000000000'
+Invoke-FinOpsExplorer -SubscriptionId '00000000-0000-0000-0000-000000000000'
 ```
 
 ## Requirements
@@ -130,7 +130,7 @@ The run folder allows access only to the current user through filesystem permiss
 
 Reports are plaintext and can contain subscription, resource, tag, and billing details. They aren't encrypted or uploaded by the tool. Administrators and processes running as your account can still access them. Keep custom locations outside synced folders, follow your organization's retention policy, and delete reports when they're no longer needed. These safeguards don't stop someone from moving or force-adding the files to a repository later.
 
-Raw Hub downloads use private, per-run folders under `FinOpsToolkit/Explorer` in the user's local application data, not shared temporary storage. The reader removes these folders when a read finishes or returns an error. A process termination or host failure can leave a private `download-*` folder behind; after confirming no scan is using it, delete it according to your retention policy. The Parquet cache stays under `FinOpsMultitool/parquet`. Cached assemblies must match signature-verified package archives before loading. Untrusted ownership, replacement permissions on ancestor directories, write access by other accounts, and linked cache paths are rejected.
+Raw Hub downloads use private, per-run folders under `FinOpsToolkit/Explorer` in the user's local application data, not shared temporary storage. The reader removes these folders when a read finishes or returns an error. A process termination or host failure can leave a private `download-*` folder behind; after confirming no scan is using it, delete it according to your retention policy. The Parquet cache is under `FinOpsToolkit/Explorer/parquet`. Cached assemblies must match signature-verified package archives before loading. Untrusted ownership, replacement permissions on ancestor directories, write access by other accounts, and linked cache paths are rejected.
 
 The Parquet reader pins its net8.0 dependency versions and SHA-512 archive hashes in [Get-FinOpsParquetPackageLock](modules/helpers/Read-FinOpsHubData.ps1), using published [NuGet package metadata](https://www.nuget.org/api/v2/). Corporate feeds must return the same archives; repackaged or unexpected dependencies are rejected. The pins include Snappier 1.3.1, which addresses [CVE-2026-44302](https://github.com/advisories/GHSA-pggp-6c3x-2xmx). Dependency updates require reviewing and updating the pins together.
 
@@ -474,7 +474,7 @@ For usage-proportional showback with an explicit `-PoolAmount`, supply `-PoolCur
 Shared cost allocation rounds the pool and its fixed budget to two decimal places. The variable budget is the remainder. One-cent adjustments balance each budget, prioritizing rounding differences and then subscription ID. Displayed fixed and variable amounts sum to each shared allocation, and displayed own cost plus shared allocation equals solution cost. Equal and resource-count weighting remain proxy estimates, not measured consumption.
 
 ```powershell
-Import-Module .\FinOpsMultitool.psm1
+Import-Module .\FinOpsExplorer.psm1
 
 # Run a single scan
 $tags = Get-TagInventory -Subscriptions $subs -TenantId $tid
@@ -497,10 +497,10 @@ Run the focused integration checks in a fresh PowerShell 7 session from the repo
 
 ```powershell
 Import-Module Pester -RequiredVersion 6.0.0
-$paths = @('src/powershell/Tests/Integration/MultitoolPackage.Tests.ps1')
+$paths = @('src/powershell/Tests/Integration/ExplorerPackage.Tests.ps1')
 $minimumPassed = 3
 if (-not $IsMacOS) {
-  $paths += 'src/powershell/Tests/Integration/MultitoolParquet.Tests.ps1'
+  $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
   $minimumPassed += 2
 }
 $configuration = New-PesterConfiguration
@@ -517,17 +517,17 @@ if ($null -eq $result -or $result.Result -ne 'Passed' -or
 }
 ```
 
-The workflow records the tested merge commit, host, PowerShell version, and test counts in each job summary. Platform-specific `multitool-tests-*` artifacts retain NUnit results for 14 days. Only the two named test-result XML files are uploaded, not scan reports, package caches, or build output. The macOS summary explicitly records that signed Parquet integration wasn't run.
+The workflow records the tested merge commit, host, PowerShell version, and test counts in each job summary. Platform-specific `explorer-tests-*` artifacts retain NUnit results for 14 days. Only the two named test-result XML files are uploaded, not scan reports, package caches, or build output. The macOS summary explicitly records that signed Parquet integration wasn't run.
 
 These checks don't establish live Azure API behavior or current tenant access. A live smoke test must use an explicitly selected subscription and matching cost periods and currencies.
 
 ## File structure
 
 ```text
-FinOpsMultitool/
+FinOpsExplorer/
 ├── README.md                  # This file
-├── FinOpsMultitool.psm1       # Module loader (dot-sources all scan modules)
-├── Invoke-FinOpsMultitool.ps1 # TUI entry point
+├── FinOpsExplorer.psm1       # Module loader (dot-sources all scan modules)
+├── Invoke-FinOpsExplorer.ps1 # TUI entry point
 ├── modules/
 │   ├── helpers/
 │   │   ├── Read-FinOpsHubData.ps1          # Hub storage reader + converters (small-dataset path)

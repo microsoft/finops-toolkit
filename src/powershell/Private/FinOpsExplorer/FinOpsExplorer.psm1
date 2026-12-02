@@ -2,14 +2,14 @@
 # Licensed under the MIT License.
 
 ###########################################################################
-# FINOPSMULTITOOL.PSM1
+# FINOPSEXPLORER.PSM1
 # MODULE LOADER
 ###########################################################################
 # Purpose: Dot-sources all helpers and analysis modules so they can be
 #          imported via Import-Module and used by the TUI.
 #
 # Usage:
-#   Import-Module .\FinOpsMultitool.psm1
+#   Import-Module .\FinOpsExplorer.psm1
 #   $results = Get-OrphanedResources -Subscriptions $subs -TenantId $tid
 ###########################################################################
 

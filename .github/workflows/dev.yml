@@ -45,8 +45,8 @@ jobs:
         shell: pwsh
         run: .build/start.ps1 -Task Test.PowerShell.All
 
-  multitool_native:
-    name: Multitool (${{ matrix.os }})
+  explorer_native:
+    name: FinOps Explorer (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -70,7 +70,7 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '8.0.x'
-      - name: Run native multitool tests
+      - name: Run native FinOps Explorer tests
         shell: pwsh
         env:
           TMPDIR: ${{ runner.temp }}
@@ -79,9 +79,9 @@ jobs:
           Import-Module Pester -RequiredVersion 6.0.0 -Force
           $names = @(
               'AzGraphPagination', 'BudgetCoverage', 'CommitmentUtilizationDedupe'
-              'CostQueryPagination', 'CurrencyLabel', 'FOHubProvider', 'HubSizeProbe'
-              'MultitoolResultIntegrity', 'MultitoolSafety', 'ParquetPackageClient', 'PolicyEffect'
-              'RetryJitter', 'Start-FinOpsMultitool'
+              'CostQueryPagination', 'CurrencyLabel', 'ExplorerResultIntegrity', 'ExplorerSafety'
+              'FOHubProvider', 'HubSizeProbe', 'ParquetPackageClient', 'PolicyEffect'
+              'RetryJitter', 'Start-FinOpsExplorer'
           )
           $paths = @($names | ForEach-Object {
               Join-Path 'src/powershell/Tests/Unit' "$_.Tests.ps1"
@@ -96,11 +96,11 @@ jobs:
           $configuration.Output.Verbosity = 'Detailed'
             $configuration.TestResult.Enabled = $true
             $configuration.TestResult.OutputFormat = 'NUnitXml'
-            $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'multitool-unit.xml'
+            $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'explorer-unit.xml'
           $result = Invoke-Pester -Configuration $configuration
           $result | Select-Object Result, TotalCount, PassedCount, FailedCount, SkippedCount, FailedContainersCount
             @(
-              '## Multitool validation'
+              '## FinOps Explorer validation'
               "Tested merge commit: $env:GITHUB_SHA"
               "Host: $([Runtime.InteropServices.RuntimeInformation]::OSDescription); PowerShell: $($PSVersionTable.PSVersion)"
               "Unit tests: $($result.Result); passed $($result.PassedCount), failed $($result.FailedCount), skipped $($result.SkippedCount)."
@@ -109,7 +109,7 @@ jobs:
               $result.TotalCount -le 0 -or $result.PassedCount -le 0 -or
               $result.FailedCount -ne 0 -or $result.FailedContainersCount -ne 0 -or
               $result.FailedBlocksCount -ne 0 -or $result.Containers.Count -ne $paths.Count) {
-              throw 'Native multitool tests failed or discovery was incomplete.'
+              throw 'Native FinOps Explorer tests failed or discovery was incomplete.'
           }
           exit 0
       - name: Run package and real Parquet integration tests
@@ -120,11 +120,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module Pester -RequiredVersion 6.0.0 -Force
-            $paths = @('src/powershell/Tests/Integration/MultitoolPackage.Tests.ps1')
+            $paths = @('src/powershell/Tests/Integration/ExplorerPackage.Tests.ps1')
             $minimumPassed = 3
             $parquetCoverage = 'Not run on macOS: NuGet signed-package verification is not supported. https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos'
             if (-not $IsMacOS) {
-              $paths += 'src/powershell/Tests/Integration/MultitoolParquet.Tests.ps1'
+              $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
               $minimumPassed += 2
               $parquetCoverage = 'Real signed Parquet restore and cold/cached reads in separate processes.'
             }
@@ -138,7 +138,7 @@ jobs:
           $configuration.Output.Verbosity = 'Detailed'
           $configuration.TestResult.Enabled = $true
           $configuration.TestResult.OutputFormat = 'NUnitXml'
-          $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'multitool-integration.xml'
+          $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'explorer-integration.xml'
           $result = Invoke-Pester -Configuration $configuration
           $result | Select-Object Result, TotalCount, PassedCount, FailedCount, SkippedCount, FailedContainersCount
           @(
@@ -152,16 +152,16 @@ jobs:
               $result.SkippedCount -ne 0 -or $result.NotRunCount -ne 0 -or
               $result.FailedContainersCount -ne 0 -or $result.FailedBlocksCount -ne 0 -or
               $result.Containers.Count -ne $paths.Count) {
-              throw 'Multitool integration tests failed, were skipped, or discovery was incomplete.'
+              throw 'FinOps Explorer integration tests failed, were skipped, or discovery was incomplete.'
           }
           exit 0
-      - name: Upload multitool test evidence
+      - name: Upload FinOps Explorer test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: multitool-tests-${{ matrix.os }}
+          name: explorer-tests-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/multitool-unit.xml
-            ${{ runner.temp }}/multitool-integration.xml
+            ${{ runner.temp }}/explorer-unit.xml
+            ${{ runner.temp }}/explorer-integration.xml
           if-no-files-found: error
           retention-days: 14
