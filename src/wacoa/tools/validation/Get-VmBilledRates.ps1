@@ -14,6 +14,7 @@
     The request only generates a report file. It does not change anything in the environment.
 
     To work offline, pass files that were already downloaded or exported with -CostDetailsPath.
+    Actual or amortized cost details files and FOCUS exports are supported, in CSV format.
 
 .PARAMETER SubscriptionIds
     Subscriptions to request cost details for. Required unless -CostDetailsPath is used.
@@ -36,7 +37,10 @@
     right-sizing recommendations). If omitted, all virtual machines in the cost details are included.
 
 .PARAMETER CostDetailsPath
-    Optional. A cost details CSV file, or a folder with CSV files, to process instead of calling the API.
+    Optional. A CSV file, or a folder with CSV files (read recursively), to process instead of calling
+    the API. Accepts actual or amortized cost details files and FOCUS exports. A file without the
+    expected columns is skipped and reported. For FOCUS files, -Metric selects BilledCost (ActualCost)
+    or EffectiveCost (AmortizedCost).
 
 .PARAMETER OutputPath
     Folder for the output files. Default: current folder.
@@ -100,40 +104,86 @@ function Get-FirstString($Row, [string[]]$Names) {
     return ''
 }
 
-# "1 Hour" -> 1, "10 Hours" -> 10, "100 Hours" -> 100. Anything that is not hours returns $null.
+# "1 Hour" -> 1, "10 Hours" -> 10, "100 Hours" -> 100, "Hours" -> 1. Anything that is not hours returns $null.
 function Get-HoursPerUnit([string]$UnitOfMeasure) {
-    if ($UnitOfMeasure -match '^\s*([\d\.,]+)\s*Hours?\b') {
+    if ($UnitOfMeasure -match '^\s*([\d\.,]+)?\s*Hours?\b') {
+        if (-not $Matches[1]) { return 1.0 }
         return [double]::Parse(($Matches[1] -replace ',', ''), $invariant)
     }
     return $null
 }
 
+# Returns 'FOCUS', 'CostDetails' or $null from the header of a file, so a file of another type is not read as zero cost.
+function Get-CostFileSchema([string]$File) {
+    $header = Get-Content $File -TotalCount 1
+    if (-not $header) { return $null }
+    $columns = @(($header -split ',') | ForEach-Object { $_.Trim().Trim('"') })
+    $hasAny = { param([string[]]$Names) @($Names | Where-Object { $columns -contains $_ }).Count -gt 0 }
+    # The output files of this script have some of the same columns, so they're never read as input.
+    if (& $hasAny 'ComputeHours', 'BilledComputeHourlyRate') { return $null }
+    if ((& $hasAny 'ResourceId') -and (& $hasAny 'BilledCost', 'EffectiveCost') -and (& $hasAny 'ChargePeriodStart', 'ChargeCategory')) { return 'FOCUS' }
+    if ((& $hasAny 'ResourceId', 'InstanceName', 'InstanceId') -and (& $hasAny 'CostInBillingCurrency', 'Cost', 'CostInUsd') -and (& $hasAny 'Quantity')) { return 'CostDetails' }
+    return $null
+}
+
 function Add-MatchingRows([string]$File, [string]$Subscription) {
+    $schema = Get-CostFileSchema $File
+    if (-not $schema) {
+        Write-Status "ERROR: $(Split-Path $File -Leaf) doesn't have the cost details or FOCUS columns. Skipped."
+        $script:skippedFiles++
+        return
+    }
+    # FOCUS has both costs in one file, so -Metric picks the column. Cost details files hold one metric each.
+    $focusCostColumn = if ($Metric -eq 'AmortizedCost') { 'EffectiveCost' } else { 'BilledCost' }
+    if ($schema -eq 'FOCUS') { Write-Status "$(Split-Path $File -Leaf): FOCUS format, using $focusCostColumn" }
+
     Import-Csv $File | ForEach-Object {
         $rid = (Get-FirstString $_ @('ResourceId', 'InstanceName', 'InstanceId')).ToLowerInvariant()
         $include = if ($vmSet) { $vmSet.Contains($rid) } else { $rid -match '/providers/microsoft\.compute/virtualmachines/[^/]+$' }
         if ($include) {
-            $unit = Get-FirstString $_ @('UnitOfMeasure')
-            $quantity = Get-FirstNumber $_ @('Quantity')
-            $category = Get-FirstString $_ @('MeterCategory')
+            if ($schema -eq 'FOCUS') {
+                $unit = Get-FirstString $_ @('ConsumedUnit')
+                $quantity = Get-FirstNumber $_ @('ConsumedQuantity')
+                $category = Get-FirstString $_ @('x_SkuMeterCategory')
+                $payGPrice = Get-FirstNumber $_ @('ListUnitPrice')
+                $unitPrice = Get-FirstNumber $_ @('ContractedUnitPrice')
+                # The unit prices are per pricing unit, so the costs come from the cost columns.
+                $retailCost = Get-FirstNumber $_ @('ListCost')
+                $priceSheetCost = Get-FirstNumber $_ @('ContractedCost')
+                $cost = Get-FirstNumber $_ @($focusCostColumn)
+                $rowSubscription = (Get-FirstString $_ @('SubAccountId')) -replace '^/subscriptions/', ''
+            } else {
+                $unit = Get-FirstString $_ @('UnitOfMeasure')
+                $quantity = Get-FirstNumber $_ @('Quantity')
+                $category = Get-FirstString $_ @('MeterCategory')
+                $payGPrice = Get-FirstNumber $_ @('PayGPrice')
+                $unitPrice = Get-FirstNumber $_ @('UnitPrice')
+                $retailCost = if ($null -ne $quantity -and $null -ne $payGPrice) { $quantity * $payGPrice } else { $null }
+                $priceSheetCost = if ($null -ne $quantity -and $null -ne $unitPrice) { $quantity * $unitPrice } else { $null }
+                $cost = Get-FirstNumber $_ @('CostInBillingCurrency', 'Cost', 'CostInUsd')
+                $rowSubscription = Get-FirstString $_ @('SubscriptionId', 'SubscriptionGuid')
+            }
             $hoursPerUnit = Get-HoursPerUnit $unit
             $matched.Add([pscustomobject]@{
-                SubscriptionId   = if ($Subscription) { $Subscription } else { Get-FirstString $_ @('SubscriptionId', 'SubscriptionGuid') }
+                SubscriptionId   = if ($Subscription) { $Subscription } else { $rowSubscription }
                 ResourceId       = $rid
-                Date             = Get-FirstString $_ @('Date', 'UsageDate')
+                Date             = Get-FirstString $_ @('Date', 'UsageDate', 'ChargePeriodStart')
                 MeterCategory    = $category
-                MeterSubCategory = Get-FirstString $_ @('MeterSubCategory')
-                MeterName        = Get-FirstString $_ @('MeterName')
+                MeterSubCategory = Get-FirstString $_ @('MeterSubCategory', 'x_SkuMeterSubcategory')
+                MeterName        = Get-FirstString $_ @('MeterName', 'x_SkuMeterName')
                 UnitOfMeasure    = $unit
-                ChargeType       = Get-FirstString $_ @('ChargeType')
-                PricingModel     = Get-FirstString $_ @('PricingModel')
+                ChargeType       = Get-FirstString $_ @('ChargeType', 'ChargeCategory')
+                PricingModel     = Get-FirstString $_ @('PricingModel', 'PricingCategory')
                 Quantity         = $quantity
                 ComputeHours     = if ($category -eq 'Virtual Machines' -and $null -ne $hoursPerUnit -and $null -ne $quantity) { $quantity * $hoursPerUnit } else { $null }
-                PayGPrice        = Get-FirstNumber $_ @('PayGPrice')
-                UnitPrice        = Get-FirstNumber $_ @('UnitPrice')
-                EffectivePrice   = Get-FirstNumber $_ @('EffectivePrice')
-                Cost             = Get-FirstNumber $_ @('CostInBillingCurrency', 'Cost', 'CostInUsd')
+                PayGPrice        = $payGPrice
+                UnitPrice        = $unitPrice
+                EffectivePrice   = Get-FirstNumber $_ @('EffectivePrice', 'x_EffectiveUnitPrice')
+                RetailCost       = $retailCost
+                PriceSheetCost   = $priceSheetCost
+                Cost             = $cost
                 Currency         = Get-FirstString $_ @('BillingCurrency', 'BillingCurrencyCode')
+                Schema           = $schema
             })
         }
     }
@@ -166,6 +216,7 @@ $matched = New-Object System.Collections.Generic.List[object]
 $totalFiles = 0
 $failedFiles = 0
 $failedSubscriptions = 0
+$skippedFiles = 0
 
 $summaryFile = Join-Path $OutputPath 'vm-billed-rates.csv'
 $rawFile = Join-Path $OutputPath 'vm-billed-rates-raw.csv'
@@ -175,8 +226,17 @@ $logFile = Join-Path $OutputPath 'vm-billed-rates-log.txt'
 try {
     # --- Collect -------------------------------------------------------------------------------
     if ($CostDetailsPath) {
-        $files = if (Test-Path $CostDetailsPath -PathType Container) { Get-ChildItem $CostDetailsPath -Filter *.csv -File } else { Get-Item $CostDetailsPath }
-        foreach ($f in @($files)) {
+        # Cost Management exports write to date and run subfolders, so folders are read recursively.
+        $files = @(if (Test-Path $CostDetailsPath -PathType Container) { Get-ChildItem $CostDetailsPath -Filter *.csv -File -Recurse } else { Get-Item $CostDetailsPath })
+        # Folders are read recursively, so leave out the output files of earlier runs of the validation tools.
+        $toolOutputs = 'vm-billed-rates.csv', 'vm-billed-rates-raw.csv', 'vm-lifecycle-inventory.csv', 'vm-lifecycle-summary.csv'
+        $ownOutputs = @($files | Where-Object { $_.Name -in $toolOutputs })
+        if ($ownOutputs.Count -gt 0) {
+            Write-Status "Ignoring $($ownOutputs.Count) output files of earlier runs (vm-billed-rates*.csv, vm-lifecycle-*.csv)."
+            $files = @($files | Where-Object { $_.Name -notin $toolOutputs })
+        }
+        if ($files.Count -eq 0) { throw "No CSV files found in $CostDetailsPath." }
+        foreach ($f in $files) {
             Write-Status "Reading $($f.Name)"
             Add-MatchingRows -File $f.FullName -Subscription ''
         }
@@ -214,12 +274,19 @@ try {
                 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
                 do {
                     Start-Sleep -Seconds 20
-                    $p = Invoke-AzRestMethod -Method GET -Uri $location
+                    $p = $null
                     $status = $null
+                    try {
+                        $p = Invoke-AzRestMethod -Method GET -Uri $location
+                    } catch {
+                        # A transient error doesn't stop the run. The next poll tries again until the timeout.
+                        Write-Status "[$sub] Report status: request failed, trying again. $($_.Exception.Message)"
+                        continue
+                    }
                     if ($p.Content) { $status = ($p.Content | ConvertFrom-Json).status }
                     Write-Status "[$sub] Report status: HTTP $($p.StatusCode) $status"
-                } while (($p.StatusCode -eq 202 -or $status -in @('InProgress', 'Queued')) -and (Get-Date) -lt $deadline)
-                if ($p.StatusCode -ne 200) { Write-Status "[$sub] ERROR: report not ready. HTTP $($p.StatusCode) $($p.Content)"; $failedSubscriptions++; continue }
+                } while ((-not $p -or $p.StatusCode -eq 202 -or $status -in @('InProgress', 'Queued')) -and (Get-Date) -lt $deadline)
+                if (-not $p -or $p.StatusCode -ne 200) { Write-Status "[$sub] ERROR: report not ready. HTTP $($p.StatusCode) $($p.Content)"; $failedSubscriptions++; continue }
                 $result = $p.Content | ConvertFrom-Json
             } elseif ($r.StatusCode -eq 204) {
                 Write-Status "[$sub] No cost data for the period"; continue
@@ -227,7 +294,9 @@ try {
                 Write-Status "[$sub] ERROR: HTTP $($r.StatusCode) $($r.Content)"; $failedSubscriptions++; continue
             }
 
-            $blobs = @($result.manifest.blobs)
+            # A failed report leaves the results incomplete. NoDataFound is a valid empty result.
+            if ($result.status -eq 'Failed') { Write-Status "[$sub] ERROR: report failed: $($result.error.message)"; $failedSubscriptions++; continue }
+            $blobs = @($result.manifest.blobs | Where-Object { $_ -and $_.blobLink })
             if ($blobs.Count -eq 0) { Write-Status "[$sub] No data files returned (status: $($result.status))"; continue }
             Write-Status "[$sub] Files: $($blobs.Count)"
 
@@ -251,11 +320,11 @@ try {
     $summary = $matched | Group-Object ResourceId | ForEach-Object {
         $rows = $_.Group
         $compute = @($rows | Where-Object { $null -ne $_.ComputeHours })
-        $retail = Get-Sum $rows { param($x) if ($null -ne $x.Quantity -and $null -ne $x.PayGPrice) { $x.Quantity * $x.PayGPrice } }
-        $sheet = Get-Sum $rows { param($x) if ($null -ne $x.Quantity -and $null -ne $x.UnitPrice) { $x.Quantity * $x.UnitPrice } }
+        $retail = Get-Sum $rows { param($x) $x.RetailCost }
+        $sheet = Get-Sum $rows { param($x) $x.PriceSheetCost }
         $billed = Get-Sum $rows { param($x) $x.Cost }
         $hours = Get-Sum $compute { param($x) $x.ComputeHours }
-        $computeRetail = Get-Sum $compute { param($x) if ($null -ne $x.PayGPrice) { $x.Quantity * $x.PayGPrice } }
+        $computeRetail = Get-Sum $compute { param($x) $x.RetailCost }
         $computeBilled = Get-Sum $compute { param($x) $x.Cost }
         [pscustomobject]@{
             ResourceId              = $_.Name
@@ -289,6 +358,7 @@ try {
     }
     if ($failedSubscriptions -gt 0) { Write-Status "WARNING: no cost details for $failedSubscriptions of $(@($SubscriptionIds).Count) subscriptions. The results are incomplete." }
     if ($failedFiles -gt 0) { Write-Status "WARNING: $failedFiles of $totalFiles files couldn't be downloaded. The results are incomplete." }
+    if ($skippedFiles -gt 0) { Write-Status "WARNING: $skippedFiles files were skipped because they don't have the expected columns. The results are incomplete." }
 } catch {
     # Record why the run stopped, because only Write-Status writes to the log.
     Write-Status "ERROR: $($_.Exception.Message)"
@@ -296,7 +366,7 @@ try {
 } finally {
     $log | Set-Content $logFile
 }
-if ($failedSubscriptions -gt 0 -or $failedFiles -gt 0) {
-    Write-Warning "The results are incomplete: $failedSubscriptions subscriptions without cost details, $failedFiles of $totalFiles files not downloaded. See $logFile."
+if ($failedSubscriptions -gt 0 -or $failedFiles -gt 0 -or $skippedFiles -gt 0) {
+    Write-Warning "The results are incomplete: $failedSubscriptions subscriptions without cost details, $failedFiles of $totalFiles files not downloaded, $skippedFiles files skipped. See $logFile."
 }
 Write-Host "`nDone. Files: $summaryFile, $rawFile, $logFile"

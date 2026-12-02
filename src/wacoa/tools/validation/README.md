@@ -16,7 +16,7 @@ Both scripts only read data. They do not change anything in the environment.
 
 ## Get-VmBilledRates.ps1
 
-Returns, for each virtual machine, the compute hours, retail cost, price sheet cost, billed cost, discount against retail and billed hourly rate for a period. It uses the Cost Details API (`generateCostDetailsReport`).
+Returns, for each virtual machine, the compute hours, retail cost, price sheet cost, billed cost, discount against retail and billed hourly rate for a period. It uses the Cost Details API (`generateCostDetailsReport`), or files that were already downloaded or exported.
 
 ```powershell
 # All virtual machines in two subscriptions, last 30 days
@@ -28,8 +28,11 @@ Returns, for each virtual machine, the compute hours, retail cost, price sheet c
 # Fixed period, amortized cost
 ./Get-VmBilledRates.ps1 -SubscriptionIds '<subscription-id>' -StartDate 2026-10-01 -EndDate 2026-10-31 -Metric AmortizedCost
 
-# Offline: process cost details files that were already downloaded or exported
+# Offline: process files that were already downloaded or exported (folders are read recursively)
 ./Get-VmBilledRates.ps1 -CostDetailsPath ./exports
+
+# Offline, from a FOCUS export, using the amortized cost (EffectiveCost)
+./Get-VmBilledRates.ps1 -CostDetailsPath ./focus-export -Metric AmortizedCost
 ```
 
 | Output | Content |
@@ -49,12 +52,14 @@ Notes:
 - With `ActualCost`, usage covered by a reservation or a savings plan has a cost of zero. A virtual machine that is fully covered by a reservation shows no direct saving from right-sizing. Use `AmortizedCost` to see the commitment cost spread over the usage.
 - `RetailCost`, `PriceSheetCost` and `BilledCost` include all meters charged to the virtual machine resource (for example license meters). The hourly rates only use the `Virtual Machines` meter category.
 - The Cost Details API accepts up to one month per request and can take several minutes for large subscriptions.
-- When a subscription returns no cost details or a file can't be downloaded, the script continues, logs the error, and prints a warning at the end that the results are incomplete.
+- `-CostDetailsPath` accepts actual or amortized cost details files and FOCUS exports, in CSV format. Cost Management exports write to date and run subfolders, so folders are read recursively. Output files of earlier runs of these tools (`vm-billed-rates*.csv`, `vm-lifecycle-*.csv`) are ignored. For FOCUS files, `-Metric` selects `BilledCost` (`ActualCost`) or `EffectiveCost` (`AmortizedCost`), and the retail and price sheet costs come from `ListCost` and `ContractedCost`.
+- A file without the expected columns is skipped and reported, so a file of another type can't produce an estimate of zero.
+- When a subscription returns no cost details, a report fails, a file can't be downloaded, or a file is skipped, the script continues, logs the error, and prints a warning at the end that the results are incomplete.
 - Column names in cost details differ between agreement types. The script reads each value from the first column that has it.
 
 ## Get-VmLifecycleStatus.ps1
 
-Lists virtual machines and scale sets and flags the ones that run on a series with an announced retirement, with the retirement date and the days left.
+Lists virtual machines and scale sets and flags the ones that run on a series with an announced retirement, with the retirement date and the days left. Scale sets in Flexible orchestration mode aren't listed as scale sets, because their instances are virtual machine resources and are already in the list.
 
 ```powershell
 # Virtual machines and scale sets in the subscriptions of the current context

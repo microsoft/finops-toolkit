@@ -125,9 +125,11 @@ resources
     powerState = tostring(properties.extended.instanceView.powerState.displayStatus),
     instances = 1
 "@
+    # The VMs of a Flexible scale set are virtual machine resources, so the first query already counts them.
     $vmssQuery = @"
 resources
 | where type =~ 'microsoft.compute/virtualmachinescalesets'
+| where tostring(properties.orchestrationMode) !~ 'Flexible'
 | project id, name, resourceGroup, subscriptionId, location, resourceType = 'Scale set',
     vmSize = tostring(sku.name), powerState = '', instances = toint(sku.capacity)
 "@
