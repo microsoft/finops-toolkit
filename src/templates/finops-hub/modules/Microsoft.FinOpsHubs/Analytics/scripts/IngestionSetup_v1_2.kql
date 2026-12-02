@@ -23,12 +23,11 @@ Prices_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     let prices = materialize(
@@ -383,8 +382,7 @@ Costs_transform_v1_2()
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(ResourceType),                            'MissingResourceType,',              ''),
         iff(BilledCost > 0 and x_BilledUnitPrice == 0,                                                                              'MissingXBilledUnitPrice,',          ''),
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(x_ResourceType),                          'MissingXResourceType,',             ''),
-        iff(PricingCategory == 'Standard' and isnotempty(CommitmentDiscountId) and ChargeCategory == 'Usage',                       'PricingCategoryShouldBeCommitted,', ''),
-        iff(x_SkuTerm == '1Year' or x_SkuTerm == '3Years' or x_SkuTerm == '5Years',                                                 'SkuTermShouldBeAnInteger,',         '')
+        iff(PricingCategory == 'Standard' and isnotempty(CommitmentDiscountId) and ChargeCategory == 'Usage',                       'PricingCategoryShouldBeCommitted,', '')
     ))
     //
     // Backup original prices/costs before the merge
@@ -1717,12 +1715,11 @@ Recommendations_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     Recommendations_raw
@@ -1868,12 +1865,11 @@ Transactions_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     Transactions_raw
