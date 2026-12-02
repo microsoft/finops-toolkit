@@ -11,7 +11,7 @@ Works through PR feedback: Replies to every thread, implements agreed changes, p
 **Input:** `$PR_NUMBER` (e.g., `123`); optional `--auto`.
 
 - Default: The user approves the plan and the commit.
-- `--auto`: No user steps except approval for git writes (commit, push, sync), which a caller like `/pr-loop` or `/pr-sweep` may pass in after asking the user once (`/pr-sweep autonomous` counts as that approval). Implement what is clearly right, push, then reply. Unsure items are escalated (returned as a list), never guessed.
+- `--auto`: No user steps except approval for git writes (commit, push, sync), which `/pr-loop` and `/pr-sweep` grant on your own PR branches (per `AGENTS.md`). Implement what is clearly right, push, then reply. Unsure items are escalated (returned as a list), never guessed.
 
 `{ai-platform}` = the AI platform name (e.g., `Claude`). Every reply starts with `🤖 [AI][{ai-platform}]`. Follow the git policy in `AGENTS.md` (Conflict resolution) for syncing with `dev`. Never merge the PR.
 
