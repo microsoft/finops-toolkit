@@ -7,9 +7,9 @@
 # This workflow NEVER merges the PR and never pushes to dev or main. A human merges the PR using
 # a merge commit. The only branch it pushes is bot/release-v<N>.
 #
-# Token: uses a GitHub App token when the RELEASE_APP_ID variable and RELEASE_APP_PRIVATE_KEY
-# secret exist. Otherwise it falls back to GITHUB_TOKEN, which (1) must be allowed to create PRs
-# in the org/repo settings and (2) does not trigger pull_request workflows on the PR it creates.
+# Token: a real (non-dry) run requires a GitHub App token (RELEASE_APP_ID variable and
+# RELEASE_APP_PRIVATE_KEY secret). GITHUB_TOKEN cannot open PRs in this org, and PRs it opens do not
+# start CI, so the required checks would never report. The first step fails fast without the app.
 # See docs-wiki/Release-process.md for details.
 name: Release PR
 
@@ -76,6 +76,15 @@ jobs:
           Write-Host "::error::Run the Release PR workflow from dev. This run used $env:GITHUB_REF."
           exit 1
 
+      # Fail before anything is created or the long build starts: without the GitHub App, a real run would
+      # create the release issue and milestones, build for hours, then fail at the PR step.
+      - name: Require release app
+        if: ${{ env.DRY_RUN != 'true' && vars.RELEASE_APP_ID == '' }}
+        shell: pwsh
+        run: |
+          Write-Host "::error::Set the RELEASE_APP_ID variable and RELEASE_APP_PRIVATE_KEY secret, or run with dry_run enabled. GITHUB_TOKEN cannot open PRs in this org and PRs it opens do not start CI."
+          exit 1
+
       # Keep LF line endings so generated files do not show as fully changed in the PR.
       - name: Configure git line endings
         shell: pwsh
@@ -136,7 +145,7 @@ jobs:
 
       - name: Upload release files
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: release/
@@ -145,7 +154,7 @@ jobs:
 
       - name: Upload PR details
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-pr-details
           path: ${{ runner.temp }}/ftk-release-pr/

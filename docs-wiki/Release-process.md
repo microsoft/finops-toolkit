@@ -60,8 +60,7 @@ The [Release PR workflow](../actions/workflows/release-pr.yml) automates every r
 
 - Repo settings **Allow merge commits** and **Allow auto-merge** are on.
 - A ruleset on `main` that allows only the merge commit method, requires code owner review, and requires the `CI` and `No Blocked label` status checks. Without merge commits the PR can only be squashed, which breaks history.
-- A way to open the PR: the `RELEASE_APP_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret for a GitHub App (contents, pull requests, and issues write; add workflows write only if a push is rejected because `dev` changed a workflow file), or the org setting **Allow GitHub Actions to create and approve pull requests**. Without either, the workflow pushes the branch and fails with a link to open the PR by hand.
-- PRs opened with the default `GITHUB_TOKEN` do not start CI. A GitHub App token does.
+- A way to open the PR: the `RELEASE_APP_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret for a GitHub App (contents, pull requests, and issues write; add workflows write only if a push is rejected because `dev` changed a workflow file). A real run requires it and fails in the first step without it, before anything is created. `GITHUB_TOKEN` is not enough: it cannot open PRs in this org, and PRs it opens do not start CI, so required checks never report. Dry runs do not need the app.
 - The `pulls-00-main-branch` policy normally comments and labels PRs into `main` as blocked. It exempts titles like `chore: Release v16 to main`. Confirm that after the first run.
 
 To test locally, run `src/scripts/New-ReleasePr.ps1 -DryRun`.
