@@ -139,12 +139,19 @@ Microsoft Fabric [on-demand billing](/fabric/enterprise/on-demand-billing) (prev
 - An **F0** capacity, which has no provisioned CUs and bills all usage on demand.
 - A **hybrid** F2 or larger capacity with the **Real-Time Intelligence - Eventhouse** billing category set to run on demand.
 
+To learn more about the F0 capacity and on-demand billing, see the [On-Demand Billing for OneLake: Pay Only for What You Use](https://community.fabric.microsoft.com/t5/Fabric-Updates-Blog/On-Demand-Billing-for-OneLake-Pay-Only-for-What-You-Use/ba-p/5428932) announcement (preview) and [Set up on-demand billing (preview)](/fabric/enterprise/on-demand-billing-setup).
+
+When you deploy the FinOps hub template, select the Fabric capacity size that matches the hub's capacity:
+
+- For an F0 capacity, select **F0 (on-demand billing)** as the Fabric capacity size in the Azure portal, or use `-FabricCapacityUnits 0` with [Deploy-FinOpsHub](../powershell/hubs/Deploy-FinOpsHub.md).
+- For a hybrid capacity, select the capacity's SKU size as usual, for example, **F2**. Hybrid capacities don't need any other deployment changes.
+
 On-demand eventhouse usage, such as eventhouse uptime, is billed through the **Eventhouse OD On-Demand Usage CU** meter at a multiplier of the pay-as-you-go rate, and only while the eventhouse is active. A hub with nightly ingestion and a few dashboard users is often idle most of the day, so on-demand billing can cost less than an always-on F2 capacity. If the eventhouse is active most of the month, or you have reserved capacity pricing, a provisioned capacity is usually cheaper. To compare, see [Meters and multipliers](/fabric/enterprise/on-demand-billing-meters-multipliers).
 
 Before you use on-demand billing for a hub:
 
 - Request on-demand quota for **Real-Time Intelligence - Eventhouse** in the region of the hub's capacity. The default quota can be 0 CU hours. To learn more, see [On-demand billing quotas](/fabric/enterprise/fabric-on-demand-billing-quotas).
-- Set a spend limit. The spend limit isn't a hard cap, so also monitor usage. To learn more, see [Set up on-demand billing](/fabric/enterprise/on-demand-billing-setup) and [Monitor on-demand billing](/fabric/enterprise/on-demand-billing-monitor).
+- Set a spend limit. The spend limit isn't a hard cap, so also monitor usage. To learn more, see [Set up on-demand billing (preview)](/fabric/enterprise/on-demand-billing-setup) and [Monitor on-demand billing](/fabric/enterprise/on-demand-billing-monitor).
 - Use a paid capacity. Trial capacities don't support on-demand billing.
 - If you need workspace monitoring, use a hybrid capacity. Workspace monitoring isn't supported on F0 capacities.
 - If you publish Power BI reports to a workspace on this capacity, viewers need a Power BI Pro or Premium Per User (PPU) license. This applies to every capacity smaller than F64, including F0. To learn more, see [Microsoft Fabric licenses](/fabric/enterprise/licenses#per-user-or-individual-licenses).
