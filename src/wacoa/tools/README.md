@@ -32,7 +32,6 @@ This PowerShell script solution automates the generation of cost optimization re
 *   ⚙️ **Self-Management & Updates:**
     *   Automatically downloads missing prerequisite scripts.
     *   Checks for newer versions of the main script and notifies the user.
-    *   Can download and apply updates to itself and prerequisite scripts.
 *   ⚙️ **Configurable Settings:** Utilizes a `settings.json` file for repository URLs, and local paths.
 *   📝 **Detailed Logging:** Generates a timestamped log file for troubleshooting and audit purposes.
 *   💰 **Reservation and savings plan scenarios:**
@@ -99,7 +98,7 @@ This PowerShell script solution automates the generation of cost optimization re
     ```powershell
     Invoke-WebRequest -Uri https://aka.ms/acorl/tools/costcollector -OutFile collectCostRecommendations.ps1
     ```
-    *   The `CostRecommendations-Prerequisites.ps1` script will be automatically downloaded by `CostRecommendations.ps1` if it's not found in the same directory.
+    *   The `CostRecommendations-Prerequisites.ps1` script will be automatically downloaded by `CostRecommendations.ps1` if it's not found in the same directory. Only that file is downloaded: your copy of `CostRecommendations.ps1` isn't changed, and the run continues without a restart.
 
 2.  **Prepare for First Run:**
     *   On the first run, if `settings.json` is not present, it will be created with default values. You can review and customize this file if needed (e.g., if using a forked repository for updates or resources).
@@ -133,7 +132,6 @@ This PowerShell script solution automates the generation of cost optimization re
             *   `2. Load scope(s) from JSON file.` (A file dialog will appear to select the JSON file. See [Scope Definition JSON File](#scope-definition-json-file-optional) below).
     *   **Manual Checks:** Choose "Yes" or "Y" to process YAML-based recommendations.
     *   **Reservation Scenario:** Choose the term (1 or 3 years) and the look-back period (7, 30 or 60 days) used as the primary scenario. Press Enter to keep the defaults (1 year, 60 days). These prompts are skipped when `-ReservationTerm` and `-ReservationLookback` are provided.
-    *   **Script Self-Update (if triggered, e.g., missing prerequisites):** If the script updates itself, it may ask if you want to restart with the new version.
 
 5.  **Review the Output:**
     *   An Excel file named `ACORL-File-YYYY-MM-DD-HH-mm.xlsx` will be generated in the script's directory.

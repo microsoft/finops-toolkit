@@ -18,55 +18,30 @@ param (
     [switch]$Verbose
 )
 
-function Update-Scripts {
+function Get-PrerequisitesScript {
     param (
         [Parameter(Mandatory = $true)]
-        [string]$MainScriptUrl,
-        
-        [Parameter(Mandatory = $true)]
         [string]$PrerequisitesScriptUrl,
-        
-        [Parameter(Mandatory = $false)]
-        [switch]$Force
+
+        [Parameter(Mandatory = $true)]
+        [string]$DestinationPath
     )
-    
+
+    # Download to a temporary file first, so a failed download doesn't leave a partial script in place.
+    $tempPrerequisitesScriptPath = Join-Path ([System.IO.Path]::GetTempPath()) "CostRecommendations-Prerequisites.$([guid]::NewGuid()).ps1"
+
     try {
-        $mainScriptPath = $PSCommandPath 
-        if (-not $mainScriptPath) { 
-            Write-Host "FATAL: Could not determine the script's own path using \$PSCommandPath. Update cannot proceed." -ForegroundColor Red
-            return $false
-        }
-        $mainScriptDir = Split-Path -Parent $mainScriptPath
-        $prerequisitesScriptPath = Join-Path $mainScriptDir "CostRecommendations-Prerequisites.ps1"
-        
-        Write-Host "Downloading latest script versions..." -ForegroundColor Cyan
-        
-        $tempMainScriptPath = Join-Path $env:TEMP "CostRecommendations.ps1.new"
-        Invoke-WebRequest -Uri $MainScriptUrl -OutFile $tempMainScriptPath -ErrorAction Stop
-        
-        $tempPrerequisitesScriptPath = Join-Path $env:TEMP "CostRecommendations-Prerequisites.ps1.new"
-        Invoke-WebRequest -Uri $PrerequisitesScriptUrl -OutFile $tempPrerequisitesScriptPath -ErrorAction Stop
-        
-        Copy-Item -Path $tempMainScriptPath -Destination $mainScriptPath -Force
-        Copy-Item -Path $tempPrerequisitesScriptPath -Destination $prerequisitesScriptPath -Force
-        
-        Remove-Item -Path $tempMainScriptPath -Force -ErrorAction SilentlyContinue
-        Remove-Item -Path $tempPrerequisitesScriptPath -Force -ErrorAction SilentlyContinue
-        
-        Write-Host "Scripts updated successfully!" -ForegroundColor Green
-        
-        $restart = Read-Host "Do you want to restart the script with the new version? (Yes/No or Y/N)"
-        if ($restart -eq "yes" -or $restart -eq "y") {
-            Write-Host "Restarting script..." -ForegroundColor Cyan
-            & $mainScriptPath
-            return $true
-        }
-        
+        Write-Host "Downloading prerequisites script..." -ForegroundColor Cyan
+        Invoke-WebRequest -Uri $PrerequisitesScriptUrl -OutFile $tempPrerequisitesScriptPath -UseBasicParsing -ErrorAction Stop
+        Copy-Item -Path $tempPrerequisitesScriptPath -Destination $DestinationPath -Force -ErrorAction Stop
         return $true
     }
     catch {
-        Write-Host "Error updating scripts: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "Error downloading prerequisites script: $($_.Exception.Message)" -ForegroundColor Red
         return $false
+    }
+    finally {
+        Remove-Item -Path $tempPrerequisitesScriptPath -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -752,8 +727,8 @@ function Start-CostRecommendations {
         $prerequisitesScriptPath = Join-Path $PSScriptRoot "CostRecommendations-Prerequisites.ps1"
         if (-not (Test-Path -Path $prerequisitesScriptPath)) {
             Write-Host "Prerequisites script not found. Attempting to download..." -ForegroundColor Yellow 
-            if (-not (Update-Scripts -MainScriptUrl $script:settings.repositoryUrls.mainScript -PrerequisitesScriptUrl $script:settings.repositoryUrls.prerequisitesScript -Force)) {
-                Write-Host "ERROR: Failed to download or update prerequisite scripts. The script cannot continue." -ForegroundColor Red
+            if (-not (Get-PrerequisitesScript -PrerequisitesScriptUrl $script:settings.repositoryUrls.prerequisitesScript -DestinationPath $prerequisitesScriptPath)) {
+                Write-Host "ERROR: Failed to download the prerequisites script. The script cannot continue." -ForegroundColor Red
                 return 
             }
 
@@ -762,7 +737,6 @@ function Start-CostRecommendations {
                 return
             }
             Write-Host "Prerequisites script downloaded successfully." -ForegroundColor Green
-
         }
 
         try {
