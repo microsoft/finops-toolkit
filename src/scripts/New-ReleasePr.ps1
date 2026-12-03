@@ -532,6 +532,7 @@ $(Format-Items $milestoneIssues)
 $(Format-Items $milestonePrs)
 - [ ] Triage untriaged issues with the review label:
   - Open now: $($needsReview.Count)
+- [ ] Run deployment tests: tick the options to test (``Hubs + ADX (managed)``, ``Hubs + Fabric (manual)``, ``Hubs (manual)``, ``Hubs (no data)``, ``Workbooks``, ``Alerts``) in the **Deployment options** list below. The PR deployment workflow runs only the ticked options.
 - [ ] Merge ready PRs and feature branches into ``$Source``, then re-run this workflow.
 - [ ] Package Power BI files (needs Power BI Desktop): ``Package-Toolkit.ps1 -OpenPBI``, save PBIX files, then ``Package-Toolkit.ps1 -ZipPBI``.
 - [ ] Check the docs for broken links (fork with GitHub Pages).
@@ -541,6 +542,15 @@ $(Format-Items $milestonePrs)
 - [ ] Submit PRs to Azure Quickstart Templates: ``finops-hub``, ``governance-workbook``, ``optimization-workbook``.
 - [ ] Check AQT PR checks after 1 hour. Fix issues in this repo and re-publish.
 - [ ] Check AQT PRs merged after 2-3 days.
+
+## Deployment options
+
+- [ ] Hubs + ADX (managed)
+- [ ] Hubs + Fabric (manual)
+- [ ] Hubs (manual)
+- [ ] Hubs (no data)
+- [ ] Workbooks
+- [ ] Alerts
 
 ## Manual: merge
 
@@ -609,6 +619,20 @@ else
                     if ($_ -match '^(\s*- )\[ \] (.+?)\s*$' -and $ticked -contains $Matches[2]) { "$($Matches[1])[x] $($Matches[2])" } else { $_ }
                 }
                 [System.IO.File]::WriteAllLines($bodyFile, [string[]]$newLines)
+            }
+            # Keep conflict warnings from earlier runs: a re-run merges nothing new, so it has none of its own.
+            $oldWarn = @($oldBody -split "`r?`n" | Where-Object { $_ -match '^> ⚠️ Merging ' })
+            $newWarn = @(Get-Content $bodyFile | Where-Object { $_ -match '^> ⚠️ Merging ' })
+            $carry = @($oldWarn | Where-Object { $newWarn -notcontains $_ })
+            if ($carry.Count -gt 0)
+            {
+                $lines = @(Get-Content $bodyFile)
+                $at = [array]::IndexOf($lines, '## Automated (done)')
+                if ($at -gt 0)
+                {
+                    $lines = @($lines[0..($at - 1)]) + $carry + '' + @($lines[$at..($lines.Count - 1)])
+                    [System.IO.File]::WriteAllLines($bodyFile, [string[]]$lines)
+                }
             }
             gh pr edit $state.PrNumber --title $title --body-file $bodyFile | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Failed to update PR $($state.PrNumber)." }
