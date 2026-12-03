@@ -326,6 +326,12 @@ function Deploy-FinOpsHub
             throw "-EnableKeyVaultRbacAuthorization requires hub template version 16.0 or later. Current version: $Version"
         }
 
+        # Fabric F0 capacity requires hub template version 16.0 or later
+        if ($FabricCapacityUnits -eq 0 -and $Version -ne 'latest' -and $templateVersion -lt '16.0')
+        {
+            throw "-FabricCapacityUnits 0 (F0) requires hub template version 16.0 or later. Current version: $Version"
+        }
+
         # Download template
         if (Test-ShouldProcess $PSCmdlet $Version 'DownloadTemplate')
         {
