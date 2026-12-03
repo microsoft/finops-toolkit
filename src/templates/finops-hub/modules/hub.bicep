@@ -396,6 +396,8 @@ module savingsPlanRecommendations 'Microsoft.FinOpsHubs/SavingsPlanRecommendatio
     app: newApp(hub, 'Microsoft.FinOpsHubs', 'SavingsPlanRecommendations')
     core: core.outputs.metadata
     ingestionQueries: ingestionQueries!.outputs.metadata // Safe: ingestionQueries is deployed whenever enableSavingsPlanRecommendations is true
+    dataExplorerLinkedService: useFabric || useAzureDataExplorer ? analytics!.outputs.metadata.linkedServices.hubDataExplorer : ''
+    dataExplorerIngestionDatabase: useFabric || useAzureDataExplorer ? analytics!.outputs.metadata.databases.ingestion : ''
   }
 }
 

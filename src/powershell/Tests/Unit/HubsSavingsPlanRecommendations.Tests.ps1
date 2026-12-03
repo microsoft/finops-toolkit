@@ -166,6 +166,13 @@ Describe 'HubsSavingsPlanRecommendations' {
             $app | Should -Match "(?s)name: 'If Results Returned'.*?name: 'Write Results'"
         }
 
+        It 'Should remove the previous result from Data Explorer for an empty response' {
+            # Regression: an outdated purchase recommendation stayed in Data Explorer after a savings plan was bought
+            $app | Should -Match "(?s)name: 'If Results Returned'.*?ifFalseActivities: empty\(dataExplorerLinkedService\) \? \[\] : \[.*?name: 'Remove Previous Results'.*?type: 'AzureDataExplorerCommand'"
+            $app | Should -Match '\.drop extents <\| \.show extents \| where \(TableName == "\$\{DATASET\}_raw" or TableName startswith "\$\{DATASET\}_final_v"\) and Tags has "drop-by:'
+            $hub | Should -Match "dataExplorerLinkedService: useFabric \|\| useAzureDataExplorer \? analytics!\.outputs\.metadata\.linkedServices\.hubDataExplorer : ''"
+        }
+
         It 'Should follow nextLink when paging' {
             $app | Should -Match "AbsoluteUrl: '\`$\.nextLink'"
         }
