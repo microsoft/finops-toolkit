@@ -8,8 +8,8 @@ Describe 'FinOps Hub size probe' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         function Get-TestItem {
             param([string]$Name, [long]$Length, [bool]$IsDirectory = $false)
@@ -18,7 +18,7 @@ Describe 'FinOps Hub size probe' {
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Format-FinOpsByteSize' {

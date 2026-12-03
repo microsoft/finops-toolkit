@@ -8,8 +8,8 @@ Describe 'Policy effect resolution' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         function Get-TestDefinition {
             param([string]$RuleEffect, [string]$ParameterDefault)
@@ -22,7 +22,7 @@ Describe 'Policy effect resolution' {
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Format-PolicyEffectName' {
@@ -76,7 +76,7 @@ Describe 'Policy effect resolution' {
 
     Context 'Unresolvable' {
         It 'Warns visibly when a policy definition cannot be read' -Tag 'PolicyDefinitionCoverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry { [pscustomobject]@{ StatusCode = 503; Content = '{}' } }
                 Mock Write-Warning { }
 
@@ -104,7 +104,7 @@ Describe 'Policy effect resolution' {
 
     Context 'Definition ID guard' {
         It 'Records an invalid definition ID without sending a request' -Tag 'PolicyDefinitionCoverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry { throw 'An invalid definition ID must not be requested.' }
                 Mock Write-Warning { }
                 $readErrors = [System.Collections.Generic.List[string]]::new()
@@ -151,7 +151,7 @@ Describe 'Policy effect resolution' {
             @{ Scenario = 'later page failure'; Incomplete = $true; AssignmentCount = 1 }
             @{ Scenario = 'complete empty inventory'; Incomplete = $false; AssignmentCount = 0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete; AssignmentCount = $AssignmentCount } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete; AssignmentCount = $AssignmentCount } {
                 param($Scenario, $Incomplete, $AssignmentCount)
                 $fixtureScenario = $Scenario
                 Mock Write-Host { }
@@ -204,7 +204,7 @@ Describe 'Policy effect resolution' {
             @{ Scenario = 'empty response'; Incomplete = $true; ErrorPattern = 'properties' }
             @{ Scenario = 'unresolved parameter'; Incomplete = $false; ErrorPattern = $null }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete; ErrorPattern = $ErrorPattern } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scenario = $Scenario; Incomplete = $Incomplete; ErrorPattern = $ErrorPattern } {
                 param($Scenario, $Incomplete, $ErrorPattern)
                 $fixtureScenario = $Scenario
                 $subscriptionId = '11111111-1111-1111-1111-111111111111'
@@ -285,7 +285,7 @@ Describe 'Policy effect resolution' {
             @{ LookupState = 'denied'; StatusCode = 403; ReturnedTenant = $null; ExpectedName = $null }
             @{ LookupState = 'different tenant'; StatusCode = 200; ReturnedTenant = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'; ExpectedName = $null }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ StatusCode = $StatusCode; ReturnedTenant = $ReturnedTenant; ExpectedName = $ExpectedName } {
+            InModuleScope FinOpsExplorer -Parameters @{ StatusCode = $StatusCode; ReturnedTenant = $ReturnedTenant; ExpectedName = $ExpectedName } {
                 param($StatusCode, $ReturnedTenant, $ExpectedName)
                 $fixtureStatus = $StatusCode
                 $fixtureTenant = $ReturnedTenant
@@ -341,7 +341,7 @@ Describe 'Policy effect resolution' {
             @{ ArgMode = 'failed'; SecondStatus = 200; ExpectedIncomplete = $false }
             @{ ArgMode = 'partial'; SecondStatus = 200; ExpectedIncomplete = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ArgMode = $ArgMode; SecondStatus = $SecondStatus; ExpectedIncomplete = $ExpectedIncomplete } {
+            InModuleScope FinOpsExplorer -Parameters @{ ArgMode = $ArgMode; SecondStatus = $SecondStatus; ExpectedIncomplete = $ExpectedIncomplete } {
                 param($ArgMode, $SecondStatus, $ExpectedIncomplete)
                 $fixtureArgMode = $ArgMode
                 $fixtureStatus = $SecondStatus
@@ -374,7 +374,7 @@ Describe 'Policy effect resolution' {
         }
 
         It 'Emits resource-level effective policy-state rollup before subscription counts' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subId = '11111111-1111-1111-1111-111111111111'
                 $queries = [System.Collections.Generic.List[string]]::new()
                 Mock Write-Host { }
@@ -410,7 +410,7 @@ Describe 'Policy effect resolution' {
         }
 
         It 'Replaces partial ARG state counts with resource summaries for every subscription' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptions = @(
                     [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'First' }
                     [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222'; Name = 'Second' }
@@ -433,7 +433,7 @@ Describe 'Policy effect resolution' {
         }
 
         It 'Retains distinct same-name initiative assignments and finds both sets of members' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { @{ Data = @() } }
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -like '*policyAssignments*') {
@@ -465,7 +465,7 @@ Describe 'Policy effect resolution' {
             @{ Scope = 'subscription'; DefinitionId = '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.Authorization/policySetDefinitions/fixture' }
             @{ Scope = 'management-group'; DefinitionId = '/providers/Microsoft.Management/managementGroups/fixture/providers/Microsoft.Authorization/policySetDefinitions/fixture' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ DefinitionId = $DefinitionId } {
+            InModuleScope FinOpsExplorer -Parameters @{ DefinitionId = $DefinitionId } {
                 param($DefinitionId)
                 $initiativeId = $DefinitionId
                 $policyId = '/providers/Microsoft.Authorization/policyDefinitions/e56962a6-4747-49cd-b67b-bf8b01975c4c'
@@ -501,7 +501,7 @@ Describe 'Policy effect resolution' {
             @{ Failure = '429' }
             @{ Failure = 'malformed response' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failure = $Failure } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failure = $Failure } {
                 param($Failure)
                 $fixtureFailure = $Failure
                 Mock Invoke-AzRestMethodWithRetry {
@@ -525,7 +525,7 @@ Describe 'Policy effect resolution' {
         }
 
         It 'Does not treat a matching assignment name as a matching policy definition' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry { throw 'Direct assignments should not trigger initiative reads.' }
                 $assignments = @([pscustomobject]@{
                     AssignmentName = 'Allowed locations'
@@ -540,7 +540,7 @@ Describe 'Policy effect resolution' {
         }
 
         It 'Rejects an unsafe initiative ID without sending it to ARM' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry { throw 'The unsafe resource ID must not be sent.' }
 
                 $result = Get-PolicyRecommendations -ExistingAssignments @([pscustomobject]@{
@@ -558,7 +558,7 @@ Describe 'Policy effect resolution' {
             @{ ReadFailure = $false }
             @{ ReadFailure = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ReadFailure = $ReadFailure; ModuleRoot = (Split-Path $script:MultitoolModule -Parent) } {
+            InModuleScope FinOpsExplorer -Parameters @{ ReadFailure = $ReadFailure; ModuleRoot = (Split-Path $script:ExplorerModule -Parent) } {
                 param($ReadFailure, $ModuleRoot)
                 $failLookup = $ReadFailure
                 Mock Invoke-AzRestMethodWithRetry {
@@ -569,7 +569,7 @@ Describe 'Policy effect resolution' {
                     AssignmentName = 'Governance initiative'; AssignmentId = '/assignments/fixture'; Scope = '/subscriptions/fixture'; EnforcementMode = 'DoNotEnforce'
                     PolicyDefId = '/providers/Microsoft.Authorization/policySetDefinitions/fixture'; Origin = 'Initiative'
                 })
-                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsMultitool.ps1'), [ref]$null, [ref]$null)
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $ModuleRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
                 $console = $launcherAst.Find({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Write-FinOpsConsole' }, $true)
                 . ([scriptblock]::Create($console.Extent.Text))
                 $switches = $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)

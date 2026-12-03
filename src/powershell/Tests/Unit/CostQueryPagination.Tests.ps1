@@ -7,8 +7,8 @@ Describe 'Cost Management query pagination' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         function Get-FakeResponse {
             param([int]$StatusCode = 200, [string]$NextLink, [int]$RowCount = 1)
@@ -25,7 +25,7 @@ Describe 'Cost Management query pagination' {
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     BeforeEach {
@@ -73,7 +73,7 @@ Describe 'Cost Management query pagination' {
     }
 
     It 'Rejects a failed continuation without returning partial pages' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             [PSCustomObject]@{ StatusCode = 503; Content = '{}' }
         }
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
@@ -85,12 +85,12 @@ Describe 'Cost Management query pagination' {
         } | Should -Throw '*incomplete*'
 
         $returnedPages.Count | Should -Be 0
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly
     }
 
     It 'Replays the original POST payload and returns both pages exactly once' {
         $nextPage = Get-FakeResponse -RowCount 2
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { $nextPage }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { $nextPage }
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2' -RowCount 3
         $payload = '{"type":"ActualCost","timeframe":"MonthToDate"}'
 
@@ -99,7 +99,7 @@ Describe 'Cost Management query pagination' {
         $pages.Count | Should -Be 2
         @((($pages[0].Content | ConvertFrom-Json).properties.rows)).Count | Should -Be 3
         @((($pages[1].Content | ConvertFrom-Json).properties.rows)).Count | Should -Be 2
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
             $Path -eq '/subscriptions/x/q?page=2' -and $Method -eq 'POST' -and
             $Payload -eq '{"type":"ActualCost","timeframe":"MonthToDate"}'
         }
@@ -107,7 +107,7 @@ Describe 'Cost Management query pagination' {
 
     It 'Combines complete pages into the parsed query result shape without flattening rows' {
         $nextPage = Get-FakeResponse -RowCount 2
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { $nextPage }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { $nextPage }
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2' -RowCount 3
 
         $result = Get-CostQueryResult -FirstResponse $firstPage -Payload '{}'
@@ -125,7 +125,7 @@ Describe 'Cost Management query pagination' {
         @{ Case = 'missing query columns'; Content = '{"properties":{"rows":[]}}' }
         @{ Case = 'truncated row'; Content = '{"properties":{"columns":[{"name":"ResourceId"},{"name":"Cost"},{"name":"Currency"}],"rows":[["resource",10]]}}' }
     ) {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             [PSCustomObject]@{ StatusCode = 200; Content = $Content }
         }
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
@@ -145,7 +145,7 @@ Describe 'Cost Management query pagination' {
             rows    = @(, @('/subscriptions/x/r2', $Amount, 'USD'))
         }
         $badPage = [pscustomobject]@{ StatusCode = 200; Content = (@{ properties = $properties } | ConvertTo-Json -Depth 8) }
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { $badPage }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { $badPage }
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
         $returnedPages = [System.Collections.Generic.List[object]]::new()
 
@@ -172,7 +172,7 @@ Describe 'Cost Management query pagination' {
     }
 
     It 'Rejects changed column order across pages' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             [PSCustomObject]@{
                 StatusCode = 200
                 Content    = '{"properties":{"columns":[{"name":"Cost"},{"name":"ResourceId"},{"name":"Currency"}],"rows":[[20,"resource","USD"]]}}'
@@ -184,9 +184,9 @@ Describe 'Cost Management query pagination' {
 
     It 'Rejects a repeated continuation link' {
         $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { $firstPage }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { $firstPage }
         { Get-CostQueryResponsePage -FirstResponse $firstPage -Payload '{}' } | Should -Throw '*link repeated*'
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly
     }
 
     It 'Rejects a truncated chain at the page limit' {
@@ -195,10 +195,10 @@ Describe 'Cost Management query pagination' {
     }
 
     It 'Rejects an unexpected continuation URL without making a request' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'Must not send this request' }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'Must not send this request' }
         $firstPage = Get-FakeResponse -NextLink 'https://example.com/page2'
         { Get-CostQueryResponsePage -FirstResponse $firstPage -Payload '{}' } | Should -Throw '*unexpected nextLink*'
-        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+        Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
     }
 
     It 'Requires the original payload before following a query continuation' {
@@ -214,13 +214,13 @@ Describe 'Cost Management query pagination' {
             if ($Response -eq 'first') { $firstPage = Get-FakeResponse -StatusCode ([int]$Status) }
             else {
                 $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
-                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { [PSCustomObject]@{ StatusCode = 503; Content = '{}' } }
+                Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { [PSCustomObject]@{ StatusCode = 503; Content = '{}' } }
             }
             $caught = $null
             try { $null = Get-CostQueryResponsePage -FirstResponse $firstPage -Payload '{}' } catch { $caught = $_ }
 
             $caught | Should -Not -BeNullOrEmpty
-            InModuleScope FinOpsMultitool -Parameters @{ Caught = $caught } {
+            InModuleScope FinOpsExplorer -Parameters @{ Caught = $caught } {
                 param($Caught)
                 Get-CostRequestFailureStatus -ErrorRecord $Caught
             } | Should -Be $Status
@@ -230,7 +230,7 @@ Describe 'Cost Management query pagination' {
             $caught = $null
             try { $null = Get-CostQueryResponsePage -FirstResponse $null } catch { $caught = $_ }
 
-            InModuleScope FinOpsMultitool -Parameters @{ Caught = $caught } {
+            InModuleScope FinOpsExplorer -Parameters @{ Caught = $caught } {
                 param($Caught)
                 Get-CostRequestFailureStatus -ErrorRecord $Caught
             } | Should -Be 'none'
@@ -245,7 +245,7 @@ Describe 'Cost Management query pagination' {
             try { $null = Get-CostQueryResponsePage -FirstResponse $Response } catch { $caught = $_ }
 
             $caught | Should -Not -BeNullOrEmpty
-            InModuleScope FinOpsMultitool -Parameters @{ Caught = $caught } {
+            InModuleScope FinOpsExplorer -Parameters @{ Caught = $caught } {
                 param($Caught)
                 Get-CostRequestFailureStatus -ErrorRecord $Caught
             } | Should -BeNullOrEmpty
@@ -270,7 +270,7 @@ Describe 'Cost Management query pagination' {
             @{ Case = 'a single subscription'; Failed = 1; Total = 1; Codes = @('503'); Expected = "Full-month forecasts couldn't be read for the selected subscription because Cost Management or the network had a temporary problem (HTTP 503)." }
             @{ Case = 'unknown causes'; Failed = 1; Total = 2; Codes = @(); Expected = "Full-month forecasts couldn't be read for 1 of 2 subscriptions." }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Failed = $Failed; Total = $Total; Codes = $Codes; Expected = $Expected } {
+            InModuleScope FinOpsExplorer -Parameters @{ Failed = $Failed; Total = $Total; Codes = $Codes; Expected = $Expected } {
                 param($Failed, $Total, $Codes, $Expected)
                 Reset-CostMgmtThrottle
                 Get-CostFailureNote -What 'Full-month forecasts' -FailedCount $Failed -TotalCount $Total -StatusCode $Codes -Api 'forecast' | Should -Be $Expected
@@ -278,7 +278,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Adds when to run again while the throttle window is open' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
                 try {
                     Register-CostMgmtThrottle -Key 'forecast' -Seconds 3600
@@ -299,7 +299,7 @@ Describe 'Cost Management query pagination' {
             @{ Status = 503; Expected = "VM costs couldn't be read because Cost Management or the network had a temporary problem (HTTP 503)." }
             @{ Status = 403; Expected = 'Cost Management query failed (HTTP 403). Need Cost Management Reader on the subscription.' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Status = $Status; Expected = $Expected } {
+            InModuleScope FinOpsExplorer -Parameters @{ Status = $Status; Expected = $Expected } {
                 param($Status, $Expected)
                 $vmId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/test'
                 $response = [pscustomobject]@{ StatusCode = $Status; Content = '{}' }
@@ -326,7 +326,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'PerSubscription'; EmptyStatus = 204 }
             @{ QueryPath = 'ManagementGroupFallback'; EmptyStatus = 204 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; EmptyStatus = $EmptyStatus } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; EmptyStatus = $EmptyStatus } {
                 param($QueryPath, $EmptyStatus)
                 $firstId = '11111111-1111-1111-1111-111111111111'
                 $secondId = '22222222-2222-2222-2222-222222222222'
@@ -378,7 +378,7 @@ Describe 'Cost Management query pagination' {
             @{ FallbackStatus = 200 }
             @{ FallbackStatus = 204 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ FallbackStatus = $FallbackStatus } {
+            InModuleScope FinOpsExplorer -Parameters @{ FallbackStatus = $FallbackStatus } {
                 param($FallbackStatus)
                 $subscriptionIds = @('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')
                 $forecastOrder = @{}
@@ -422,7 +422,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'ManagementGroup' }
             @{ QueryPath = 'ManagementGroupFallback' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
                 $fixturePath = $QueryPath
                 Mock Resolve-CostMgId { 'test-management-group' }
@@ -457,7 +457,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'PerSubscription'; Amount = -5.25 }
             @{ QueryPath = 'ManagementGroup'; Amount = -5.25 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; Amount = $Amount } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; Amount = $Amount } {
                 param($QueryPath, $Amount)
                 $fixturePath = $QueryPath
                 $fixtureAmount = $Amount
@@ -490,7 +490,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Retains selected subscriptions absent from both management-group result sets as unavailable' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Resolve-CostMgId { 'test-management-group' }
                 Mock Invoke-AzRestMethodWithRetry {
                     [pscustomobject]@{ StatusCode = 200; Content = '{"properties":{"columns":[{"name":"Currency"},{"name":"SubscriptionId"},{"name":"Cost"}],"rows":[["EUR","11111111-1111-1111-1111-111111111111",100]]}}' }
@@ -519,7 +519,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'ManagementGroup'; EmptyFirstPage = $true }
             @{ QueryPath = 'ManagementGroupFallback'; EmptyFirstPage = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; EmptyFirstPage = $EmptyFirstPage } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; EmptyFirstPage = $EmptyFirstPage } {
                 param($QueryPath, $EmptyFirstPage)
 
                 Mock Resolve-CostMgId { 'test-management-group' }
@@ -569,7 +569,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'ManagementGroup'; FallbackUnavailable = $false }
             @{ QueryPath = 'ManagementGroup'; FallbackUnavailable = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; FallbackUnavailable = $FallbackUnavailable } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; FallbackUnavailable = $FallbackUnavailable } {
                 param($QueryPath, $FallbackUnavailable)
 
                 $usePerSubscription = $QueryPath -eq 'PerSubscription'
@@ -615,7 +615,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'PerSubscription' }
             @{ QueryPath = 'ManagementGroup' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
 
                 $subscriptionIds = @('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')
@@ -652,7 +652,7 @@ Describe 'Cost Management query pagination' {
             @{ Status = 503; Reason = 'Cost Management or the network had a temporary problem \(HTTP 503\)' }
             @{ Status = 403; Reason = 'access was denied \(HTTP 403\)' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Status = $Status; Reason = $Reason } {
+            InModuleScope FinOpsExplorer -Parameters @{ Status = $Status; Reason = $Reason } {
                 param($Status, $Reason)
 
                 $failingId = '22222222-2222-2222-2222-222222222222'
@@ -690,7 +690,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'PerSubscription' }
             @{ QueryPath = 'ManagementGroup' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
 
                 Mock Write-Warning { }
@@ -709,7 +709,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Does not return partial actual cost after a continuation fails' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -like '*page=2') { return [pscustomobject]@{ StatusCode = 503; Content = '{}' } }
                     [pscustomobject]@{
@@ -729,7 +729,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'ManagementGroup' }
             @{ QueryPath = 'PerSubscription' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
                 $fixturePath = $QueryPath
                 $capturedUtc = [datetime]::new(2026, 10, 1, 0, 30, 0, [DateTimeKind]::Utc)
@@ -832,7 +832,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'ManagementGroup' }
             @{ QueryPath = 'ManagementGroupFallback' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath } {
                 param($QueryPath)
 
                 Mock Resolve-CostMgId { if ($QueryPath -ne 'PerSubscription') { 'test-management-group' } }
@@ -886,7 +886,7 @@ Describe 'Cost Management query pagination' {
             @{ Operation = 'query' }
             @{ Operation = 'forecast' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Operation = $Operation } {
+            InModuleScope FinOpsExplorer -Parameters @{ Operation = $Operation } {
                 param($Operation)
 
                 $failedOperation = $Operation
@@ -918,7 +918,7 @@ Describe 'Cost Management query pagination' {
     }
 
     It 'Leaves orphan cost unavailable when its continuation fails' {
-        InModuleScope FinOpsMultitool {
+        InModuleScope FinOpsExplorer {
             Mock Search-AzGraphSafe {
                 $rows = @()
                 if ($Query.Contains("properties.diskState == 'Unattached'")) {
@@ -964,7 +964,7 @@ Describe 'Cost Management query pagination' {
             @{ Scenario = 'per-deployment fallback'; SecondTotal = $null; ExpectedTokens = 2200; ExpectedBasis = 'Prompt + generated'; ExpectedRate = 68.1818 }
             @{ Scenario = 'measured zero transaction total'; SecondTotal = 0; ExpectedTokens = 1200; ExpectedBasis = 'TokenTransaction'; ExpectedRate = 83.3333 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ SecondTotal = $SecondTotal; ExpectedTokens = $ExpectedTokens; ExpectedBasis = $ExpectedBasis; ExpectedRate = $ExpectedRate } {
+            InModuleScope FinOpsExplorer -Parameters @{ SecondTotal = $SecondTotal; ExpectedTokens = $ExpectedTokens; ExpectedBasis = $ExpectedBasis; ExpectedRate = $ExpectedRate } {
                 param($SecondTotal, $ExpectedTokens, $ExpectedBasis, $ExpectedRate)
                 $secondTransactionTotal = $SecondTotal
                 $accountIds = @(
@@ -1017,7 +1017,7 @@ Describe 'Cost Management query pagination' {
             @{ Scenario = 'metric error' }
             @{ Scenario = 'invalid sample' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scenario = $Scenario } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scenario = $Scenario } {
                 param($Scenario)
                 $fixtureScenario = $Scenario
                 $accountId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.CognitiveServices/accounts/example'
@@ -1071,7 +1071,7 @@ Describe 'Cost Management query pagination' {
             @{ TypeCase = 'legacy resource type'; ResourceType = 'microsoft.cognitiveservices/accounts'; ExtensionType = $null }
             @{ TypeCase = 'blank extension fallback'; ResourceType = 'microsoft.cognitiveservices/accounts'; ExtensionType = '' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResourceType = $ResourceType; ExtensionType = $ExtensionType } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResourceType = $ResourceType; ExtensionType = $ExtensionType } {
                 param($ResourceType, $ExtensionType)
                 Mock Invoke-AzRestMethodWithRetry { throw 'No live cost calls are allowed.' }
                 Mock Invoke-WebRequest { throw 'No live metric calls are allowed.' }
@@ -1122,7 +1122,7 @@ Describe 'Cost Management query pagination' {
             @{ CurrencyCase = 'matching with failed metrics'; ExpectedAvailable = $true }
             @{ CurrencyCase = 'matching with other AI spend'; ExpectedAvailable = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ CurrencyCase = $CurrencyCase; ExpectedAvailable = $ExpectedAvailable } {
+            InModuleScope FinOpsExplorer -Parameters @{ CurrencyCase = $CurrencyCase; ExpectedAvailable = $ExpectedAvailable } {
                 param($CurrencyCase, $ExpectedAvailable)
                 $fixtureCurrencyCase = $CurrencyCase
                 $accountIds = @(
@@ -1201,7 +1201,7 @@ Describe 'Cost Management query pagination' {
             @{ Reason = 'no management group resolved'; ResolvedGroup = $null; Covered = $false }
             @{ Reason = 'group does not contain the subscriptions'; ResolvedGroup = 'fixture'; Covered = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResolvedGroup = $ResolvedGroup; Covered = $Covered } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResolvedGroup = $ResolvedGroup; Covered = $Covered } {
                 param($ResolvedGroup, $Covered)
                 $fixtureGroup = $ResolvedGroup
                 $fixtureCovered = $Covered
@@ -1250,7 +1250,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Reports that no spend was returned instead of blaming the currency' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $accountId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.CognitiveServices/accounts/example'
                 Mock Write-Host { }
                 Mock Resolve-CostMgId { 'fixture' }
@@ -1278,7 +1278,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Keeps rates for the accounts with usage when another account recorded none' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $activeId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.CognitiveServices/accounts/active'
                 $idleId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.CognitiveServices/accounts/idle'
                 Mock Write-Host { }
@@ -1318,7 +1318,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Explains a throttled AI spend query without a status code per request' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $accountId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.CognitiveServices/accounts/example'
                 Mock Write-Host { }
                 Mock Resolve-CostMgId { 'fixture' }
@@ -1335,7 +1335,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Queries resolved VM resources across resource groups while retaining a valid no-PIP response' -Tag 'CorroboratedVmScope' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subId = '11111111-1111-1111-1111-111111111111'
                 $vmId = "/subscriptions/$subId/resourceGroups/compute/providers/Microsoft.Compute/virtualMachines/test"
                 $diskId = "/subscriptions/$subId/resourceGroups/storage/providers/Microsoft.Compute/disks/test"
@@ -1374,7 +1374,7 @@ Describe 'Cost Management query pagination' {
         }
 
         It 'Retains public IP associations beyond the first native page' -Tag 'CorroboratedVmScope' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subId = '11111111-1111-1111-1111-111111111111'
                 $vmId = "/subscriptions/$subId/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/test"
                 $nicId = "/subscriptions/$subId/resourceGroups/test/providers/Microsoft.Network/networkInterfaces/test"
@@ -1406,7 +1406,7 @@ Describe 'Cost Management query pagination' {
             @{ Outcome = 'an exception' }
             @{ Outcome = 'a null response' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Outcome = $Outcome } {
+            InModuleScope FinOpsExplorer -Parameters @{ Outcome = $Outcome } {
                 param($Outcome)
                 $fixtureOutcome = $Outcome
                 Mock Search-AzGraphSafe {
@@ -1434,7 +1434,7 @@ Describe 'Cost Management query pagination' {
             @{ Scan = 'VM'; PageFails = $false }
             @{ Scan = 'VM'; PageFails = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scan = $Scan; PageFails = $PageFails } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scan = $Scan; PageFails = $PageFails } {
                 param($Scan, $PageFails)
 
                 $failContinuation = $PageFails
@@ -1508,7 +1508,7 @@ Describe 'Cost Management query pagination' {
             @{ Scenario = 'empty subscription response'; QueryPath = 'PerSubscription'; IncludeSecond = $false; EmptySingle = $false; IndividualResult = 'None'; ExpectedData = 1; ExpectedUnverified = 0; ExpectedEmpty = 1; ExpectedCalls = 2; ExpectedTotal = 10 }
             @{ Scenario = 'empty single-subscription response'; QueryPath = 'Single'; IncludeSecond = $false; EmptySingle = $true; IndividualResult = 'None'; ExpectedData = 0; ExpectedUnverified = 0; ExpectedEmpty = 1; ExpectedCalls = 1; ExpectedTotal = 0 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; IncludeSecond = $IncludeSecond; EmptySingle = $EmptySingle; IndividualResult = $IndividualResult; ExpectedData = $ExpectedData; ExpectedUnverified = $ExpectedUnverified; ExpectedEmpty = $ExpectedEmpty; ExpectedCalls = $ExpectedCalls; ExpectedTotal = $ExpectedTotal } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; IncludeSecond = $IncludeSecond; EmptySingle = $EmptySingle; IndividualResult = $IndividualResult; ExpectedData = $ExpectedData; ExpectedUnverified = $ExpectedUnverified; ExpectedEmpty = $ExpectedEmpty; ExpectedCalls = $ExpectedCalls; ExpectedTotal = $ExpectedTotal } {
                 param($QueryPath, $IncludeSecond, $EmptySingle, $IndividualResult, $ExpectedData, $ExpectedUnverified, $ExpectedEmpty, $ExpectedCalls, $ExpectedTotal)
                 $fixturePath = $QueryPath
                 $includeSecondRow = $IncludeSecond
@@ -1615,7 +1615,7 @@ Describe 'Cost Management query pagination' {
             @{ QueryPath = 'Fallback'; CurrencyCase = 'same'; Valid = $true }
             @{ QueryPath = 'ManagementGroup'; CurrencyCase = 'same'; Valid = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ QueryPath = $QueryPath; CurrencyCase = $CurrencyCase; Valid = $Valid } {
+            InModuleScope FinOpsExplorer -Parameters @{ QueryPath = $QueryPath; CurrencyCase = $CurrencyCase; Valid = $Valid } {
                 param($QueryPath, $CurrencyCase, $Valid)
                 $fixturePath = $QueryPath
                 $fixtureCurrency = $CurrencyCase
@@ -1657,7 +1657,7 @@ Describe 'Cost Management query pagination' {
             @{ Scan = 'UnitEconomics' }
         ) {
             $firstPage = Get-FakeResponse -NextLink '/subscriptions/x/q?page=2'
-            InModuleScope FinOpsMultitool -Parameters @{ Scan = $Scan; FirstPage = $firstPage } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scan = $Scan; FirstPage = $firstPage } {
                 param($Scan, $FirstPage)
 
                 $scanName = $Scan
@@ -1703,7 +1703,7 @@ Describe 'Cost Management query pagination' {
             @{ Scan = 'AI' }
             @{ Scan = 'UnitEconomics' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scan = $Scan } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scan = $Scan } {
                 param($Scan)
 
                 $scanName = $Scan
@@ -1750,7 +1750,7 @@ Describe 'Cost Management query pagination' {
             @{ StatusCode = 200 }
             @{ StatusCode = 503 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResponseStatus = $StatusCode } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResponseStatus = $StatusCode } {
                 param($ResponseStatus)
 
                 Mock Search-AzGraphSafe { [pscustomobject]@{ Data = @() } }
@@ -1789,7 +1789,7 @@ param($Path, $Method, $Payload)
 
     Context 'Cost-by-tag coverage and currency' {
         It 'Keeps the real response when a job is already complete at timeout cleanup' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $sessionState = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
                 $sessionState.Commands.Add([Management.Automation.Runspaces.SessionStateFunctionEntry]::new('Invoke-AzRestMethod', @'
 [pscustomobject]@{ StatusCode = 429; Content = '{}'; Headers = @{ 'x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after' = @('70') } }
@@ -1817,7 +1817,7 @@ param($Path, $Method, $Payload)
         }
 
         It 'Stops a job that is still running at timeout cleanup and reports a 408 timeout' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $fixture = [hashtable]::Synchronized(@{ Stopped = $false })
                 $sessionState = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
                 $sessionState.Variables.Add([Management.Automation.Runspaces.SessionStateVariableEntry]::new('Fixture', $fixture, 'Synthetic stop marker'))
@@ -1856,7 +1856,7 @@ try { Start-Sleep -Seconds 30 } finally { $Fixture.Stopped = $true }
             @{ Scenario = 'first wait exceeds deadline'; Recover = $false; HeaderDelay = '3600'; ExpectedDelay = 3600; ExpectedCalls = 1; ExpectedWaits = 0; Elapsed = 0; ExpectedStatus = 429 }
             @{ Scenario = 'queued past deadline'; Recover = $false; HeaderDelay = '70'; ExpectedDelay = 70; ExpectedCalls = 0; ExpectedWaits = 0; Elapsed = 130; ExpectedStatus = 408 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Recover = $Recover; HeaderDelay = $HeaderDelay; ExpectedDelay = $ExpectedDelay; ExpectedCalls = $ExpectedCalls; ExpectedWaits = $ExpectedWaits; Elapsed = $Elapsed; ExpectedStatus = $ExpectedStatus } {
+            InModuleScope FinOpsExplorer -Parameters @{ Recover = $Recover; HeaderDelay = $HeaderDelay; ExpectedDelay = $ExpectedDelay; ExpectedCalls = $ExpectedCalls; ExpectedWaits = $ExpectedWaits; Elapsed = $Elapsed; ExpectedStatus = $ExpectedStatus } {
                 param($Recover, $HeaderDelay, $ExpectedDelay, $ExpectedCalls, $ExpectedWaits, $Elapsed, $ExpectedStatus)
                 Mock Search-AzGraphSafe { [pscustomobject]@{ Data = @() } }
                 $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::TooManyRequests)
@@ -1913,7 +1913,7 @@ $Fixture.Elapsed += $Seconds
         }
 
         It 'Records a throttled subscription beside successful subscriptions in one tag batch' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe { [pscustomobject]@{ Data = @() } }
                 $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::TooManyRequests)
                 $null = $httpResponse.Headers.TryAddWithoutValidation('x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after', '3600')
@@ -1970,7 +1970,7 @@ $Fixture.Delays.Add($Seconds)
         }
 
         It 'Skips later tag batches once a long throttle window is open' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
                 Mock Search-AzGraphSafe { [pscustomobject]@{ Data = @() } }
                 $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::TooManyRequests)
@@ -2007,7 +2007,7 @@ $Fixture.Calls++
         }
 
         It 'Skips a tag batch while a window shorter than the batch deadline is open' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
                 Mock Search-AzGraphSafe { [pscustomobject]@{ Data = @() } }
                 $fixture = [hashtable]::Synchronized(@{ Calls = 0 })
@@ -2052,7 +2052,7 @@ $Fixture.Calls++
             @{ Scenario = 'offsetting charges'; ExpectError = $false }
             @{ Scenario = 'empty current month'; ExpectError = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scenario = $Scenario; ExpectError = $ExpectError } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scenario = $Scenario; ExpectError = $ExpectError } {
                 param($Scenario, $ExpectError)
                 $fixtureScenario = $Scenario
                 Mock Search-AzGraphSafe {
@@ -2126,7 +2126,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ RootReadable = $true; ExpectedProbes = 1 }
             @{ RootReadable = $false; ExpectedProbes = 2 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ RootReadable = $RootReadable; ExpectedProbes = $ExpectedProbes } {
+            InModuleScope FinOpsExplorer -Parameters @{ RootReadable = $RootReadable; ExpectedProbes = $ExpectedProbes } {
                 param($RootReadable, $ExpectedProbes)
                 Reset-CostMgScope
                 $tenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
@@ -2153,7 +2153,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Uses the existing direct paths for a single selected subscription without probing' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 Mock Invoke-AzRestMethodWithRetry { throw 'A single subscription must not trigger management-group discovery.' }
                 try {
@@ -2167,7 +2167,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Separates selection caches without clearing the tenant throttle window' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 $tenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
                 $first = [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111' }
@@ -2194,7 +2194,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Rejects a selection without IDs instead of probing unfiltered' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 Mock Invoke-AzRestMethodWithRetry { throw 'Invalid selection must not send a financial probe.' }
                 try {
@@ -2215,7 +2215,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ FailurePath = 'whitespace lookup' }
             @{ FailurePath = 'unlisted proven owner' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ FailurePath = $FailurePath } {
+            InModuleScope FinOpsExplorer -Parameters @{ FailurePath = $FailurePath } {
                 param($FailurePath)
                 $fixtureFailurePath = $FailurePath
                 $subscriptions = @(
@@ -2286,7 +2286,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Preserves incomplete ownership when no eligible MACC account is listed' -Tag 'CommitmentScopeCoverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptions = @(
                     [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111' }
                     [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222' }
@@ -2320,7 +2320,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Does not let a sampled agreement veto a correlated eligible MACC account' -Tag 'CommitmentScopeCoverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $subscriptions = @(
                     [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111' }
                     [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222' }
@@ -2355,7 +2355,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Correlates a selected subscription from a later billing membership page' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -like '*billingProperty*') { return [pscustomobject]@{ StatusCode = 403; Content = '{}' } }
                     $second = $Path -like '*page=2'
@@ -2373,7 +2373,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Does not invent MACC amounts when the lot currency is absent' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-FinOpsBillingScope { @{ Resolved = $true; Accounts = $BillingAccounts } }
                 Mock Invoke-AzRestMethodWithRetry {
                     $value = if ($Path -like '*/lots?*') { @(@{ properties = @{ source = 'ConsumptionCommitment'; originalAmount = @{ value = 100 }; closedBalance = @{ value = 25 } } }) }
@@ -2392,7 +2392,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Preserves contract probe failures beside subscription inference' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Path -like '/subscriptions/*') { return [pscustomobject]@{ StatusCode = 200; Content = '{"subscriptionPolicies":{"quotaId":"EnterpriseAgreement"}}' } }
                     [pscustomobject]@{ StatusCode = 503; Content = '{}' }
@@ -2411,7 +2411,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ PageFails = $false }
             @{ PageFails = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ PageFails = $PageFails } {
+            InModuleScope FinOpsExplorer -Parameters @{ PageFails = $PageFails } {
                 param($PageFails)
                 $failLots = $PageFails
                 Mock Get-FinOpsBillingScope { @{ Resolved = $true; Accounts = $BillingAccounts } }
@@ -2450,7 +2450,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ PageFails = $false }
             @{ PageFails = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ PageFails = $PageFails } {
+            InModuleScope FinOpsExplorer -Parameters @{ PageFails = $PageFails } {
                 param($PageFails)
                 $failSection = $PageFails
                 Mock Get-FinOpsBillingScope { @{ Resolved = $true; Accounts = $BillingAccounts } }
@@ -2485,7 +2485,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ PageFails = $false }
             @{ PageFails = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ PageFails = $PageFails } {
+            InModuleScope FinOpsExplorer -Parameters @{ PageFails = $PageFails } {
                 param($PageFails)
                 $failPage = $PageFails
                 Mock Invoke-AzRestMethodWithRetry {
@@ -2511,7 +2511,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ RootListed = $false; RootReadable = $false }
             @{ RootListed = $true; RootReadable = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ RootListed = $RootListed; RootReadable = $RootReadable } {
+            InModuleScope FinOpsExplorer -Parameters @{ RootListed = $RootListed; RootReadable = $RootReadable } {
                 param($RootListed, $RootReadable)
                 Reset-CostMgScope
                 $fixtureRootListed = $RootListed
@@ -2574,7 +2574,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Stops at the first usable child and reuses its scope without a limit warning' -Tag 'ManagementGroupProbeLimit' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 Mock Write-Host { }
                 Mock Write-Warning { }
@@ -2602,7 +2602,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ ThrottledAt = 'the tenant root'; ExpectedGets = 0; ExpectedProbes = 1 }
             @{ ThrottledAt = 'the first child'; ExpectedGets = 1; ExpectedProbes = 2 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ThrottledAt = $ThrottledAt; ExpectedGets = $ExpectedGets; ExpectedProbes = $ExpectedProbes } {
+            InModuleScope FinOpsExplorer -Parameters @{ ThrottledAt = $ThrottledAt; ExpectedGets = $ExpectedGets; ExpectedProbes = $ExpectedProbes } {
                 param($ThrottledAt, $ExpectedGets, $ExpectedProbes)
                 Reset-CostMgScope
                 $fixtureThrottledAt = $ThrottledAt
@@ -2634,7 +2634,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Keeps selected-subscription cost coverage after exhausting the probe budget' -Tag 'ManagementGroupProbeLimit' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 $subscriptions = @(
                     [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'First'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }
@@ -2682,7 +2682,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ PreviousState = 'resolved'; FirstStatus = 200; ExpectedGets = 0 }
             @{ PreviousState = 'failed'; FirstStatus = 403; ExpectedGets = 1 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ FirstStatus = $FirstStatus; ExpectedGets = $ExpectedGets } {
+            InModuleScope FinOpsExplorer -Parameters @{ FirstStatus = $FirstStatus; ExpectedGets = $ExpectedGets } {
                 param($FirstStatus, $ExpectedGets)
                 Reset-CostMgScope
                 $fixtureStatus = $FirstStatus
@@ -2714,7 +2714,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Finds a readable management group after the first page and first twelve candidates' -Tag 'ManagementGroupProbeLimit' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Reset-CostMgScope
                 Mock Invoke-AzRestMethodWithRetry {
                     if ($Method -eq 'GET') {
@@ -2740,7 +2740,7 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
             @{ Scan = 'UnitEconomics'; UseFallback = $false }
             @{ Scan = 'UnitEconomics'; UseFallback = $true }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scan = $Scan; UseFallback = $UseFallback } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scan = $Scan; UseFallback = $UseFallback } {
                 param($Scan, $UseFallback)
 
                 $scanName = $Scan
@@ -2820,14 +2820,14 @@ if ($FixtureScenario -eq 'failed continuation' -and $second) { $properties.nextL
         }
 
         It 'Follows it when RootNextLink is requested' {
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 [PSCustomObject]@{ StatusCode = 200; Content = (@{ value = @(2) } | ConvertTo-Json) }
             }
 
             $pages = @(Get-CostQueryResponsePage -FirstResponse $script:RootLinkResponse -RootNextLink)
 
             $pages.Count | Should -Be 2
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'GET' -and [string]::IsNullOrEmpty($Payload)
             }
         }

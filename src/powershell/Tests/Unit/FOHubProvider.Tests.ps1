@@ -8,12 +8,12 @@ Describe 'FinOps Hub Kusto provider' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Storage lookup diagnostics' {
@@ -23,7 +23,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Message = 'AuthorizationFailed HTTP 403'; Blocker = 'NoRbac' }
             @{ Message = 'AuthenticationFailed HTTP 401'; Blocker = 'AuthenticationFailed' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Message = $Message; Blocker = $Blocker } {
+            InModuleScope FinOpsExplorer -Parameters @{ Message = $Message; Blocker = $Blocker } {
                 param($Message, $Blocker)
                 $lookupMessage = $Message
                 Mock Get-AzStorageAccount { throw $lookupMessage }
@@ -42,7 +42,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Unknown Hub coverage' {
         It 'Does not turn unreadable subscription metadata into complete coverage' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Search-AzGraphSafe {
                     if ($Query -like '*microsoft.storage/storageaccounts*') {
                         return @{ Data = @([pscustomobject]@{ name = 'fixture'; resourceGroup = 'fixture'; subscriptionId = '11111111-1111-1111-1111-111111111111'; location = 'eastus' }) }
@@ -65,7 +65,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Direct provider transport' {
         It 'Maps named columns, null cells, and numeric credits while preserving the request contract' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-RestMethod {
                     '{"Tables":[{"TableName":"PrimaryResult","Columns":[{"ColumnName":"Currency"},{"ColumnName":"Actual"},{"ColumnName":"Label"}],"Rows":[["USD",0,null],["USD",-12.5,"credit"]]},{"TableName":"QueryStatus","Columns":[{"ColumnName":"Severity"},{"ColumnName":"StatusDescription"}],"Rows":[[4,"Query completed successfully"]]}]}' | ConvertFrom-Json
                 }
@@ -92,7 +92,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ ResponseForm = 'object' }
             @{ ResponseForm = 'JSON text' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ ResponseForm = $ResponseForm } {
+            InModuleScope FinOpsExplorer -Parameters @{ ResponseForm = $ResponseForm } {
                 param($ResponseForm)
                 $fixtureResponse = '{"Tables":[{"TableName":"PrimaryResult","Columns":[{"ColumnName":"Actual"}],"Rows":[]}]}'
                 if ($ResponseForm -eq 'object') { $fixtureResponse = $fixtureResponse | ConvertFrom-Json }
@@ -108,7 +108,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Preserves case-distinct dynamic keys in JSON text responses' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-RestMethod {
                     '{"Tables":[{"Columns":[{"ColumnName":"Tags"},{"ColumnName":"Actual"}],"Rows":[[{"Project":"first","project":"second"},-12.5]]}]}'
                 }
@@ -131,7 +131,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Case = 'case-colliding columns'; Response = '{"Tables":[{"Columns":[{"ColumnName":"Cost"},{"ColumnName":"cost"}],"Rows":[[10,20]]}]}' }
             @{ Case = 'partial query failure'; Response = '{"Tables":[{"Columns":[{"ColumnName":"Actual"}],"Rows":[[10]]},{"TableName":"QueryStatus","Columns":[{"ColumnName":"Severity"},{"ColumnName":"StatusDescription"}],"Rows":[[2,"Partial query failure"]]}]}' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Response = $Response } {
+            InModuleScope FinOpsExplorer -Parameters @{ Response = $Response } {
                 param($Response)
                 Mock Invoke-RestMethod { $Response }
 
@@ -152,7 +152,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Severity = 4; ExpectedSuccess = $false; OmitColumn = 'Kind'; FailurePattern = 'incomplete table-of-contents schema' }
             @{ Severity = 4; ExpectedSuccess = $false; OmitColumn = 'Ordinal'; FailurePattern = 'incomplete table-of-contents schema' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Severity = $Severity; ExpectedSuccess = $ExpectedSuccess; OmitColumn = $OmitColumn; FailurePattern = $FailurePattern } {
+            InModuleScope FinOpsExplorer -Parameters @{ Severity = $Severity; ExpectedSuccess = $ExpectedSuccess; OmitColumn = $OmitColumn; FailurePattern = $FailurePattern } {
                 param($Severity, $ExpectedSuccess, $OmitColumn, $FailurePattern)
                 $fixtureResponse = @'
 {"Tables":[
@@ -206,7 +206,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Case = 'scalar row'; Response = '{"Tables":[{"Columns":[{"ColumnName":"Actual"}],"Rows":[10]}]}' }
             @{ Case = 'partial query failure'; Response = '{"Tables":[{"TableName":"PrimaryResult","Columns":[{"ColumnName":"Actual"}],"Rows":[[10]]},{"TableName":"QueryStatus","Columns":[{"ColumnName":"Severity"},{"ColumnName":"StatusDescription"}],"Rows":[[2,"Partial query failure"]]}]}' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Response = $Response } {
+            InModuleScope FinOpsExplorer -Parameters @{ Response = $Response } {
                 param($Response)
                 $fixtureResponse = $Response | ConvertFrom-Json
                 Mock Invoke-RestMethod { $fixtureResponse }
@@ -221,7 +221,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Returns a transport error without success-shaped data' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-RestMethod { throw 'Synthetic transport failure.' }
 
                 $result = Invoke-FOHubKustoQuery -ClusterUri 'http://localhost:8082' -Query 'print Actual=10'
@@ -237,7 +237,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Field = '@message' }
             @{ Field = 'message' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Field = $Field } {
+            InModuleScope FinOpsExplorer -Parameters @{ Field = $Field } {
                 param($Field)
                 $fixtureError = [Management.Automation.ErrorRecord]::new([InvalidOperationException]::new('HTTP 400 Bad Request'), 'FixtureHttpError', [Management.Automation.ErrorCategory]::InvalidOperation, $null)
                 $fixtureError.ErrorDetails = [Management.Automation.ErrorDetails]::new((@{ error = @{ $Field = 'Synthetic Kusto query could not resolve Costs.' } } | ConvertTo-Json))
@@ -252,7 +252,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Stops before transport when provider token acquisition fails' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-PlainAccessToken { throw 'Synthetic authentication failure.' }
                 Mock Invoke-FOHubKustoQuery { throw 'Transport must not run after authentication fails.' }
 
@@ -271,7 +271,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Case = 'empty'; Token = '' }
             @{ Case = 'whitespace'; Token = '   ' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Token = $Token } {
+            InModuleScope FinOpsExplorer -Parameters @{ Token = $Token } {
                 param($Token)
                 $fixtureToken = $Token
                 Mock Get-PlainAccessToken { $fixtureToken }
@@ -290,7 +290,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Case = 'nonterminating authentication error'; Nonterminating = $true }
             @{ Case = 'empty token result'; Nonterminating = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Nonterminating = $Nonterminating } {
+            InModuleScope FinOpsExplorer -Parameters @{ Nonterminating = $Nonterminating } {
                 param($Nonterminating)
                 $fixtureNonterminating = $Nonterminating
                 Mock Get-AzAccessToken {
@@ -307,7 +307,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Retains valid plain and secure token values' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Get-AzAccessToken { [pscustomobject]@{ Token = 'synthetic-token' } }
                 Get-PlainAccessToken -ResourceUrl 'https://fixture.eastus.kusto.windows.net' | Should -Be 'synthetic-token'
                 $fixtureSecureToken = [securestring]::new()
@@ -322,7 +322,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Builds literal tag filters for quotes and trailing backslashes' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     @{ Ok = $true; Rows = @(
                         [pscustomobject]@{ _CostValidation = $true; _InvalidCosts = 0; _CurrencyCount = 1; _SourceRows = 1; _MissingSubscriptions = 0 }
@@ -339,7 +339,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Normalizes scope GUIDs and rejects an invalid mixed scope before transport' -Tag 'ProviderTransport' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery { throw 'Invalid scope must not reach transport.' }
 
                 Get-FOHubScopeClause -SubscriptionIds @('AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA') | Should -Be '| where SubAccountId has_any (dynamic(["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"]))'
@@ -354,7 +354,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Endpoint = 'https://fixture.eastus.kusto.windows.net/?unexpected=true' }
             @{ Endpoint = 'https://user:password@example.test' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Endpoint = $Endpoint } {
+            InModuleScope FinOpsExplorer -Parameters @{ Endpoint = $Endpoint } {
                 param($Endpoint)
                 $previousUri = $env:FINOPS_HUB_KUSTO_URI
                 try {
@@ -380,7 +380,7 @@ Describe 'FinOps Hub Kusto provider' {
             @{ Endpoint = 'http://localhost:8082@example.test' }
             @{ Endpoint = 'https://example.test/#fragment' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Endpoint = $Endpoint } {
+            InModuleScope FinOpsExplorer -Parameters @{ Endpoint = $Endpoint } {
                 param($Endpoint)
                 Mock Get-AzAccessToken { throw 'Token acquisition must not occur.' }
                 Mock Invoke-RestMethod { throw 'Network I/O must not occur.' }
@@ -396,7 +396,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Allows token-free loopback Kusto requests without following redirects' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-RestMethod { @{ Tables = @() } }
 
                 (Invoke-FOHubKustoQuery -ClusterUri 'http://127.0.0.1:8082' -Query 'print synthetic=1').Ok | Should -BeTrue
@@ -408,7 +408,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Accepts HTTPS storage endpoints without following redirects' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-RestMethod { 'synthetic response' }
                 Invoke-StorageBlobRest -Uri 'https://fixture.blob.core.windows.net/container?comp=list' -StorageToken 'synthetic' | Should -Be 'synthetic response'
                 Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $MaximumRedirection -eq 0 }
@@ -450,7 +450,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Resolve-FOHubProvider - no automatic binding' {
         It 'Requires an explicit endpoint instead of an unbound decision or cluster discovery' -Tag 'ProviderDiscovery' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $previousUri = $env:FINOPS_HUB_KUSTO_URI
                 try {
                     $env:FINOPS_HUB_KUSTO_URI = $null
@@ -472,7 +472,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Get-FOHubCostSummary shape' {
         It 'Produces a per-subscription cost map matching the converter shape' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     @{
                         Ok       = $true
@@ -502,7 +502,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Surfaces a query error instead of throwing' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery { @{ Ok = $false; Rows = @(); RowCount = 0; Error = 'boom' } }
                 $prov = @{ Found = $true; Mode = 'KustoLocal'; ClusterUri = 'http://localhost:8082'; Database = 'Hub'; UseAuth = $false }
                 $r = Get-FOHubCostSummary -Provider $prov
@@ -513,7 +513,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Get-FOHubResourceCosts shape' {
         It 'Produces sorted resource cost objects with the converter properties' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     @{
                         Ok       = $true
@@ -546,7 +546,7 @@ Describe 'FinOps Hub Kusto provider' {
 
     Context 'Get-FOHubCostByTag shape' {
         It 'Preserves tag value case and negative untagged credits' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     @{ Ok = $true; Rows = @(
                         [pscustomobject]@{ _CostValidation = $true; _InvalidCosts = 0; _CurrencyCount = 1; _SourceRows = 3; _MissingSubscriptions = 0 }
@@ -568,7 +568,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Validates coverage even when no tags are discovered' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     if ($Query.Contains('_CostValidation')) {
                         return @{ Ok = $true; Rows = @([pscustomobject]@{ _CostValidation = $true; _InvalidCosts = 0; _CurrencyCount = 0; _SourceRows = 0; _MissingSubscriptions = 1 }) }
@@ -584,7 +584,7 @@ Describe 'FinOps Hub Kusto provider' {
         }
 
         It 'Derives (untagged) cost per key from the TOTAL sentinel' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Invoke-FOHubKustoQuery {
                     @{
                         Ok       = $true
@@ -619,7 +619,7 @@ Describe 'FinOps Hub Kusto provider' {
         @{ Case = 'mixed currencies'; InvalidCosts = 0; CurrencyCount = 2; MissingSubscriptions = 0 }
         @{ Case = 'missing selected subscription'; InvalidCosts = 0; CurrencyCount = 1; MissingSubscriptions = 1 }
     ) {
-        InModuleScope FinOpsMultitool -Parameters @{ InvalidCosts = $InvalidCosts; CurrencyCount = $CurrencyCount; MissingSubscriptions = $MissingSubscriptions } {
+        InModuleScope FinOpsExplorer -Parameters @{ InvalidCosts = $InvalidCosts; CurrencyCount = $CurrencyCount; MissingSubscriptions = $MissingSubscriptions } {
             param($InvalidCosts, $CurrencyCount, $MissingSubscriptions)
             $validationRow = [pscustomobject]@{ _CostValidation = $true; _InvalidCosts = $InvalidCosts; _CurrencyCount = $CurrencyCount; _SourceRows = 10; _MissingSubscriptions = $MissingSubscriptions }
             Mock Invoke-FOHubKustoQuery {
