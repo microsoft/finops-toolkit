@@ -6,7 +6,7 @@
     "docs/README.md"
   ],
   "repoType": "github",
-  "commitConvention": "none",
+  "commitConvention": "angular",
   "contributors": [
     {
       "login": "MSBrett",
@@ -1077,6 +1077,15 @@
       "name": "Chaithanya Nallamothu",
       "avatar_url": "https://avatars.githubusercontent.com/u/165394070?v=4",
       "profile": "https://github.com/Chaithanyanallamothu",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "renatocamara",
+      "name": "Renato Camara",
+      "avatar_url": "https://avatars.githubusercontent.com/u/833283?v=4",
+      "profile": "https://renatocamara.net",
       "contributions": [
         "code"
       ]
