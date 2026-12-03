@@ -38,9 +38,12 @@
 
 .PARAMETER CostDetailsPath
     Optional. A CSV file, or a folder with CSV files (read recursively), to process instead of calling
-    the API. Accepts actual or amortized cost details files and FOCUS exports. A file without the
-    expected columns is skipped and reported. For FOCUS files, -Metric selects BilledCost (ActualCost)
-    or EffectiveCost (AmortizedCost).
+    the API. Accepts actual or amortized cost details files and FOCUS exports. For FOCUS files,
+    -Metric selects BilledCost (ActualCost) or EffectiveCost (AmortizedCost).
+    In a folder, only the newest run of each export period is read, and CSV files without the
+    expected columns are skipped and logged. A file that is passed directly must be a cost file.
+    Point the folder at one export: files from more than one export or format give a warning,
+    because the same usage can be counted more than once.
 
 .PARAMETER OutputPath
     Folder for the output files. Default: current folder.
@@ -128,11 +131,8 @@ function Get-CostFileSchema([string]$File) {
 
 function Add-MatchingRows([string]$File, [string]$Subscription) {
     $schema = Get-CostFileSchema $File
-    if (-not $schema) {
-        Write-Status "ERROR: $(Split-Path $File -Leaf) doesn't have the cost details or FOCUS columns. Skipped."
-        $script:skippedFiles++
-        return
-    }
+    if (-not $schema) { return $false }
+    [void]$script:schemasRead.Add($schema)
     # FOCUS has both costs in one file, so -Metric picks the column. Cost details files hold one metric each.
     $focusCostColumn = if ($Metric -eq 'AmortizedCost') { 'EffectiveCost' } else { 'BilledCost' }
     if ($schema -eq 'FOCUS') { Write-Status "$(Split-Path $File -Leaf): FOCUS format, using $focusCostColumn" }
@@ -187,6 +187,38 @@ function Add-MatchingRows([string]$File, [string]$Subscription) {
             })
         }
     }
+    return $true
+}
+
+# Cost Management exports write each run to <export>/<date range>/<run>/ with a manifest.json. A run holds the
+# whole period to date, so only the newest run of each date range is read. Files outside a run folder are kept.
+function Select-LatestExportRun([System.IO.FileInfo[]]$Files) {
+    $keep = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    $runs = @{}
+    foreach ($f in $Files) {
+        $manifest = Join-Path $f.DirectoryName 'manifest.json'
+        if (-not (Test-Path $manifest)) { $keep.Add($f); continue }
+        if (-not $runs.ContainsKey($f.DirectoryName)) {
+            $submitted = (Get-Item $manifest).LastWriteTimeUtc
+            try {
+                $time = (Get-Content $manifest -Raw | ConvertFrom-Json).runInfo.submittedTime
+                if ($time) { $submitted = ([datetime]$time).ToUniversalTime() }
+            } catch { }
+            $runs[$f.DirectoryName] = [pscustomobject]@{ Run = $f.Directory; Period = $f.Directory.Parent; Submitted = $submitted; Files = New-Object System.Collections.Generic.List[System.IO.FileInfo] }
+        }
+        $runs[$f.DirectoryName].Files.Add($f)
+    }
+    foreach ($period in ($runs.Values | Group-Object { $_.Period.FullName })) {
+        $ordered = @($period.Group | Sort-Object Submitted -Descending)
+        $keep.AddRange($ordered[0].Files)
+        if ($ordered.Count -gt 1) {
+            $skipped = ($ordered | Select-Object -Skip 1 | ForEach-Object { $_.Run.Name }) -join ', '
+            Write-Status "$($period.Group[0].Period.Parent.Name)/$($period.Group[0].Period.Name): $($ordered.Count) export runs found. Reading the newest ($($ordered[0].Run.Name)) and ignoring: $skipped"
+        }
+    }
+    # Remember the export of each file, to warn when cost files from more than one export are read.
+    foreach ($run in $runs.Values) { foreach ($f in $run.Files) { $script:exportOfFile[$f.FullName] = $run.Period.Parent.FullName } }
+    return $keep.ToArray()
 }
 
 function Get-Sum($Rows, [scriptblock]$Value) {
@@ -217,6 +249,9 @@ $totalFiles = 0
 $failedFiles = 0
 $failedSubscriptions = 0
 $skippedFiles = 0
+$schemasRead = New-Object 'System.Collections.Generic.HashSet[string]'
+$overlapWarnings = New-Object System.Collections.Generic.List[string]
+$exportOfFile = @{}
 
 $summaryFile = Join-Path $OutputPath 'vm-billed-rates.csv'
 $rawFile = Join-Path $OutputPath 'vm-billed-rates-raw.csv'
@@ -236,9 +271,28 @@ try {
             $files = @($files | Where-Object { $_.Name -notin $toolOutputs })
         }
         if ($files.Count -eq 0) { throw "No CSV files found in $CostDetailsPath." }
+        $isFolder = Test-Path $CostDetailsPath -PathType Container
+        if ($isFolder) { $files = @(Select-LatestExportRun $files) }
+        $readFiles = 0
+        $exportsRead = New-Object 'System.Collections.Generic.HashSet[string]'
         foreach ($f in $files) {
             Write-Status "Reading $($f.Name)"
-            Add-MatchingRows -File $f.FullName -Subscription ''
+            if (Add-MatchingRows -File $f.FullName -Subscription '') {
+                $readFiles++
+                if ($exportOfFile.ContainsKey($f.FullName)) { [void]$exportsRead.Add($exportOfFile[$f.FullName]) }
+                continue
+            }
+            # A file that was passed directly must be a cost file. In a folder, other files (for example a price sheet export) are expected.
+            if (-not $isFolder) { throw "$($f.Name) doesn't have the cost details or FOCUS columns." }
+            Write-Status "Skipped $($f.Name): it doesn't have the cost details or FOCUS columns."
+            $skippedFiles++
+        }
+        if ($readFiles -eq 0) { throw "No cost details or FOCUS files found in $CostDetailsPath ($skippedFiles CSV files without the expected columns)." }
+        # More than one export or format in the tree can hold the same usage (for example actual and amortized cost).
+        if ($exportsRead.Count -gt 1) {
+            $overlapWarnings.Add("Cost files from $($exportsRead.Count) exports were read ($((@($exportsRead | Sort-Object | Split-Path -Leaf) -join ', '))). If they cover the same usage, the costs are counted more than once.")
+        } elseif ($schemasRead.Count -gt 1) {
+            $overlapWarnings.Add("Cost details and FOCUS files were both read. If they cover the same usage, the costs are counted more than once.")
         }
     } else {
         $context = Get-AzContext
@@ -310,7 +364,9 @@ try {
                 } catch {
                     Write-Status "[$sub] ERROR downloading file $i of $($blobs.Count): $($_.Exception.Message)"; $failedFiles++; continue
                 }
-                Add-MatchingRows -File $file -Subscription $sub
+                if (-not (Add-MatchingRows -File $file -Subscription $sub)) {
+                    Write-Status "[$sub] ERROR: file $i of $($blobs.Count) doesn't have the cost details columns."; $failedFiles++
+                }
             }
             Write-Status "[$sub] Matching rows so far: $($matched.Count)"
         }
@@ -358,7 +414,7 @@ try {
     }
     if ($failedSubscriptions -gt 0) { Write-Status "WARNING: no cost details for $failedSubscriptions of $(@($SubscriptionIds).Count) subscriptions. The results are incomplete." }
     if ($failedFiles -gt 0) { Write-Status "WARNING: $failedFiles of $totalFiles files couldn't be downloaded. The results are incomplete." }
-    if ($skippedFiles -gt 0) { Write-Status "WARNING: $skippedFiles files were skipped because they don't have the expected columns. The results are incomplete." }
+    foreach ($w in $overlapWarnings) { Write-Status "WARNING: $w" }
 } catch {
     # Record why the run stopped, because only Write-Status writes to the log.
     Write-Status "ERROR: $($_.Exception.Message)"
@@ -366,7 +422,8 @@ try {
 } finally {
     $log | Set-Content $logFile
 }
-if ($failedSubscriptions -gt 0 -or $failedFiles -gt 0 -or $skippedFiles -gt 0) {
-    Write-Warning "The results are incomplete: $failedSubscriptions subscriptions without cost details, $failedFiles of $totalFiles files not downloaded, $skippedFiles files skipped. See $logFile."
+if ($failedSubscriptions -gt 0 -or $failedFiles -gt 0) {
+    Write-Warning "The results are incomplete: $failedSubscriptions subscriptions without cost details, $failedFiles of $totalFiles files not downloaded or not readable. See $logFile."
 }
+foreach ($w in $overlapWarnings) { Write-Warning $w }
 Write-Host "`nDone. Files: $summaryFile, $rawFile, $logFile"
