@@ -28,7 +28,7 @@ function Get-PrerequisitesScript {
     )
 
     # Download to a temporary file first, so a failed download doesn't leave a partial script in place.
-    $tempPrerequisitesScriptPath = Join-Path ([System.IO.Path]::GetTempPath()) "CostRecommendations-Prerequisites.ps1.new"
+    $tempPrerequisitesScriptPath = Join-Path ([System.IO.Path]::GetTempPath()) "CostRecommendations-Prerequisites.$([guid]::NewGuid()).ps1"
 
     try {
         Write-Host "Downloading prerequisites script..." -ForegroundColor Cyan
