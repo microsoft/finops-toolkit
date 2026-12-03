@@ -8,7 +8,7 @@ allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Bash(gh pr view:*), Bash(gh
 
 Runs `/pr-review --auto` then `/pr-update --auto` on ONE PR until returns diminish. Unsupervised: It never merges, never asks (running it grants git writes on your own PR branch, per `AGENTS.md`), and escalates anything unsure instead of applying it.
 
-**Input:** `$PR_NUMBER`; optional `max-rounds` (default and cap: 5, or 8 with `--autopilot`; at least 2 with `--autopilot`); optional `--autopilot`.
+**Input:** `$PR_NUMBER`; optional `max-rounds` (default and cap: 5; with `--autopilot`: default and cap 8, at least 2); optional `--autopilot`.
 
 - `--autopilot`: Runs at least 2 full rounds (review then update): ✅, 📉, and 🔁 can't end the loop before round 2; 🚧 Blocked can. Adds the `Status: 🤖 Autopilot` label only at step 5, never mid-loop. Never merges.
 
