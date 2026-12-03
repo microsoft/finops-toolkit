@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/01/2026
+ms.date: 12/02/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -115,6 +115,11 @@ _**Breaking change**_
   - Added Export to Excel to the storage queries in the optimization workbook.
 - **Changed**
   - Clarified in the Azure Hybrid Benefit workbook tile text that each VM counts as at least 8 cores, so the total can exceed the sum of vCPUs ([#2067](https://github.com/microsoft/finops-toolkit/issues/2067)).
+
+### [Optimization engine](optimization-engine/overview.md) v16
+
+- **Fixed**
+  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the v15 release instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
 
 ### [PowerShell module](powershell/powershell-commands.md) v16
 
