@@ -31,6 +31,12 @@ param core CoreMetadata
 @validate(x => isSupportedVersion(x.version, '13.0', ''), 'IngestionQueries app version must be 13.0 or higher.')
 param ingestionQueries IngestionQueriesMetadata
 
+@description('Optional. Data Factory linked service for Data Explorer or Microsoft Fabric. When set, an empty response removes the previous recommendations for the same folder from the database.')
+param dataExplorerLinkedService string = ''
+
+@description('Optional. Database that holds the Recommendations tables. Required when dataExplorerLinkedService is set.')
+param dataExplorerIngestionDatabase string = ''
+
 
 //==============================================================================
 // Variables
@@ -238,7 +244,7 @@ resource pipeline_ExecuteQuery 'Microsoft.DataFactory/factories/pipelines@2018-0
       }
       { // If Results Returned
         name: 'If Results Returned'
-        description: 'Only write results when the response has rows, to avoid schema mapping errors on empty result sets. When no rows are written, the previous result for this folder stays in Data Explorer.'
+        description: 'Only write results when the response has rows, to avoid schema mapping errors on empty result sets. When there are no rows, remove the previous result for this folder from Data Explorer, so an outdated recommendation isn\'t shown as current.'
         type: 'IfCondition'
         dependsOn: [
           {
@@ -315,6 +321,36 @@ resource pipeline_ExecuteQuery 'Microsoft.DataFactory/factories/pipelines@2018-0
                   }
                 }
               ]
+            }
+          ]
+          ifFalseActivities: empty(dataExplorerLinkedService) ? [] : [
+            { // Remove Previous Results
+              name: 'Remove Previous Results'
+              description: 'Drop the extents ingested from this folder (Recommendations/{scope}/{queryType}) in the raw and final tables.'
+              type: 'AzureDataExplorerCommand'
+              dependsOn: []
+              policy: {
+                timeout: '0.00:30:00'
+                retry: 2
+                retryIntervalInSeconds: 60
+                secureOutput: false
+                secureInput: false
+              }
+              userProperties: []
+              typeProperties: {
+                command: {
+                  value: '@concat(\'.drop extents <| .show extents | where (TableName == "${DATASET}_raw" or TableName startswith "${DATASET}_final_v") and Tags has "drop-by:\', substring(pipeline().parameters.ingestionPath, 0, lastIndexOf(pipeline().parameters.ingestionPath, \'/\')), \'"\')'
+                  type: 'Expression'
+                }
+                commandTimeout: '00:20:00'
+              }
+              linkedServiceName: {
+                referenceName: dataExplorerLinkedService
+                type: 'LinkedServiceReference'
+                parameters: {
+                  database: dataExplorerIngestionDatabase
+                }
+              }
             }
           ]
         }

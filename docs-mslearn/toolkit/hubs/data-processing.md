@@ -110,7 +110,7 @@ When the `enableSavingsPlanRecommendations` template parameter is enabled, an ad
 4. Results are saved as parquet in the **ingestion/Recommendations/{scope}/Microsoft-SavingsPlans-{term}-{lookbackPeriod}** folder. Each run replaces the previous result for the same folder.
 5. (If using Azure Data Explorer or Microsoft Fabric) Data is ingested into the `Recommendations_raw` table and transformed using the `Recommendations_transform_v1_2()` function.
 
-An empty response doesn't fail the pipeline. When the API returns no recommendations, no new data is ingested and Data Explorer keeps the last recommendation for that folder.
+An empty response doesn't fail the pipeline. When the API returns no recommendations, no new data is ingested, and the previous recommendation for that folder is removed from Data Explorer or Microsoft Fabric.
 
 > [!NOTE]
 > The Data Factory managed identity requires read access to each billing scope. This permission must be configured separately from the FinOps hub deployment. For more information, see [Configure savings plan recommendations](configure-recommendations.md#savings-plan-recommendations).
