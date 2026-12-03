@@ -71,6 +71,11 @@ Automate and extend the Microsoft Cloud with starter kits, scripts, and advanced
         <a href="./powershell">Learn more</a>
     </div>
     <div class="ftk-tile">
+        <div>🛠️ FinOps multitool</div>
+        <div>Scan your environment for cost, governance, and optimization insights.</div>
+        <a href="./multitool">Learn more</a>
+    </div>
+    <div class="ftk-tile">
         <div>🦾 Bicep Registry</div>
         <div>Official repository for Bicep modules.</div>
         <a href="./bicep">Learn more</a>
@@ -257,6 +262,7 @@ Whether you're looking for a little assistance or are interested in contributing
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/bpurchell"><img src="https://avatars.githubusercontent.com/u/40211715?v=4&size=100" width="100px" height="100px" alt="Brian Purchell"/><br /><sub><b>Brian Purchell</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=bpurchell" title="Code">💻</a></td>
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/danfiedler-msft"><img src="https://avatars.githubusercontent.com/u/151573964?v=4&size=100" width="100px" height="100px" alt="Dan Fiedler"/><br /><sub><b>Dan Fiedler</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=danfiedler-msft" title="Code">💻</a></td>
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/keerthimath"><img src="https://avatars.githubusercontent.com/u/50626041?v=4&size=100" width="100px" height="100px" alt="Keerthi Math"/><br /><sub><b>Keerthi Math</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=keerthimath" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/Chaithanyanallamothu"><img src="https://avatars.githubusercontent.com/u/165394070?v=4&size=100" width="100px" height="100px" alt="Chaithanya Nallamothu"/><br /><sub><b>Chaithanya Nallamothu</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Chaithanyanallamothu" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

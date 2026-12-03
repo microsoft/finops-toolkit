@@ -3,7 +3,7 @@ title: FinOps hub template
 description: Learn about what's included in the FinOps hub template including parameters, resources, and outputs.
 author: flanakin
 ms.author: micflan
-ms.date: 10/28/2026
+ms.date: 11/25/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -85,12 +85,14 @@ Here are the parameters you can use to customize the deployment:
 | **location**                           | String | Optional. Azure location where all resources should be created. See <https://aka.ms/azureregions>.                                                                                                                                                                                                                                       | Same as deployment |
 | **storageSku**                         | String | Optional. Storage SKU to use. LRS = Lowest cost, ZRS = High availability. Note Standard SKUs are not available for Data Lake gen2 storage. Allowed: `Premium_LRS`, `Premium_ZRS`.                                                                                                                                                      | "Premium_LRS"      |
 | **dataExplorerName**                   | String | Optional. Name of the Azure Data Explorer cluster to use for advanced analytics. If empty, Azure Data Explorer will not be deployed. Required to use with Power BI if you have more than $2-5M/mo in costs being monitored. Default: "" (do not use).                                                                                  |                    |
+| **enableDataExplorerDiskEncryption** | Bool | Optional. Enables disk encryption for the Azure Data Explorer cluster. Changing this setting on an existing cluster may cause temporary unavailability. | false |
+| **enableDataExplorerDoubleEncryption** | Bool | Optional. Enables double encryption for the Azure Data Explorer cluster. Must be enabled when the cluster is created and cannot be changed afterward. | false |
 | **dataExplorerSkuName**                | String | Optional. Name of the Azure Data Explorer SKU. Not all SKUs are available in every region. If deployment fails, see [common errors](../help/errors.md#the-sku-skuname-is-not-supported-in-region). Default: "Dev(No SLA)_Standard_D11_v2".                                                                                                                                                                 |                    |
 | **dataExplorerSkuTier**                | String | Optional. SKU tier for the Azure Data Explorer cluster. Use Basic for the lowest cost with no SLA (due to a single node). Use Standard for high availability and improved performance. Allowed values: Basic, Standard. Default: "Basic".                                                                                              |                    |
 | **dataExplorerSkuCapacity**            | Int    | Optional. Number of nodes to use in the cluster. Allowed values: 1 for the Basic SKU tier and 2-1000 for Standard. Default: 1.                                                                                                                                                                                                         |                    |
 | **tags**                               | Object | Optional. Tags to apply to all resources. We will also add the `cm-resource-parent` tag for improved cost roll-ups in Cost Management.                                                                                                                                                                                                 |                    |
 | **tagsByResource**                     | Object | Optional. Tags to apply to resources based on their resource type. Resource type specific tags will be merged with tags for all resources.                                                                                                                                                                                             |                    |
-| **scopesToMonitor**                    | Array  | Optional. List of scope IDs to monitor and ingest cost for.                                                                                                                                                                                                                                                                            |                    |
+| **scopesToMonitor**                    | Array  | Optional. List of scope ID strings to monitor and ingest cost for. Objects such as `{ "scope": "..." }` aren't accepted. See [scopesToMonitor format](#scopestomonitor-format). |                    |
 | **exportRetentionInDays**              | Int    | Optional. Number of days of data to retain in the msexports container. If not specified, a redeploy keeps the current value in **config/settings.json**.                                                                                                                                                                               | 0 (new hubs)       |
 | **ingestionRetentionInMonths**         | Int    | Optional. Number of months of data to retain in the ingestion container. If not specified, a redeploy keeps the current value in **config/settings.json**.                                                                                                                                                                             | 13 (new hubs)      |
 | **dataExplorerRawRetentionInDays**     | Int    | Optional. Number of days of data to retain in the Data Explorer \*_raw tables. If not specified, a redeploy keeps the current value in **config/settings.json**.                                                                                                                                                                       | 0 (new hubs)       |
@@ -103,6 +105,32 @@ Here are the parameters you can use to customize the deployment:
 | **enableSpotRecommendations**          | Bool   | Optional. Enable non-Spot AKS cluster recommendations that flag AKS clusters with autoscaling but not using Spot VMs. May generate noise since Spot VMs are only appropriate for interruptible workloads. Requires enableRecommendations.                                                                                                                                                                                                                                                                 | False              |
 | **enablePublicAccess**                 | Bool   | Optional. Disable public access to the data lake (storage firewall).                                                                                                                                                                                                                                                                                                                                                                                                                                      | True               |
 | **virtualNetworkAddressPrefix**        | String | Optional. IP Address range for the private virtual network used by FinOps hubs. Accepts any subnet size from `/8` to `/26` with a minimum of `/26` required. `/26` is recommended to avoid wasting IPs unless you need additional address space for services like Power BI VNet Data Gateway. Internally, the following subnets will be created: `/28` for private endpoints, another `/28` subnet for temporary deployment scripts (container instances), and `/27` for Azure Data Explorer, if enabled. | '10.20.30.0/26'    |
+
+### scopesToMonitor format
+
+The `scopesToMonitor` deployment parameter takes an array of scope ID strings. Don't use the `settings.json` object format for this parameter. The deployment fails validation if any item isn't a string.
+
+**Deployment parameter value: an array of strings**
+
+```json
+[
+  "/providers/Microsoft.Billing/billingAccounts/<billingAccountId>"
+]
+```
+
+**settings.json: the `scopes` property is an array of objects**
+
+```json
+{
+  "scopes": [
+    {
+      "scope": "/providers/Microsoft.Billing/billingAccounts/<billingAccountId>"
+    }
+  ]
+}
+```
+
+`<billingAccountId>` is a placeholder. For more information about `settings.json`, see [Configure scopes](configure-scopes.md).
 
 <br>
 
