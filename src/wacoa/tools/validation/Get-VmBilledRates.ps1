@@ -158,8 +158,13 @@ function Add-MatchingRows([string]$File, [string]$Subscription) {
                 $category = Get-FirstString $_ @('MeterCategory')
                 $payGPrice = Get-FirstNumber $_ @('PayGPrice')
                 $unitPrice = Get-FirstNumber $_ @('UnitPrice')
-                $retailCost = if ($null -ne $quantity -and $null -ne $payGPrice) { $quantity * $payGPrice } else { $null }
-                $priceSheetCost = if ($null -ne $quantity -and $null -ne $unitPrice) { $quantity * $unitPrice } else { $null }
+                # In Microsoft Customer Agreement files the prices are in the pricing currency and the cost is in the
+                # billing currency, so the retail and price sheet costs are converted with the exchange rate.
+                $exchangeRate = Get-FirstNumber $_ @('ExchangeRatePricingToBilling')
+                if (-not $exchangeRate) { $exchangeRate = 1.0 }
+                $paygCost = Get-FirstNumber $_ @('PaygCostInBillingCurrency')
+                $retailCost = if ($paygCost) { $paygCost } elseif ($null -ne $quantity -and $null -ne $payGPrice) { $quantity * $payGPrice * $exchangeRate } else { $null }
+                $priceSheetCost = if ($null -ne $quantity -and $null -ne $unitPrice) { $quantity * $unitPrice * $exchangeRate } else { $null }
                 $cost = Get-FirstNumber $_ @('CostInBillingCurrency', 'Cost', 'CostInUsd')
                 $rowSubscription = Get-FirstString $_ @('SubscriptionId', 'SubscriptionGuid')
             }
@@ -398,6 +403,9 @@ try {
         }
     }
     $summary = @($summary | Sort-Object BilledCost -Descending)
+    # The retail price can be missing for usage that is covered by a reservation, and then there is nothing to compare with.
+    $noRetail = @($summary | Where-Object { $_.ComputeHours -gt 0 -and $_.RetailCost -eq 0 }).Count
+    if ($noRetail -gt 0) { Write-Status "$noRetail virtual machines have compute hours but no retail cost in the files (for example usage covered by a reservation). DiscountVsRetailPct is empty for them." }
 
     $summary | Export-Csv $summaryFile -Encoding utf8
     $matched | Export-Csv $rawFile -Encoding utf8

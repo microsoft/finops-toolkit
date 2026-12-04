@@ -57,6 +57,9 @@ Notes:
 - Point `-CostDetailsPath` at one export. When files from more than one export or format are read (for example actual and amortized cost, or FOCUS and cost details), the script warns that the same usage can be counted more than once.
 - A file that is passed directly must be a cost file, or the script stops. In a folder, CSV files without the expected columns (for example a price sheet export) are skipped and logged, and the script stops if no cost file is found. Either way, a file of another type can't produce an estimate of zero.
 - When a subscription returns no cost details, a report fails, or a file can't be downloaded, the script continues, logs the error, and prints a warning at the end that the results are incomplete.
+- For Microsoft Customer Agreement files, the prices are in the pricing currency and the cost is in the billing currency. The script uses `PaygCostInBillingCurrency` for the retail cost when the column is there, and converts with `ExchangeRatePricingToBilling` otherwise, so `RetailCost`, `PriceSheetCost` and `BilledCost` are all in the billing currency. The `PayGPrice` and `UnitPrice` columns in `vm-billed-rates-raw.csv` stay as they are in the file.
+- The retail price can be missing for usage that is covered by a reservation: `ListCost` is zero in FOCUS files, and `PayGPrice` can be empty in cost details files. `RetailCost` is then zero and `DiscountVsRetailPct` is empty for that virtual machine, and the log says how many virtual machines are affected.
+- `ComputeHours` assumes that `Quantity` is expressed in the unit of measure of the row, so a quantity of 2.4 with a unit of measure of `10 Hours` counts as 24 hours.
 - Column names in cost details differ between agreement types. The script reads each value from the first column that has it.
 
 ## Get-VmLifecycleStatus.ps1
