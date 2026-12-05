@@ -17,6 +17,7 @@ This PowerShell script solution automates the generation of cost optimization re
     - [Scope Definition JSON File (Optional)](#scope-definition-json-file-optional)
   - [**Generating a PowerPoint Presentation**](#generating-a-powerpoint-presentation)
     - [**Usage**](#usage-1)
+  - [**Validation Tools**](#validation-tools)
 
 ---
 
@@ -203,3 +204,14 @@ This PowerShell script solution automates the generation of cost optimization re
     ```powershell
     .\generateCostPPT.ps1 -InputPath "C:\Data\AzureRecommendations.xlsx" -PowerPointPath "C:\Presentations\OriginalPresentation.pptx"
     ```
+
+---
+
+## **Validation Tools**
+
+The [`validation`](./validation/README.md) folder has two read-only scripts to use when the recommendations are turned into a savings estimate:
+
+*   `Get-VmBilledRates.ps1` returns the billed cost, hours, and hourly rate of each virtual machine, so that right-sizing and shutdown savings can be restated at what the customer is billed.
+*   `Get-VmLifecycleStatus.ps1` lists virtual machines and scale sets on VM size series with an announced retirement, and shows whether new reservations are still available for each series.
+
+See the [validation tools README](./validation/README.md) for requirements, usage, and outputs.
