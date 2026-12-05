@@ -3,7 +3,7 @@ title: FinOps hubs data model
 description: Learn about the tables and functions available in FinOps hubs to build your own queries, reports, and dashboards.
 author: flanakin
 ms.author: micflan
-ms.date: 12/04/2026
+ms.date: 12/05/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
