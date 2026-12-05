@@ -42,6 +42,8 @@
     -Metric selects BilledCost (ActualCost) or EffectiveCost (AmortizedCost).
     In a folder, only the newest run of each export period is read, and CSV files without the
     expected columns are skipped and logged. A file that is passed directly must be a cost file.
+    Runs are told apart by the manifest.json in each run folder. Exports that don't write one
+    (older exports without partitioning) are read in full, so pass the file of one run directly.
     Point the folder at one export: files from more than one export or format give a warning,
     because the same usage can be counted more than once.
 
