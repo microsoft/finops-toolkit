@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/02/2026
+ms.date: 12/05/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -142,6 +142,9 @@ _**Breaking change**_
   - Added an optional `x_SkuMeterCategory` column to [Services](open-data.md#services) to split resource types shared by multiple services ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
     - Empty means the row applies to all meter categories for that resource type.
     - Added Azure Backup on Recovery Services vaults, and Functions and Logic Apps on App Service sites.
+  - Added an [AI meters](open-data.md#ai-meters) dataset that classifies Azure AI meters by provider, token type, model, Copilot, commitment, and agent usage.
+    - Generated from a Microsoft Customer Agreement price sheet. The file has no prices or IDs.
+    - The classification rules are based on Dirk Brinkmann's AI meter ruleset.
 
 <br>
 
