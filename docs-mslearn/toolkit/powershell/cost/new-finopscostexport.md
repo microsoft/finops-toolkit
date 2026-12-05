@@ -3,7 +3,7 @@ title: New-FinOpsCostExport command
 description: Create a new Cost Management export for the specified scope using the New-FinOpsCostExport command in the FinOpsToolkit module.
 author: flanakin
 ms.author: micflan
-ms.date: 12/04/2026
+ms.date: 12/05/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
