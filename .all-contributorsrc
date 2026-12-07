@@ -1078,7 +1078,8 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/165394070?v=4",
       "profile": "https://github.com/Chaithanyanallamothu",
       "contributions": [
-        "code"
+        "code",
+        "doc"
       ]
     },
     {
@@ -1087,7 +1088,19 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/833283?v=4",
       "profile": "https://renatocamara.net",
       "contributions": [
-        "code"
+        "code",
+        "doc"
+      ]
+    },
+    {
+      "login": "z-larsen",
+      "name": "Zac Larsen",
+      "avatar_url": "https://avatars.githubusercontent.com/u/253127886?v=4",
+      "profile": "https://github.com/z-larsen",
+      "contributions": [
+        "code",
+        "doc",
+        "review"
       ]
     }
   ],
