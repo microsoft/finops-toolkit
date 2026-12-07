@@ -1,0 +1,118 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+# Turns auto-merge on or off for release PRs (bot/release-* into main) based on labels, and provides the
+# "No Blocked label" required check for every PR into main.
+#
+# - "Status: 🤖 Autopilot" present and "Status: ⛔ Blocked" absent: enable auto-merge with a merge commit.
+#   GitHub merges after the required reviews (code owners) and checks pass.
+# - "Status: ⛔ Blocked" added or "Status: 🤖 Autopilot" removed: disable auto-merge.
+# - Humans add the Autopilot label. This workflow never adds or removes labels.
+# - Always a merge commit. Never squash or rebase, or main loses dev history.
+#
+# Trigger: pull_request (not pull_request_target). No PR code is checked out or run. Fork PRs get a read-only
+# token and are skipped by the head repo check, so a fork cannot enable auto-merge.
+#
+# Token: uses the release GitHub App token when the RELEASE_APP_ID variable and RELEASE_APP_PRIVATE_KEY secret exist.
+# A merge done by GITHUB_TOKEN does not start push workflows on main (for example aoe-cd-prod).
+name: Release auto-merge
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+
+# Handle label events for one PR in order. Do not cancel: a cancelled required check blocks the PR.
+concurrency:
+  group: release-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  # Required check on main. Fails while the Blocked label is present, so nothing merges until a human removes it.
+  no-blocked-label:
+    name: No Blocked label
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check for the Blocked label
+        env:
+          BLOCKED: "${{ contains(github.event.pull_request.labels.*.name, 'Status: ⛔ Blocked') }}"
+        shell: pwsh
+        run: |
+          if ($env:BLOCKED -eq 'true')
+          {
+              Write-Host "::error::This PR has the 'Status: ⛔ Blocked' label. Remove it to allow the merge."
+              exit 1
+          }
+          Write-Host "No 'Status: ⛔ Blocked' label."
+
+  auto-merge:
+    name: Set auto-merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'bot/release-') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Create GitHub App token
+        id: app-token
+        if: ${{ vars.RELEASE_APP_ID != '' }}
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Enable or disable auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: pwsh
+        run: |
+          $autopilot = 'Status: 🤖 Autopilot'
+          $blocked = 'Status: ⛔ Blocked'
+
+          # Read the labels now, not from the event, so a fast label change is not missed
+          $pr = gh pr view $env:PR_NUMBER --json labels,isDraft,autoMergeRequest | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Could not read PR #$($env:PR_NUMBER)." }
+          $labels = @($pr.labels | ForEach-Object name)
+          $isAutopilot = $labels -contains $autopilot
+          $isBlocked = $labels -contains $blocked
+
+          if ($isAutopilot -and -not $isBlocked)
+          {
+              if ($pr.isDraft)
+              {
+                  Write-Host "::notice::PR is a draft. Mark it ready for review to enable auto-merge."
+                  exit 0
+              }
+              # Merge commit only. GitHub merges after code owner approval and required checks.
+              gh pr merge $env:PR_NUMBER --merge --auto
+              if ($LASTEXITCODE -ne 0) { throw "Could not enable auto-merge for PR #$($env:PR_NUMBER)." }
+              Write-Host "Auto-merge enabled (merge commit)."
+          }
+          else
+          {
+              # Blocked added or Autopilot removed
+              if (-not $pr.autoMergeRequest)
+              {
+                  Write-Host "Auto-merge is not enabled. Nothing to do."
+                  exit 0
+              }
+              gh pr merge $env:PR_NUMBER --disable-auto
+              if ($LASTEXITCODE -ne 0) { throw "Could not disable auto-merge for PR #$($env:PR_NUMBER)." }
+              Write-Host "Auto-merge disabled."
+          }
