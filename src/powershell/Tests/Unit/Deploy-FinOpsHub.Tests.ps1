@@ -113,6 +113,22 @@ InModuleScope 'FinOpsToolkit' {
                 # Assert
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 1
             }
+            It 'Should warn and still return the deployment when the Data Factory lookup fails' {
+                # Arrange
+                Mock -CommandName 'Get-AzResourceGroup' -MockWith { return $rgName }
+                Mock -CommandName 'New-AzResourceGroupDeployment' -MockWith { return [pscustomobject]@{ Outputs = @{ dataFactoryName = [pscustomobject]@{ Value = 'adf' } } } }
+                Mock -CommandName 'Test-ShouldProcess' -MockWith { return $Action -eq 'DeployFinOpsHub' }
+                Mock -CommandName 'Get-AzDataFactoryV2' -MockWith { throw 'lookup failed' }
+                Mock -CommandName 'Grant-FinOpsHubFabricAccess'
+
+                # Act
+                $result = Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricQueryUri 'https://x.kusto.fabric.microsoft.com' -WarningVariable warn -WarningAction SilentlyContinue
+
+                # Assert
+                $result | Should -Not -BeNullOrEmpty
+                $warn | Should -Not -BeNullOrEmpty
+                Should -Invoke -CommandName 'Grant-FinOpsHubFabricAccess' -Times 0
+            }
             It 'Should add tags to the deployment' -Skip {
             }
             It 'Should deploy' -Skip {
