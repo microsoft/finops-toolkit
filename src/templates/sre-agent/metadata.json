@@ -1,0 +1,9 @@
+{
+  "$schema": "https://aka.ms/azure-quickstart-templates-metadata-schema#",
+  "type": "QuickStart",
+  "itemDisplayName": "FinOps SRE Agent",
+  "summary": "Deploy a FinOps SRE Agent backed by Azure Cost Management or FinOps hubs",
+  "description": "Deploys Azure SRE Agent, monitoring resources, managed identities, role assignments, and the selected static FinOps agent profile.",
+  "githubUsername": "MSBrett",
+  "dateUpdated": "2026-12-08"
+}

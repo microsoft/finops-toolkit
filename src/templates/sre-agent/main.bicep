@@ -1,189 +1,306 @@
-// Shared infrastructure entry point for the portal and CLI.
+// ═══════════════════════════════════════════════════════════════
+// Azure SRE Agent — FinOps hubs deployment template
+//
+// Deploys the agent, its identity and RBAC, optional FinOps hub Kusto access,
+// then applies the selected static extras profile with a deployment script.
+//
+// Usage:
+//   az deployment sub create --location <region> \
+//     --template-file main.bicep \
+//     --parameters agentName=<name> agentResourceGroupName=<rg> \
+//       costSourceMode=<Native|Hub> targetResourceGroups='["<target-rg>"]' \
+//       finopsHubClusterUri=https://<cluster>.<region>.kusto.windows.net/Hub \
+//       finopsHubResourceGroupName=<hub-rg> \
+//       recipeArchiveUri=<release-zip-url> recipeArchiveSha256=<sha256>
+// ═══════════════════════════════════════════════════════════════
 
 targetScope = 'subscription'
 
-@description('Resource group that holds the SRE Agent resources.')
-param resourceGroupName string
+// ═════════════════════════ REQUIRED ═════════════════════════
 
-@description('Agent base name. The selected mode is appended to the resource name.')
-@minLength(3)
-@maxLength(56)
+@description('Required. Agent name (lowercase, no spaces).')
 param agentName string
 
-@description('Primary location for all resources.')
-@allowed(['australiaeast', 'canadacentral', 'eastus2', 'francecentral', 'koreacentral', 'swedencentral', 'uksouth'])
+@description('Required. Resource group that holds the agent + its identity + LAW + App Insights. Separate from the RGs the agent monitors.')
+param agentResourceGroupName string
+
+@description('Required. Cost data source profile. Native uses Azure Cost Management; Hub uses an existing FinOps hub.')
+@allowed(['Native', 'Hub'])
+param costSourceMode string
+
+@description('Conditional. Required when costSourceMode=Hub. FinOps hub Data Explorer cluster URI including the database, for example https://<cluster>.<region>.kusto.windows.net/Hub.')
+param finopsHubClusterUri string = ''
+
+@description('Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster.')
+param finopsHubResourceGroupName string = ''
+
+@description('Required. Versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.')
+param recipeArchiveUri string
+
+@description('Required. SHA-256 of the release ZIP.')
+param recipeArchiveSha256 string
+
+@description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
 param location string = 'eastus2'
 
-@description('Resource groups the agent can observe or act on. The agent resource group is always included.')
+@description('Required. Resource groups the agent is granted access to (read or act, depending on accessLevel).')
 param targetResourceGroups array = []
 
-@description('Comma-separated resource groups the agent can observe or act on. Used by the Azure portal form.')
-param targetResourceGroupNames string = ''
+@description('Optional. Low = read-only investigation. High = can take actions on target RGs.')
+@allowed(['High', 'Low'])
+param accessLevel string = 'Low'
 
-@discriminator('mode')
-type CostSource = {
-  mode: 'native'
-} | {
-  mode: 'hubs'
-  @minLength(1)
-  clusterUri: string
-  @minLength(1)
-  clusterResourceId: string
-}
+@description('Optional. Review = human approval before actions. Autonomous = agent acts independently.')
+@allowed(['Review', 'Autonomous'])
+param actionMode string = 'Review'
 
-@description('Cost data source. FinOps hubs mode requires an existing ADX cluster and the Hub database URI.')
-param costSource CostSource
-
-@description('Agent upgrade channel.')
+@description('Optional. Upgrade channel for the agent runtime.')
 @allowed(['Stable', 'Preview'])
 param upgradeChannel string = 'Preview'
 
-@description('Default SRE Agent model provider. MicrosoftFoundry maps to the Azure OpenAI provider in the SRE Agent portal.')
-@allowed(['MicrosoftFoundry', 'Anthropic'])
-param defaultModelProvider string = 'MicrosoftFoundry'
-
-@description('Default SRE Agent model name. Automatic lets SRE Agent route to the appropriate model within the selected provider.')
-param defaultModelName string = 'Automatic'
-
-@description('Monthly agent unit limit.')
-@minValue(1)
+@description('Optional. Monthly agent unit consumption limit.')
 param monthlyAgentUnitLimit int = 10000
 
-@description('Agent experimental settings.')
-param experimentalSettings object = {
-  EnableSandboxGroup: true
-  EnableWorkspaceTools: true
-}
+@description('Optional. Default LLM provider (MicrosoftFoundry, Anthropic).')
+param defaultModelProvider string = 'MicrosoftFoundry'
 
-@description('Assign Reader on the deployment subscription to the agent managed identity.')
-param enableSubscriptionReaderRole bool = false
+@description('Optional. Default LLM model name.')
+param defaultModelName string = 'Automatic'
 
-@description('Grant Cost Management Reader on the deployment subscription.')
-param enableSubscriptionCostReaderRole bool = false
+@description('Optional. Azure resource tags applied to the agent.')
+param tags object = {}
 
-@description('URI for the generated SRE Agent recipe package. Deploy-to-Azure links derive this from the template URI when no URI is supplied.')
-@secure()
-param recipePackageUri string = ''
+@description('Optional. Resource ID of an existing UAMI. If provided, skips creating a new one.')
+param existingManagedIdentityId string = ''
 
-@description('Apply the packaged profile in Azure. The CLI applies the same package locally.')
-param applyPackagedExtras bool = true
+@description('Optional. Skip all role assignments. Use on redeploy or when RBAC is pre-configured to avoid RoleAssignmentExists errors.')
+param skipRoleAssignments bool = false
 
-@description('Forces the recipe deployment script to run when the template is redeployed.')
-param forceUpdateTag string = utcNow()
+@description('Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one.')
+param existingAgentAppInsightsId string = ''
 
-@description('Azure resource tags.')
-param tags object = {
-  'finops-toolkit': 'sre-agent'
-  source: 'microsoft-finops-toolkit'
-}
+@description('Optional. Full ARM resource ID of a delegated subnet for VNet integration.')
+param vnetSubnetId string = ''
 
-var rawTargetResourceGroups = split(replace(targetResourceGroupNames, ' ', ''), ',')
-var parsedTargetResourceGroups = filter(rawTargetResourceGroups, rgName => !empty(rgName))
-var targetRgs = union([resourceGroupName], targetResourceGroups, parsedTargetResourceGroups)
-var agentResourceGroupId = subscriptionResourceId('Microsoft.Resources/resourceGroups', resourceGroupName)
-var targetRgIds = [for rgName in targetRgs: subscriptionResourceId('Microsoft.Resources/resourceGroups', rgName)]
-var deployedAgentName = '${agentName}-${costSource.mode}'
-var namingSeed = toLower('${subscription().subscriptionId}|${agentResourceGroupId}|${deployedAgentName}')
-var hasKustoCluster = costSource.mode == 'hubs'
-var finopsHubKustoClusterResourceId = costSource.?clusterResourceId ?? ''
-var kustoClusterSubscriptionId = hasKustoCluster ? split(finopsHubKustoClusterResourceId, '/')[2] : ''
-var kustoClusterResourceGroupName = hasKustoCluster ? split(finopsHubKustoClusterResourceId, '/')[4] : ''
-var kustoClusterName = hasKustoCluster ? split(finopsHubKustoClusterResourceId, '/')[8] : ''
+@description('Optional. Sandbox egress mode: Unrestricted (default), Limited, or AzureVNet.')
+param egressMode string = 'Unrestricted'
 
-resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: resourceGroupName
+@description('Optional. Additional hosts the sandbox may reach.')
+param allowedHosts array = []
+
+@description('Optional. Registry catalog IDs (pypi, npmjs, nuget-org) to allow.')
+param allowedRegistries array = []
+
+@description('Optional. Code-repo providers (Github, AzureDevOps) to allow.')
+param allowedCodeRepositories array = []
+
+@description('Optional. Allow remote HTTP MCP server endpoints in sandbox egress.')
+param allowHttpMcpServerNetworkAccess bool = true
+
+@description('Optional. Use VNet private DNS resolver. Only for AzureVNet mode.')
+param usePrivateDnsResolution bool = false
+
+// ═════════ FEATURE TOGGLES — common starter features ═════════
+// Flip a toggle to true, fill the conditional strings below it.
+// Each toggle synthesizes a single connector / hook / prompt entry
+// and merges it with the matching advanced array further down.
+
+// ── Connector: Application Insights ──
+@description('Optional. Enable an Application Insights connector. Requires appInsightsResourceId + appInsightsAppId.')
+param enableAppInsightsConnector bool = false
+@description('Conditional. Required when enableAppInsightsConnector=true. Full Azure resource ID of the App Insights component.')
+param appInsightsResourceId string = ''
+@description('Conditional. Required when enableAppInsightsConnector=true. App Insights Application ID (GUID from the Overview blade).')
+param appInsightsAppId string = ''
+
+// ── Connector: Log Analytics ──
+@description('Optional. Enable a Log Analytics connector. Requires lawResourceId.')
+param enableLogAnalyticsConnector bool = false
+@description('Conditional. Required when enableLogAnalyticsConnector=true. Full Azure resource ID of the LAW workspace.')
+param lawResourceId string = ''
+
+// ── Connector: Azure Monitor (subscription-scoped alerts) ──
+@description('Optional. Enable an Azure Monitor connector that reads alerts at the subscription level.')
+param enableAzureMonitorConnector bool = false
+@description('Optional. Lookback window in days for the Azure Monitor connector.')
+param azureMonitorLookbackDays int = 7
+
+// ── Scheduled task: daily health check ──
+@description('Optional. Enable a daily 8am health summary scheduled task.')
+param enableDailyHealthCheckTask bool = false
+
+@description('Deprecated. The assembler converts it to the deny-prod-deletes data-plane hook; apply-extras deploys it. Direct Bicep deployment alone does not install hooks.')
+param enableDenyProdDeletesHook bool = false
+
+// ── Common prompt: safety rules ──
+@description('Optional. Enable a "safety-rules" common prompt (no restarts without paging on-call, confirm subscription before destructive ops).')
+param enableSafetyRulesPrompt bool = false
+
+// ═════════════ ADVANCED — author array entries ═════════════
+// Use these for anything not exposed as a toggle above, or to override.
+// Entries here are concatenated with toggle output. See parameters.reference.json.
+
+@description('Optional. Subagent definitions (array). Shape: see parameters.reference.json.')
+param subagents array = []
+
+@description('Optional. Tool definitions (KustoTool / HttpClientTool / PythonFunctionTool / LinkTool).')
+param tools array = []
+
+@description('Optional. Skill definitions (Markdown playbooks bound to tools).')
+param skills array = []
+
+@description('Optional. Scheduled task definitions (cron-triggered runs).')
+param scheduledTasks array = []
+
+@description('Optional. Incident filter definitions (AzMonitor / PagerDuty / ServiceNow rules + handling subagent).')
+param incidentFilters array = []
+
+@description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, teams, outlook, servicenow, pagerduty, grafana) or to override a toggle-generated entry.')
+param connectors array = []
+
+@description('Deprecated compatibility parameter. Entries are only returned by pendingHooks, not deployed. Use config/hooks and apply-extras.sh.')
+param hooks array = []
+
+@description('Optional. Common prompt definitions for any prompt beyond the toggles above.')
+param commonPrompts array = []
+
+@description('Optional. Plugin configuration definitions. Plugin installations themselves are wired via apply-extras.sh.')
+param pluginConfigs array = []
+
+// NOTE: repos, repoInstructions, knowledge, plugin marketplaces/installations,
+// and connector auth (PATs, OAuth) are NOT part of this Bicep template — they
+// are applied by `./apply-extras.sh` after deployment using extras.parameters.json.
+
+// ═══════════════════════════════════════════════════════════════
+// DEPLOYMENT — you don't need to edit below this line
+// ═══════════════════════════════════════════════════════════════
+
+var subscriptionId = subscription().subscriptionId
+var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
+
+// Create the agent RG if it doesn't already exist (idempotent — ARM no-op if present).
+resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {
+  name: agentResourceGroupName
   location: location
-  tags: tags
 }
 
-module resources 'infra/resources.bicep' = {
-  name: 'resources-deployment'
+module core 'bicep/agent-core.bicep' = {
+  name: 'core-${uniqueString(deployment().name)}'
   scope: rg
   params: {
-    agentName: deployedAgentName
+    agentName: agentName
     location: location
-    namingSeed: namingSeed
-    targetResourceGroupIds: targetRgIds
-    accessLevel: 'Low'
-    actionMode: 'review'
+    suffix: suffix
+    accessLevel: accessLevel
+    actionMode: actionMode
+    targetResourceGroups: targetResourceGroups
+    subscriptionId: subscriptionId
     upgradeChannel: upgradeChannel
+    monthlyAgentUnitLimit: monthlyAgentUnitLimit
     defaultModelProvider: defaultModelProvider
     defaultModelName: defaultModelName
-    monthlyAgentUnitLimit: monthlyAgentUnitLimit
-    experimentalSettings: experimentalSettings
-    tags: union(tags, { 'cost-source': costSource.mode })
+    tags: tags
+    existingManagedIdentityId: existingManagedIdentityId
+    existingAgentAppInsightsId: existingAgentAppInsightsId
+    skipRoleAssignments: skipRoleAssignments
+    vnetSubnetId: vnetSubnetId
+    egressMode: egressMode
+    allowedHosts: allowedHosts
+    allowedRegistries: allowedRegistries
+    allowedCodeRepositories: allowedCodeRepositories
+    allowHttpMcpServerNetworkAccess: allowHttpMcpServerNetworkAccess
+    usePrivateDnsResolution: usePrivateDnsResolution
   }
 }
 
-module targetRbac 'infra/modules/resource-group-rbac.bicep' = [for rgName in targetRgs: {
-  name: 'target-rbac-${uniqueString(toLower(subscriptionResourceId('Microsoft.Resources/resourceGroups', rgName)), namingSeed)}'
-  scope: resourceGroup(rgName)
-  params: {
-    principalId: resources.outputs.agentPrincipalId
-    accessLevel: 'Low'
-  }
-}]
-
-module subscriptionReaders 'infra/modules/subscription-reader-rbac.bicep' = if (enableSubscriptionReaderRole || enableSubscriptionCostReaderRole) {
-  name: 'subscription-readers-${uniqueString(namingSeed)}'
-  params: {
-    principalId: resources.outputs.agentPrincipalId
-    enableReader: enableSubscriptionReaderRole
-    enableCostManagementReader: enableSubscriptionCostReaderRole
+var finopsHubConnector = {
+  name: 'finops-hub-kusto'
+  properties: {
+    dataConnectorType: 'Kusto'
+    dataSource: finopsHubClusterUri
+    identity: 'system'
   }
 }
 
-module finopsHubKustoViewerRbac 'infra/modules/kusto-database-viewer-rbac.bicep' = if (hasKustoCluster) {
-  name: 'kusto-rbac-${uniqueString(finopsHubKustoClusterResourceId, namingSeed)}'
-  scope: resourceGroup(kustoClusterSubscriptionId, kustoClusterResourceGroupName)
-  params: {
-    clusterName: kustoClusterName
-    databaseName: 'Hub'
-    principalApplicationId: resources.outputs.agentPrincipalId
-    principalTenantId: tenant().tenantId
-  }
-}
-
-// Hub stored functions read the Ingestion database across database scope.
-module finopsHubIngestionViewerRbac 'infra/modules/kusto-database-viewer-rbac.bicep' = if (hasKustoCluster) {
-  name: 'kusto-ingestion-rbac-${uniqueString(finopsHubKustoClusterResourceId, namingSeed)}'
-  scope: resourceGroup(kustoClusterSubscriptionId, kustoClusterResourceGroupName)
-  params: {
-    clusterName: kustoClusterName
-    databaseName: 'Ingestion'
-    principalApplicationId: resources.outputs.agentPrincipalId
-    principalTenantId: tenant().tenantId
-  }
-}
-
-module applyExtras 'infra/modules/apply-extras.bicep' = if (applyPackagedExtras) {
-  name: 'apply-extras'
+module extensions 'bicep/agent-extensions.bicep' = {
+  name: 'ext-${uniqueString(deployment().name)}'
   scope: rg
   params: {
-    location: location
-    agentName: deployedAgentName
-    agentEndpoint: resources.outputs.agentEndpoint
-    subscriptionId: subscription().subscriptionId
-    recipePackageUri: empty(recipePackageUri) ? uri(any(deployment()).properties.templateLink.uri, 'sre-agent-recipe.zip') : recipePackageUri
-    costSourceMode: costSource.mode
-    kustoConnectorUri: costSource.?clusterUri ?? ''
-    forceUpdateTag: forceUpdateTag
-    tags: tags
+    agentName: agentName
+    subagents: subagents
+    tools: tools
+    skills: skills
+    scheduledTasks: scheduledTasks
+    incidentFilters: incidentFilters
+    connectors: concat(costSourceMode == 'Hub' ? [finopsHubConnector] : [], connectors)
+    hooks: hooks
+    commonPrompts: commonPrompts
+    pluginConfigs: pluginConfigs
+    enableAppInsightsConnector: enableAppInsightsConnector
+    appInsightsResourceId: appInsightsResourceId
+    appInsightsAppId: appInsightsAppId
+    enableLogAnalyticsConnector: enableLogAnalyticsConnector
+    lawResourceId: lawResourceId
+    enableAzureMonitorConnector: enableAzureMonitorConnector
+    azureMonitorLookbackDays: azureMonitorLookbackDays
+    enableDailyHealthCheckTask: enableDailyHealthCheckTask
+    enableDenyProdDeletesHook: enableDenyProdDeletesHook
+    enableSafetyRulesPrompt: enableSafetyRulesPrompt
   }
-  dependsOn: [
-    targetRbac
-    subscriptionReaders
-    finopsHubKustoViewerRbac
-    finopsHubIngestionViewerRbac
-  ]
+  dependsOn: [ core ]
 }
 
-output AZURE_RESOURCE_GROUP string = rg.name
-output AZURE_LOCATION string = location
-output SRE_AGENT_NAME string = resources.outputs.agentName
-output SRE_AGENT_ENDPOINT string = resources.outputs.agentEndpoint
-output AGENT_PORTAL_URL string = resources.outputs.agentPortalUrl
-output SYSTEM_MANAGED_IDENTITY_PRINCIPAL_ID string = resources.outputs.agentPrincipalId
-output SYSTEM_MANAGED_IDENTITY_TENANT_ID string = resources.outputs.agentTenantId
-output LOG_ANALYTICS_WORKSPACE_ID string = resources.outputs.logAnalyticsWorkspaceId
-output APPLY_EXTRAS_SCRIPT string = applyPackagedExtras ? applyExtras!.outputs.scriptName : ''
+// Let the agent identity read the FinOps hub Data Explorer cluster.
+module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub') {
+  name: 'kusto-${uniqueString(deployment().name)}'
+  scope: resourceGroup(subscriptionId, finopsHubResourceGroupName)
+  params: {
+    clusterName: split(split(finopsHubClusterUri, '/')[2], '.')[0]
+    principalId: core.outputs.agentPrincipalId
+  }
+}
+
+// Apply the selected static extras profile to the agent.
+module applyNative 'bicep/agent-apply.bicep' = if (costSourceMode == 'Native') {
+  name: 'apply-native-${uniqueString(deployment().name)}'
+  scope: rg
+  params: {
+    agentName: agentName
+    location: location
+    suffix: suffix
+    recipeArchiveUri: recipeArchiveUri
+    recipeArchiveSha256: recipeArchiveSha256
+    costSourceMode: costSourceMode
+  }
+  dependsOn: [ core, extensions ]
+}
+
+module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
+  name: 'apply-hub-${uniqueString(deployment().name)}'
+  scope: rg
+  params: {
+    agentName: agentName
+    location: location
+    suffix: suffix
+    recipeArchiveUri: recipeArchiveUri
+    recipeArchiveSha256: recipeArchiveSha256
+    costSourceMode: costSourceMode
+  }
+  dependsOn: [ core, extensions, kustoAccess ]
+}
+
+output agentId string = core.outputs.agentId
+output agentDataPlaneUrl string = core.outputs.agentDataPlaneUrl
+output managedIdentityId string = core.outputs.managedIdentityId
+output lawId string = core.outputs.lawId
+
+// Quick links to open the agent / its resource group in the portal.
+output agentPortalUrl string = 'https://sre.azure.com/#/agent/${subscription().subscriptionId}/${agentResourceGroupName}/${agentName}'
+output resourceGroupPortalUrl string = 'https://portal.azure.com/#@/resource/subscriptions/${subscription().subscriptionId}/resourceGroups/${agentResourceGroupName}/overview'
+
+// Hooks are supplied in config/hooks and applied by apply-extras.sh.
+// commonPrompts/pluginConfigs aren't ARM-exposed at 2025-05-01-preview.
+// Apply post-deploy with apply-extras.sh.
+@description('Deprecated compatibility output. Returned entries are not deployed hooks.')
+output pendingHooks array = extensions.outputs.pendingHooks
+output pendingPluginConfigs array = extensions.outputs.pendingPluginConfigs
