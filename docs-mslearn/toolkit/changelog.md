@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/02/2026
+ms.date: 12/08/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -24,6 +24,16 @@ This article summarizes the features and enhancements in each release of the Fin
 ## Unreleased
 
 The following section lists features and enhancements that are currently in development.
+
+### Power BI reports pending updates
+
+- Create a new Pricing models page in the Rate optimization report (KQL only) to show coverage of different pricing options.
+  - This is an early preview that is included in KQL reports, but hidden by default.
+  - The final release will include the same report in storage reports, however it may not be feature complete due to performance limitations.
+  - Pending changes before this gets released:
+    - Update the page name.
+    - Break "standard" (on-demand) usage into reservation eligible and savings plan eligible costs.
+    - Consider creating a new, calculated column with clearer values than x_PricingSubcategory.
 
 -->
 
