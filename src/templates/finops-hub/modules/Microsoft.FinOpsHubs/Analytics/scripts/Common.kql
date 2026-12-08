@@ -192,7 +192,7 @@ numberstring(num: double, abbrev: bool = true)
         abs(num) >= 1000000,        strcat(round(1.0 * abs(num) / 1000000, 2), 'M'),
         abs(num) >= 10000,          strcat(round(1.0 * abs(num) / 1000, 1), 'K'),
         // Kusto doesn't support back-refs yet -- see https://docs.microsoft.com/azure/data-explorer/kusto/query/re2-library
-        abs(num) > 1000, replace_regex(tostring(abs(num)), @'([0-9]{3})$', @',\1'),
+        abs(num) > 1000, replace_regex(tostring(abs(num)), @'^([0-9]+)([0-9]{3})(\.[0-9]+)?$', @'\1,\2\3'), // Group the integer part only so decimals are preserved (1,234.56)
         tostring(abs(num))
     ), @'\.0$', ''))
 }
