@@ -999,23 +999,6 @@ The export manifest in hub storage indicates the export was for an unsupported d
 
 <br>
 
-## UpdatePolicy_UnknownError
-
-Microsoft Fabric Real-Time Intelligence or Azure Data Explorer may return an "UpdatePolicy_UnknownError" error code when ingesting data. The detailed error message may say:
-
-> _Engine under memory pressure_
-
-Ingestion exceeded the memory available in the Fabric eventhouse or Data Explorer cluster. FinOps hubs use transactional update policies, so the data for that ingestion isn't added to the raw or final tables. This error can happen on small Fabric capacities, like F8, when the Costs and Prices transforms run at the same time. It can also happen when you ingest large EA or MCA price sheets.
-
-**Mitigation**: Reduce the memory needed for each ingestion or add more compute:
-
-- Avoid ingesting price sheet and cost exports at the same time. For example, change the price sheet export to run monthly.
-- Raise the eventhouse minimum capacity in **Capacity Planner**. For steps, see [InternalServiceError](#internalserviceerror).
-- Scale up the Fabric capacity or the Data Explorer cluster SKU. To learn more, see [Scale your Fabric capacity](/fabric/enterprise/scale-capacity) or [Select a SKU for your cluster](/azure/data-explorer/manage-cluster-choose-sku).
-- Rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
-
-<br>
-
 ## The {name} resource provider isn't registered in subscription {guid}
 
 <sup>Severity: Minor</sup>
