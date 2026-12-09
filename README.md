@@ -176,6 +176,9 @@ There are many ways to participate. From reporting bugs and requesting features 
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/Chaithanyanallamothu"><img src="https://avatars.githubusercontent.com/u/165394070?v=4&size=100" width="100px" height="100px" alt="Chaithanya Nallamothu"/><br /><sub><b>Chaithanya Nallamothu</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Chaithanyanallamothu" title="Code">💻</a></td>
       <td align="center" valign="top" width="16.66%"><a href="https://renatocamara.net"><img src="https://avatars.githubusercontent.com/u/833283?v=4&size=100" width="100px" height="100px" alt="Renato Camara"/><br /><sub><b>Renato Camara</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=renatocamara" title="Code">💻</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/Labu1"><img src="https://avatars.githubusercontent.com/u/64380154?v=4&size=100" width="100px" height="100px" alt="Toprak"/><br /><sub><b>Toprak</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Labu1" title="Documentation">📖</a></td>
+    </tr>
   </tbody>
 </table>
 
