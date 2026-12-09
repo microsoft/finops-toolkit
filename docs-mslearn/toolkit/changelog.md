@@ -18,14 +18,16 @@ ms.reviewer: brettwil
 
 This article summarizes the features and enhancements in each release of the FinOps toolkit.
 
-<!--
 <br>
 
 ## Unreleased
 
 The following section lists features and enhancements that are currently in development.
 
--->
+### [PowerShell module](powershell/powershell-commands.md) v17
+
+- **Fixed**
+  - Fixed [Get-FinOpsHub](powershell/hubs/get-finopshub.md) reporting the wrong hub version. The `Version` property now uses the `ftk-version` tag of the hub resources ([#236](https://github.com/microsoft/finops-toolkit/issues/236)).
 
 <br><a name="latest"></a>
 
