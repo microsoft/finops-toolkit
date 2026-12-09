@@ -554,7 +554,13 @@ The exact reason for this error is unknown. If you experience it, please file a 
 
 <!-- cSpell:ignore eventhouse -->
 
-**Mitigation**: As a workaround, change the minimum consumption for the Fabric eventhouse to **Medium (18 CUs)**, wait 30 minutes, and rerun the **ingestion_ExecuteETL** pipeline for that dataset and month. To learn more minimum consumption, see [Minimum consumption](/fabric/real-time-intelligence/manage-monitor-eventhouse#enable-minimum-consumption) in the eventhouse overview.
+**Mitigation**: As a workaround, raise the minimum capacity for the Fabric eventhouse:
+
+1. From the eventhouse ribbon, select **Capacity Planner** and make sure **Capacity Planner mode** is enabled.
+2. In **Default minimum capacity**, enter **24** CUs, and then select **Done**.
+3. Wait 30 minutes for the change to take effect, and then rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
+
+Capacity Planner replaces the earlier minimum consumption setting, which used sizes like **Medium (18 CUs)**. You're charged for the full minimum capacity even when the workload doesn't need it, so lower the value after ingestion succeeds. If the value exceeds your Fabric capacity, the pane shows a warning. To learn more, see [Set the default minimum capacity](/fabric/real-time-intelligence/eventhouse-smart-capacity-control#set-the-default-minimum-capacity).
 
 > [!WARNING]
 > On an F0 capacity, or a hybrid capacity that runs **Real-Time Intelligence - Eventhouse** on demand, minimum consumption is billed around the clock at the on-demand rate. A Medium (18 CUs) minimum can cost many times more than an F2 capacity. After the rerun succeeds, turn off minimum consumption or reset it to the previous value. To learn more, see [Fabric on-demand billing](/fabric/enterprise/on-demand-billing).
@@ -990,6 +996,23 @@ Unable to ingest the specified export file because the file type isn't supported
 The export manifest in hub storage indicates the export was for an unsupported dataset. Exported data is reported as ingestion errors.
 
 **Mitigation**: Create a new Cost Management export for FOCUS cost and either stop the current export or change it to export to a different storage container.
+
+<br>
+
+## UpdatePolicy_UnknownError
+
+Microsoft Fabric Real-Time Intelligence or Azure Data Explorer may return an "UpdatePolicy_UnknownError" error code when ingesting data. The detailed error message may say:
+
+> _Engine under memory pressure_
+
+Ingestion exceeded the memory available in the Fabric eventhouse or Data Explorer cluster. FinOps hubs use transactional update policies, so the data for that ingestion isn't added to the raw or final tables. This error is common on small Fabric capacities, like F8, when the Costs and Prices transforms run at the same time. It can also happen when you ingest large EA or MCA price sheets.
+
+**Mitigation**: Reduce the memory needed for each ingestion or add more compute:
+
+- Avoid ingesting price sheet and cost exports at the same time. For example, change the price sheet export to run monthly.
+- Raise the eventhouse minimum capacity in **Capacity Planner**. For steps, see [InternalServiceError](#internalserviceerror).
+- Scale up the Fabric capacity or the Data Explorer cluster SKU. To learn more, see [Scale your Fabric capacity](/fabric/enterprise/scale-capacity) or [Select a SKU for your cluster](/azure/data-explorer/manage-cluster-choose-sku).
+- Rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
 
 <br>
 
