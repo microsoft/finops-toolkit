@@ -45,14 +45,33 @@ Describe 'HubsPriceTransformLookups' {
 
         It 'Should source eligibility from the CommitmentDiscountEligibility table: <Name>' -ForEach $ingestionFiles {
             $content = Get-Content -Path $FullName -Raw
-            $content | Should -Match 'let commitmentEligibility = CommitmentDiscountEligibility' -Because 'deriving eligibility only from the invocation''s partial Prices_raw gives wrong results for multi-file exports'
-            $content | Should -Match 'lookup kind=leftouter \(commitmentEligibility\) on tmp_MeterId'
+            $content | Should -Match 'let commitmentEligibility = (materialize\(\s*)?CommitmentDiscountEligibility' -Because 'deriving eligibility only from the invocation''s partial Prices_raw gives wrong results for multi-file exports'
+            if ($Name -eq 'IngestionSetup_v1_2.kql')
+            {
+                # v1_2 tests the meter against sets built from the table instead of joining it (#2475)
+                $content | Should -Match "tmp_MeterId in \(spendEligibleMeters\), 'Eligible'"
+                $content | Should -Match "tmp_MeterId in \(spendNotEligibleMeters\), 'Not Eligible'"
+                $content | Should -Match "tmp_MeterId in \(usageEligibleMeters\), 'Eligible'"
+                $content | Should -Match "tmp_MeterId in \(usageNotEligibleMeters\), 'Not Eligible'"
+            }
+            else
+            {
+                $content | Should -Match 'lookup kind=leftouter \(commitmentEligibility\) on tmp_MeterId'
+            }
         }
 
         It 'Should fall back to pricesheet-derived eligibility when the meter is missing: <Name>' -ForEach $ingestionFiles {
             $content = Get-Content -Path $FullName -Raw
             $content | Should -Match "iff\(x_SkuMeterId in \(spMeters\), 'Eligible', 'Not Eligible'\)" -Because 'Azure Government/China and new meters are not in the open data'
-            $content | Should -Match "iff\(x_SkuMeterId in \(riMeters\) and x_SkuPriceType != 'ReservedInstance', 'Eligible', 'Not Eligible'\)"
+            if ($Name -eq 'IngestionSetup_v1_2.kql')
+            {
+                $content | Should -Match "x_SkuPriceType == 'ReservedInstance', 'Not Eligible'," -Because 'a reservation price row is never eligible for a reservation itself'
+                $content | Should -Match "iff\(x_SkuMeterId in \(riMeters\), 'Eligible', 'Not Eligible'\)"
+            }
+            else
+            {
+                $content | Should -Match "iff\(x_SkuMeterId in \(riMeters\) and x_SkuPriceType != 'ReservedInstance', 'Eligible', 'Not Eligible'\)"
+            }
         }
 
         It 'Should create and populate the table for ADF, Fabric, and local hubs' {
@@ -65,6 +84,33 @@ Describe 'HubsPriceTransformLookups' {
             $bicep = Get-Content -Path (Join-Path $analyticsPath 'app.bicep') -Raw
             $bicep | Should -Match "name: 'Update CommitmentDiscountEligibility in ADX'"
             $bicep | Should -Match "(?s)\{ // Ingestion Complete.*?activity: 'Update CommitmentDiscountEligibility in ADX'"
+        }
+    }
+
+    Context 'Open data without a join on the full row set (#2475)' {
+
+        BeforeAll {
+            $v12 = Get-Content -Path (Join-Path $analyticsPath 'scripts/IngestionSetup_v1_2.kql') -Raw
+            $pricesTransform = [regex]::Match($v12, '(?ms)^Prices_transform_v1_2\(\)\r?\n\{(.*?)^\}').Groups[1].Value
+        }
+
+        It 'Should find the Prices_transform_v1_2 function body' {
+            $pricesTransform | Should -Not -BeNullOrEmpty
+        }
+
+        It 'Should not join the open-data tables to every price row' {
+            $pricesTransform | Should -Not -Match '(lookup|join) kind=\w+ \(commitmentEligibility\)' -Because 'a join on the full row set makes large price sheet files fail with "Engine under memory pressure"'
+            $pricesTransform | Should -Not -Match '(lookup|join) kind=\w+ \(PricingUnits' -Because 'a join on the full row set makes large price sheet files fail with "Engine under memory pressure"'
+        }
+
+        It 'Should map pricing units by array index and guard a missing unit' {
+            $pricesTransform | Should -Match 'array_index_of\(pricingUnitKeys, x_PricingUnitDescription\)'
+            $pricesTransform | Should -Match 'iff\(tmp_PricingUnitIndex >= 0, toreal\(pricingUnitSizes\[tmp_PricingUnitIndex\]\), real\(null\)\)' -Because 'a negative array index counts from the end of the array'
+            $pricesTransform | Should -Match "iff\(tmp_PricingUnitIndex >= 0, tostring\(pricingUnitNames\[tmp_PricingUnitIndex\]\), ''\)"
+        }
+
+        It 'Should keep the pricing unit lists aligned when a block size is null' {
+            $pricesTransform | Should -Match 'make_list\(tostring\(x_PricingBlockSize\)\)' -Because 'make_list() skips null values, which would shift the sizes against the keys'
         }
     }
 }

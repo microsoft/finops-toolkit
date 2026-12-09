@@ -78,9 +78,25 @@ Prices_transform_v1_2()
     // riMeters and spMeters are fallbacks for meters missing from the open-data table.
     let riMeters = prices | where x_SkuPriceType == 'ReservedInstance' | distinct x_SkuMeterId;
     let spMeters = prices | where x_SkuPriceType == 'SavingsPlan' | distinct x_SkuMeterId;
-    let commitmentEligibility = CommitmentDiscountEligibility
+    let commitmentEligibility = materialize(
+        CommitmentDiscountEligibility
         | extend tmp_MeterId = tolower(MeterId)
-        | summarize take_any(x_CommitmentDiscountSpendEligibility), take_any(x_CommitmentDiscountUsageEligibility) by tmp_MeterId;
+        | summarize take_any(x_CommitmentDiscountSpendEligibility), take_any(x_CommitmentDiscountUsageEligibility) by tmp_MeterId
+    );
+    //
+    // The open-data tables are applied with `in` on meter sets and an array index instead of `lookup`.
+    // A join on the full row set roughly doubles the memory the update policy needs, so large
+    // price sheet files fail to ingest on small clusters with "Engine under memory pressure" (#2475).
+    // CommitmentDiscountEligibility only holds the values 'Eligible' and 'Not Eligible'.
+    let spendEligibleMeters = materialize(commitmentEligibility | where x_CommitmentDiscountSpendEligibility == 'Eligible' | project tmp_MeterId);
+    let spendNotEligibleMeters = materialize(commitmentEligibility | where x_CommitmentDiscountSpendEligibility == 'Not Eligible' | project tmp_MeterId);
+    let usageEligibleMeters = materialize(commitmentEligibility | where x_CommitmentDiscountUsageEligibility == 'Eligible' | project tmp_MeterId);
+    let usageNotEligibleMeters = materialize(commitmentEligibility | where x_CommitmentDiscountUsageEligibility == 'Not Eligible' | project tmp_MeterId);
+    // make_list() skips null values. The block size goes in as a string so the three lists stay aligned.
+    let pricingUnits = materialize(PricingUnits | summarize tmp_Keys = make_list(x_PricingUnitDescription), tmp_Sizes = make_list(tostring(x_PricingBlockSize)), tmp_Units = make_list(PricingUnit));
+    let pricingUnitKeys = toscalar(pricingUnits | project tmp_Keys);
+    let pricingUnitSizes = toscalar(pricingUnits | project tmp_Sizes);
+    let pricingUnitNames = toscalar(pricingUnits | project tmp_Units);
     //
     // Copy list/base/contracted prices from on-demand SKUs
     prices
@@ -111,16 +127,17 @@ Prices_transform_v1_2()
     // Reservation price rows are excluded from their own eligibility: the column describes what
     // an on-demand charge could be covered by, not the commitment row itself.
     // Use the open-data answer when present. Otherwise fall back to the pricesheet-derived answer.
-    // TODO: Would a join be faster?
     | extend tmp_MeterId = tolower(x_SkuMeterId)
-    | lookup kind=leftouter (commitmentEligibility) on tmp_MeterId
-    | extend x_CommitmentDiscountSpendEligibility = coalesce(
-        x_CommitmentDiscountSpendEligibility,
+    | extend x_CommitmentDiscountSpendEligibility = case(
+        tmp_MeterId in (spendEligibleMeters), 'Eligible',
+        tmp_MeterId in (spendNotEligibleMeters), 'Not Eligible',
         iff(x_SkuMeterId in (spMeters), 'Eligible', 'Not Eligible')
     )
-    | extend x_CommitmentDiscountUsageEligibility = coalesce(
-        iff(isnotempty(x_CommitmentDiscountUsageEligibility) and x_SkuPriceType != 'ReservedInstance', x_CommitmentDiscountUsageEligibility, ''),
-        iff(x_SkuMeterId in (riMeters) and x_SkuPriceType != 'ReservedInstance', 'Eligible', 'Not Eligible')
+    | extend x_CommitmentDiscountUsageEligibility = case(
+        x_SkuPriceType == 'ReservedInstance', 'Not Eligible',
+        tmp_MeterId in (usageEligibleMeters), 'Eligible',
+        tmp_MeterId in (usageNotEligibleMeters), 'Not Eligible',
+        iff(x_SkuMeterId in (riMeters), 'Eligible', 'Not Eligible')
     )
     | project-away tmp_MeterId
     //
@@ -128,8 +145,10 @@ Prices_transform_v1_2()
     | extend x_CommitmentDiscountNormalizedRatio = real(null)
     //
     // Add PricingUnit and x_PricingBlockSize
-    // TODO: Compare join vs. lookup perf -- | join kind=leftouter (PricingUnits) on x_PricingUnitDescription | project-away x_PricingUnitDescription1
-    | lookup kind=leftouter (PricingUnits) on x_PricingUnitDescription
+    | extend tmp_PricingUnitIndex = array_index_of(pricingUnitKeys, x_PricingUnitDescription)
+    | extend x_PricingBlockSize = iff(tmp_PricingUnitIndex >= 0, toreal(pricingUnitSizes[tmp_PricingUnitIndex]), real(null))
+    | extend PricingUnit = iff(tmp_PricingUnitIndex >= 0, tostring(pricingUnitNames[tmp_PricingUnitIndex]), '')
+    | project-away tmp_PricingUnitIndex
     //
     | extend x_EffectiveUnitPrice = iff(x_SkuPriceType == 'SavingsPlan', UnitPrice, real(null))  // Savings plan prices are for the effective price, not the contracted price
     | extend x_EffectiveUnitPriceDiscount = ContractedUnitPrice - x_EffectiveUnitPrice
