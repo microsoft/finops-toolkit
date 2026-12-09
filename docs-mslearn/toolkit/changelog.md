@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/02/2026
+ms.date: 12/05/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -68,6 +68,7 @@ _Released November 2026_
     - Defaults to false to avoid changing the authentication model on existing deployments.
   - Added optional guidance to scope FinOps hub data by team with row-level security, so each team sees only its own scopes in KQL queries, dashboards, and AI agents ([#2374](https://github.com/microsoft/finops-toolkit/pull/2374)).
   - Added the [instance size flexibility](open-data.md#instance-size-flexibility) open data to the Data Explorer database. The hub initialization pipeline loads it into a new `InstanceSizeFlexibility` table, and the `InstanceSizeFlexibility()` function exposes it in the Hub database.
+  - Added support for Microsoft Fabric F0 capacities with on-demand billing. Select **F0 (on-demand billing)** in the deployment UI or set `fabricCapacityUnits` to `0`. Data ingestion uses the same concurrency as an F2 capacity ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
 - **Changed**
   - Documented that two exports of the same dataset and scope that cover the same month replace each other's data with no error. For guidance, see [Use one export per dataset and scope](hubs/configure-scopes.md#use-one-export-per-dataset-and-scope) ([#2383](https://github.com/microsoft/finops-toolkit/issues/2383)).
   - Documented Microsoft Fabric on-demand billing (preview) with F0 and hybrid capacities for FinOps hubs, including cost considerations, prerequisites, Power BI licensing for viewers, and a warning that the InternalServiceError workaround is billed around the clock on on-demand capacities ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
@@ -130,6 +131,7 @@ _**Breaking change**_
   - Added a `-MeterCategory` parameter to [Get-FinOpsService](powershell/data/get-finopsservice.md) to split resource types shared by multiple services, like Azure Backup and Azure Site Recovery ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
   - Added a `-EnableKeyVaultRbacAuthorization` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that moves the hub Key Vault from access policies to Azure RBAC. Requires hub template version 16.0 or later ([#1067](https://github.com/microsoft/finops-toolkit/issues/1067)).
   - Added a `-DisableStorageSharedKeyAccess` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that disables Shared Key authentication on hub storage accounts. Power BI storage reports must then sign in with Microsoft Entra ID; SAS tokens and account keys stop working. Requires hub template version 16.0 or later ([#2312](https://github.com/microsoft/finops-toolkit/issues/2312)).
+  - Added support for Microsoft Fabric F0 capacities to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md). Set `-FabricCapacityUnits 0` for an F0 capacity with on-demand billing. Requires hub template version 16.0 or later ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
 - **Changed**
   - Changed the `-HubName` and `-Scope` parameters of [Add-FinOpsHubScope](powershell/hubs/add-finopshubscope.md) to required. Scripts that omit them now prompt or fail.
   - Generated the PowerShell command reference pages from command help with `Build-Documentation`.
