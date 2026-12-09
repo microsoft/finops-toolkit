@@ -27,8 +27,7 @@ var sreAgentAdministratorRoleId = 'e79298df-d852-4c6d-84f9-5d13249d1e55'
 // Contributor - write the agent's connectors through ARM. Scoped to the agent only.
 var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
 
-#disable-next-line BCP081
-resource agent 'Microsoft.App/agents@2025-05-01-preview' existing = {
+resource agent 'Microsoft.App/agents@2026-07-01' existing = {
   name: agentName
 }
 

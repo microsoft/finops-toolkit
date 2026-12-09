@@ -58,9 +58,6 @@ param actionMode string = 'Review'
 @allowed(['Stable', 'Preview'])
 param upgradeChannel string = 'Preview'
 
-@description('Optional. Monthly agent unit consumption limit.')
-param monthlyAgentUnitLimit int = 10000
-
 @description('Optional. Default LLM provider (MicrosoftFoundry, Anthropic).')
 param defaultModelProvider string = 'MicrosoftFoundry'
 
@@ -97,9 +94,6 @@ param allowedCodeRepositories array = []
 @description('Optional. Allow remote HTTP MCP server endpoints in sandbox egress.')
 param allowHttpMcpServerNetworkAccess bool = true
 
-@description('Optional. Use VNet private DNS resolver. Only for AzureVNet mode.')
-param usePrivateDnsResolution bool = false
-
 // ═════════ FEATURE TOGGLES — common starter features ═════════
 // Flip a toggle to true, fill the conditional strings below it.
 // Each toggle synthesizes a single connector / hook / prompt entry
@@ -125,51 +119,10 @@ param enableAzureMonitorConnector bool = false
 @description('Optional. Lookback window in days for the Azure Monitor connector.')
 param azureMonitorLookbackDays int = 7
 
-// ── Scheduled task: daily health check ──
-@description('Optional. Enable a daily 8am health summary scheduled task.')
-param enableDailyHealthCheckTask bool = false
-
-@description('Deprecated. The assembler converts it to the deny-prod-deletes data-plane hook; apply-extras deploys it. Direct Bicep deployment alone does not install hooks.')
-param enableDenyProdDeletesHook bool = false
-
-// ── Common prompt: safety rules ──
-@description('Optional. Enable a "safety-rules" common prompt (no restarts without paging on-call, confirm subscription before destructive ops).')
-param enableSafetyRulesPrompt bool = false
-
 // ═════════════ ADVANCED — author array entries ═════════════
-// Use these for anything not exposed as a toggle above, or to override.
-// Entries here are concatenated with toggle output. See parameters.reference.json.
-
-@description('Optional. Subagent definitions (array). Shape: see parameters.reference.json.')
-param subagents array = []
-
-@description('Optional. Tool definitions (KustoTool / HttpClientTool / PythonFunctionTool / LinkTool).')
-param tools array = []
-
-@description('Optional. Skill definitions (Markdown playbooks bound to tools).')
-param skills array = []
-
-@description('Optional. Scheduled task definitions (cron-triggered runs).')
-param scheduledTasks array = []
-
-@description('Optional. Incident filter definitions (AzMonitor / PagerDuty / ServiceNow rules + handling subagent).')
-param incidentFilters array = []
 
 @description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, teams, outlook, servicenow, pagerduty, grafana) or to override a toggle-generated entry.')
 param connectors array = []
-
-@description('Deprecated compatibility parameter. Entries are only returned by pendingHooks, not deployed. Use config/hooks and apply-extras.sh.')
-param hooks array = []
-
-@description('Optional. Common prompt definitions for any prompt beyond the toggles above.')
-param commonPrompts array = []
-
-@description('Optional. Plugin configuration definitions. Plugin installations themselves are wired via apply-extras.sh.')
-param pluginConfigs array = []
-
-// NOTE: repos, repoInstructions, knowledge, plugin marketplaces/installations,
-// and connector auth (PATs, OAuth) are NOT part of this Bicep template — they
-// are applied by `./apply-extras.sh` after deployment using extras.parameters.json.
 
 // ═══════════════════════════════════════════════════════════════
 // DEPLOYMENT — you don't need to edit below this line
@@ -196,7 +149,6 @@ module core 'bicep/agent-core.bicep' = {
     targetResourceGroups: targetResourceGroups
     subscriptionId: subscriptionId
     upgradeChannel: upgradeChannel
-    monthlyAgentUnitLimit: monthlyAgentUnitLimit
     defaultModelProvider: defaultModelProvider
     defaultModelName: defaultModelName
     tags: tags
@@ -209,7 +161,6 @@ module core 'bicep/agent-core.bicep' = {
     allowedRegistries: allowedRegistries
     allowedCodeRepositories: allowedCodeRepositories
     allowHttpMcpServerNetworkAccess: allowHttpMcpServerNetworkAccess
-    usePrivateDnsResolution: usePrivateDnsResolution
   }
 }
 
@@ -227,15 +178,7 @@ module extensions 'bicep/agent-extensions.bicep' = {
   scope: rg
   params: {
     agentName: agentName
-    subagents: subagents
-    tools: tools
-    skills: skills
-    scheduledTasks: scheduledTasks
-    incidentFilters: incidentFilters
     connectors: concat(costSourceMode == 'Hub' ? [finopsHubConnector] : [], connectors)
-    hooks: hooks
-    commonPrompts: commonPrompts
-    pluginConfigs: pluginConfigs
     enableAppInsightsConnector: enableAppInsightsConnector
     appInsightsResourceId: appInsightsResourceId
     appInsightsAppId: appInsightsAppId
@@ -243,9 +186,6 @@ module extensions 'bicep/agent-extensions.bicep' = {
     lawResourceId: lawResourceId
     enableAzureMonitorConnector: enableAzureMonitorConnector
     azureMonitorLookbackDays: azureMonitorLookbackDays
-    enableDailyHealthCheckTask: enableDailyHealthCheckTask
-    enableDenyProdDeletesHook: enableDenyProdDeletesHook
-    enableSafetyRulesPrompt: enableSafetyRulesPrompt
   }
   dependsOn: [ core ]
 }
@@ -297,10 +237,3 @@ output lawId string = core.outputs.lawId
 // Quick links to open the agent / its resource group in the portal.
 output agentPortalUrl string = 'https://sre.azure.com/#/agent/${subscription().subscriptionId}/${agentResourceGroupName}/${agentName}'
 output resourceGroupPortalUrl string = 'https://portal.azure.com/#@/resource/subscriptions/${subscription().subscriptionId}/resourceGroups/${agentResourceGroupName}/overview'
-
-// Hooks are supplied in config/hooks and applied by apply-extras.sh.
-// commonPrompts/pluginConfigs aren't ARM-exposed at 2025-05-01-preview.
-// Apply post-deploy with apply-extras.sh.
-@description('Deprecated compatibility output. Returned entries are not deployed hooks.')
-output pendingHooks array = extensions.outputs.pendingHooks
-output pendingPluginConfigs array = extensions.outputs.pendingPluginConfigs

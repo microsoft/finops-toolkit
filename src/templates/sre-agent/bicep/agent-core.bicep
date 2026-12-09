@@ -13,7 +13,6 @@ param targetResourceGroups array
 param subscriptionId string
 @allowed(['Stable', 'Preview'])
 param upgradeChannel string = 'Preview'
-param monthlyAgentUnitLimit int = 10000
 param defaultModelProvider string = 'MicrosoftFoundry'
 param defaultModelName string = 'Automatic'
 param tags object = {}
@@ -46,9 +45,6 @@ param allowedCodeRepositories array = []
 @description('Optional. Allow remote HTTP MCP server endpoints in sandbox egress.')
 param allowHttpMcpServerNetworkAccess bool = true
 
-@description('Optional. Use VNet private DNS resolver instead of platform default. Only for AzureVNet mode.')
-param usePrivateDnsResolution bool = false
-
 // ── Observability ──
 
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -76,9 +72,8 @@ resource existingAppInsights 'Microsoft.Insights/components@2020-02-02' existing
   scope: resourceGroup(split(existingAgentAppInsightsId, '/')[2], split(existingAgentAppInsightsId, '/')[4])
 }
 
-var effectiveAppInsightsAppId = empty(existingAgentAppInsightsId) ? appInsights.properties.AppId : existingAppInsights.properties.AppId
-var effectiveAppInsightsConnStr = empty(existingAgentAppInsightsId) ? appInsights.properties.ConnectionString : existingAppInsights.properties.ConnectionString
-var effectiveAppInsightsId = empty(existingAgentAppInsightsId) ? appInsights.id : existingAppInsights.id
+var effectiveAppInsightsAppId = empty(existingAgentAppInsightsId) ? appInsights!.properties.AppId : existingAppInsights!.properties.AppId
+var effectiveAppInsightsConnStr = empty(existingAgentAppInsightsId) ? appInsights!.properties.ConnectionString : existingAppInsights!.properties.ConnectionString
 
 // ── Managed Identity ──
 
@@ -95,7 +90,7 @@ resource existingIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024
 }
 
 var effectiveIdentityId = empty(existingManagedIdentityId) ? identity.id : existingManagedIdentityId
-var effectivePrincipalId = empty(existingManagedIdentityId) ? identity.properties.principalId : existingIdentity.properties.principalId
+var effectivePrincipalId = empty(existingManagedIdentityId) ? identity!.properties.principalId : existingIdentity!.properties.principalId
 
 // ── RBAC on target resource groups ──
 
@@ -121,10 +116,10 @@ resource monitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 
 // ── SRE Agent ──
 
-#disable-next-line BCP081
-resource sreAgent 'Microsoft.App/agents@2025-05-01-preview' = {
+resource sreAgent 'Microsoft.App/agents@2026-07-01' = {
   name: agentName
   location: location
+  tags: tags
   identity: {
     type: 'SystemAssigned, UserAssigned'
     userAssignedIdentities: { '${effectiveIdentityId}': {} }
@@ -145,19 +140,12 @@ resource sreAgent 'Microsoft.App/agents@2025-05-01-preview' = {
       applicationInsightsConfiguration: {
         appId: effectiveAppInsightsAppId
         connectionString: effectiveAppInsightsConnStr
-        applicationInsightsResourceId: effectiveAppInsightsId
       }
     }
     upgradeChannel: upgradeChannel
-    monthlyAgentUnitLimit: monthlyAgentUnitLimit
     defaultModel: {
       provider: defaultModelProvider
       name: defaultModelName
-    }
-    experimentalSettings: {
-      EnableWorkspaceTools: true
-      EnableHttpTriggers: true
-      EnableV2AgentLoop: true
     }
     vnetConfiguration: !empty(vnetSubnetId) ? {
       subnetResourceId: vnetSubnetId
@@ -169,9 +157,6 @@ resource sreAgent 'Microsoft.App/agents@2025-05-01-preview' = {
         allowedRegistries: allowedRegistries
         allowedCodeRepositories: allowedCodeRepositories
         allowHttpMcpServerNetworkAccess: allowHttpMcpServerNetworkAccess
-        vnetConfiguration: egressMode == 'AzureVNet' ? {
-          usePrivateDnsResolution: usePrivateDnsResolution
-        } : null
       }
     } : null
   }
