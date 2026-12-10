@@ -87,10 +87,10 @@ Prices_transform_v1_0()
     let riMeters = prices | where x_SkuPriceType == 'ReservedInstance' | distinct x_SkuMeterId;
     let spMeters = prices | where x_SkuPriceType == 'SavingsPlan' | distinct x_SkuMeterId;
     //
-    // The open-data tables are applied with `in` on meter sets and an array index instead of `lookup`.
+    // The open-data tables are applied with `in~` on meter sets and an array index instead of `lookup`.
     // A join on the full row set roughly doubles the memory the update policy needs, so large
     // price sheet files fail to ingest on small clusters with "Engine under memory pressure" (#2475).
-    // `in` is case-sensitive. The open data has lowercase meter IDs, so only the price rows are lowercased.
+    // The price sheet does not guarantee the casing of meter IDs, so the open-data sets are tested with the case-insensitive `in~`.
     // CommitmentDiscountEligibility only holds the values 'Eligible' and 'Not Eligible'.
     let spendEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountSpendEligibility == 'Eligible' | project MeterId);
     let spendNotEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountSpendEligibility == 'Not Eligible' | project MeterId);
@@ -122,19 +122,17 @@ Prices_transform_v1_0()
     // value this transform assigns, so reservation meters set the usage column and savings plan
     // meters set the spend column.
     // Use the open-data answer when present. Otherwise fall back to the pricesheet-derived answer.
-    | extend tmp_MeterId = tolower(x_SkuMeterId)
     | extend x_CommitmentDiscountSpendEligibility = case(
-        tmp_MeterId in (spendEligibleMeters), 'Eligible',
-        tmp_MeterId in (spendNotEligibleMeters), 'Not Eligible',
+        x_SkuMeterId in~ (spendEligibleMeters), 'Eligible',
+        x_SkuMeterId in~ (spendNotEligibleMeters), 'Not Eligible',
         iff(x_SkuMeterId in (spMeters), 'Eligible', 'Not Eligible')
     )
     | extend x_CommitmentDiscountUsageEligibility = case(
         x_SkuPriceType == 'ReservedInstance', 'Not Eligible',  // A reservation price row is the commitment itself, not a charge a reservation can cover
-        tmp_MeterId in (usageEligibleMeters), 'Eligible',
-        tmp_MeterId in (usageNotEligibleMeters), 'Not Eligible',
+        x_SkuMeterId in~ (usageEligibleMeters), 'Eligible',
+        x_SkuMeterId in~ (usageNotEligibleMeters), 'Not Eligible',
         iff(x_SkuMeterId in (riMeters), 'Eligible', 'Not Eligible')
     )
-    | project-away tmp_MeterId
     //
     // Add PricingUnit and x_PricingBlockSize
     | extend tmp_PricingUnitIndex = array_index_of(pricingUnitKeys, x_PricingUnitDescription)

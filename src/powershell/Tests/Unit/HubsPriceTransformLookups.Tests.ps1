@@ -51,21 +51,16 @@ Describe 'HubsPriceTransformLookups' {
             $content | Should -Match "let spendNotEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountSpendEligibility == 'Not Eligible' \| project MeterId\)" -Because $because
             $content | Should -Match "let usageEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountUsageEligibility == 'Eligible' \| project MeterId\)" -Because $because
             $content | Should -Match "let usageNotEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountUsageEligibility == 'Not Eligible' \| project MeterId\)" -Because $because
-            $content | Should -Match "tmp_MeterId in \(spendEligibleMeters\), 'Eligible'"
-            $content | Should -Match "tmp_MeterId in \(spendNotEligibleMeters\), 'Not Eligible'"
-            $content | Should -Match "tmp_MeterId in \(usageEligibleMeters\), 'Eligible'"
-            $content | Should -Match "tmp_MeterId in \(usageNotEligibleMeters\), 'Not Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(spendEligibleMeters\), 'Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(spendNotEligibleMeters\), 'Not Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(usageEligibleMeters\), 'Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(usageNotEligibleMeters\), 'Not Eligible'"
         }
 
-        It 'Should lowercase the price sheet meter ID before the set test: <Name>' -ForEach $ingestionFiles {
+        It 'Should test the open-data meter sets without regard to case: <Name>' -ForEach $ingestionFiles {
             $content = Get-Content -Path $FullName -Raw
-            $content | Should -Match 'extend tmp_MeterId = tolower\(x_SkuMeterId\)' -Because '`in` is case-sensitive and the open data has lowercase meter IDs'
-        }
-
-        It 'Should only have lowercase meter IDs in the open data' {
-            $csv = Join-Path $repoRoot 'src/open-data/CommitmentDiscountEligibility.csv'
-            $upper = @(Get-Content -Path $csv | Select-Object -Skip 1 | Where-Object { $_ -cmatch '^"?[^",]*[A-Z]' } | Select-Object -First 5)
-            $upper | Should -BeNullOrEmpty -Because 'the price transform tests lowercase meter IDs against this data with the case-sensitive `in` operator'
+            $content | Should -Not -Match 'x_SkuMeterId in \((spend|usage)(Not)?EligibleMeters\)' -Because 'Cost Management does not guarantee the casing of meter IDs in the price sheet'
+            $content | Should -Not -Match 'tolower\(x_SkuMeterId\)' -Because 'the case-insensitive `in~` operator replaces a lowercased copy of the meter ID'
         }
 
         It 'Should fall back to pricesheet-derived eligibility when the meter is missing: <Name>' -ForEach $ingestionFiles {
