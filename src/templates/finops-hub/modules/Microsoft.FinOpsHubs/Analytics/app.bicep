@@ -1003,8 +1003,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1035,8 +1035,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1066,8 +1066,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1097,8 +1097,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1128,8 +1128,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1159,8 +1159,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 2  // Larger CSV; retry transient failures
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1222,8 +1222,61 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                 value: false
               }
             }
+            { // Set Initialization Failed
+              name: 'Set Initialization Failed'
+              type: 'SetVariable'
+              dependsOn: [
+                {
+                  activity: 'Abort On Error'
+                  dependencyConditions: [
+                    'Succeeded'
+                  ]
+                }
+              ]
+              policy: {
+                secureOutput: false
+                secureInput: false
+              }
+              userProperties: []
+              typeProperties: {
+                variableName: 'initializationFailed'
+                value: true
+              }
+            }
           ]
           timeout: '0.02:00:00'
+        }
+      }
+      { // If Initialization Failed
+        // Abort On Error ends the loop without failing it, so the failure is raised here.
+        name: 'If Initialization Failed'
+        type: 'IfCondition'
+        dependsOn: [
+          {
+            activity: 'Until Capacity Is Available'
+            dependencyConditions: [
+              'Succeeded'
+            ]
+          }
+        ]
+        userProperties: []
+        typeProperties: {
+          expression: {
+            value: '@variables(\'initializationFailed\')'
+            type: 'Expression'
+          }
+          ifTrueActivities: [
+            { // Initialization Failed Error
+              name: 'Initialization Failed Error'
+              type: 'Fail'
+              dependsOn: []
+              userProperties: []
+              typeProperties: {
+                message: 'Hub initialization failed because a Data Explorer command in this pipeline run failed. Hub settings or open data tables may be missing. Check the failed activity in this pipeline run for the error, then re-run this pipeline. If you continue to see this error, please report an issue at https://aka.ms/ftk/ideas.'
+                errorCode: 'HubInitializationFailed'
+              }
+            }
+          ]
         }
       }
       { // Timeout Error
@@ -1258,6 +1311,10 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
       tryAgain: {
         type: 'Boolean'
         defaultValue: true
+      }
+      initializationFailed: {
+        type: 'Boolean'
+        defaultValue: false
       }
     }
   }
