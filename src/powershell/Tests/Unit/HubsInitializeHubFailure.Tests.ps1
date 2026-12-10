@@ -4,7 +4,7 @@
 <#
     Regression coverage for #2480: config_InitializeHub reported success when an open data load failed,
     which left the open data tables empty with nothing to load them later.
-    - The open data loads retry, because another ingestion can take the capacity after the capacity check.
+    - Saving the hub settings and the open data loads retry, because another ingestion can take the capacity after the capacity check.
     - A failed Data Explorer command fails the pipeline run instead of only ending the loop.
 
     Pipelines can't run locally, so these tests assert on the pipeline definition in app.bicep.
@@ -26,6 +26,17 @@ Describe 'HubsInitializeHubFailure' {
 
     It 'Should find the InitializeHub pipeline' {
         $pipeline | Should -Not -BeNullOrEmpty
+    }
+
+    Context 'Hub settings' {
+
+        It 'Should retry saving the hub settings' {
+            $match = [regex]::Match($pipeline, "(?s)name: 'Save Hub Settings in ADX'.*?retry: (\d+).*?retryIntervalInSeconds: (\d+)")
+            $match.Success | Should -BeTrue
+            $match.Value | Should -Not -Match "(?s)name: 'Update " -Because 'the retry policy must belong to this activity'
+            [int]$match.Groups[1].Value | Should -BeGreaterOrEqual 2 -Because 'the append is an ingestion command, and a throttled one (429) must not skip the open data loads'
+            [int]$match.Groups[2].Value | Should -BeGreaterOrEqual 60 -Because 'the retries must outlast an ingestion that holds the capacity'
+        }
     }
 
     Context 'Open data loads' {

@@ -968,8 +968,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1272,7 +1272,7 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
               dependsOn: []
               userProperties: []
               typeProperties: {
-                message: 'Hub initialization failed because a Data Explorer command in this pipeline run failed. Hub settings or open data tables may be missing. Check the failed activity in this pipeline run for the error, then re-run this pipeline. If you continue to see this error, please report an issue at https://aka.ms/ftk/ideas.'
+                message: 'Hub initialization failed because a Data Explorer command in this pipeline run failed. Hub settings or open data tables might be missing. Check the failed activity in this pipeline run for the error, then re-run this pipeline. If you continue to see this error, please report an issue at https://aka.ms/ftk/ideas.'
                 errorCode: 'HubInitializationFailed'
               }
             }

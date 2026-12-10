@@ -94,7 +94,7 @@ _Released November 2026_
     - Uses the new `x_SkuMeterCategory` column in [Services](open-data.md#services) open data. Already-ingested rows keep the old label until they're reingested.
   - Fixed hub initialization reporting success when an open data load failed, which left open data tables like `PricingUnits` empty with nothing to load them later ([#2480](https://github.com/microsoft/finops-toolkit/issues/2480)).
     - The `config_InitializeHub` pipeline run now fails with the new [HubInitializationFailed](help/errors.md#hubinitializationfailed) error when one of its Data Explorer commands fails.
-    - The open data loads now retry, so a load that is throttled because another ingestion holds the capacity no longer ends initialization.
+    - Saving the hub settings and the open data loads now retry, so a command that is throttled because another ingestion holds the capacity no longer ends initialization.
     - If open data columns like `PricingUnit` are empty on an existing hub, re-run the `config_InitializeHub` pipeline, then reingest the affected data.
   - Fixed non-FOCUS actual cost exports failing to ingest into Data Explorer because the amortized cost update policy replaced the actual cost one ([#2177](https://github.com/microsoft/finops-toolkit/issues/2177)).
     - Reingest actual cost months that were exported before upgrading.
