@@ -88,9 +88,10 @@ _Released November 2026_
     - Eligibility now comes from the [Commitment discount eligibility](open-data.md#commitment-discount-eligibility) open data in a new `CommitmentDiscountEligibility` table.
     - If a meter is missing from the open data, the transform uses the pricesheet-derived value.
     - Fabric users who rerun the versioned script on an existing eventhouse must first run `IngestionSetup_HubInfra.kql` to create the new table.
-  - Fixed large price sheet files failing to ingest on small Data Explorer clusters and Fabric eventhouses with "Engine under memory pressure" ([#2475](https://github.com/microsoft/finops-toolkit/issues/2475)).
+  - Fixed high memory use in the price transform, which made large price sheet files fail to ingest on small Data Explorer clusters and Fabric eventhouses with "Engine under memory pressure" ([#2475](https://github.com/microsoft/finops-toolkit/issues/2475)).
     - The price transform no longer joins the commitment discount eligibility and pricing units open data to every price row.
     - Measured on a 6 GB eventhouse node: a file with 487,000 price rows now ingests and failed before, and a file with 185,000 rows needs about 30% less memory.
+    - Files with more rows are not measured and can still be too large for a small node.
   - Fixed services that share a resource type showing as one service ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
     - Backup charges on Recovery Services vaults now show as Azure Backup instead of Azure Site Recovery.
     - Functions and Logic Apps Standard charges on App Service sites now show as Functions and Logic Apps instead of Azure App Service.
