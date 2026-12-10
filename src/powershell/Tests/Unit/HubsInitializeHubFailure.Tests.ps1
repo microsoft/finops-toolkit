@@ -13,7 +13,16 @@
 Describe 'HubsInitializeHubFailure' {
 
     BeforeDiscovery {
-        $openDataLoads = @('PricingUnits', 'Regions', 'ResourceTypes', 'Services', 'InstanceSizeFlexibility', 'CommitmentDiscountEligibility') | ForEach-Object {
+        # Collect the loads from the pipeline, so a new load is covered without a change to this file
+        $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
+        $appBicep = Get-Content -Path (Join-Path $repoRoot 'src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Analytics/app.bicep') -Raw
+        $pipeline = [regex]::Match($appBicep, '(?s)resource pipeline_InitializeHub .*?(?=resource pipeline_ToDataExplorer )').Value
+        $openDataLoads = @([regex]::Matches($pipeline, "name: 'Update (\w+) in ADX'") | ForEach-Object {
+                @{ Table = $_.Groups[1].Value }
+            })
+
+        # The collected list must have at least these loads
+        $knownOpenDataLoads = @('PricingUnits', 'Regions', 'ResourceTypes', 'Services', 'InstanceSizeFlexibility', 'CommitmentDiscountEligibility') | ForEach-Object {
             @{ Table = $_ }
         }
     }
@@ -22,6 +31,7 @@ Describe 'HubsInitializeHubFailure' {
         $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $appBicep = Get-Content -Path (Join-Path $repoRoot 'src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Analytics/app.bicep') -Raw
         $pipeline = [regex]::Match($appBicep, '(?s)resource pipeline_InitializeHub .*?(?=resource pipeline_ToDataExplorer )').Value
+        $openDataLoadNames = @([regex]::Matches($pipeline, "name: 'Update (\w+) in ADX'") | ForEach-Object { $_.Groups[1].Value })
     }
 
     It 'Should find the InitializeHub pipeline' {
@@ -40,6 +50,10 @@ Describe 'HubsInitializeHubFailure' {
     }
 
     Context 'Open data loads' {
+
+        It 'Should find the <Table> load' -ForEach $knownOpenDataLoads {
+            $openDataLoadNames | Should -Contain $Table -Because 'the retry tests only cover the loads that are found in the pipeline'
+        }
 
         It 'Should retry the <Table> load' -ForEach $openDataLoads {
             $match = [regex]::Match($pipeline, "(?s)name: 'Update $Table in ADX'.*?retry: (\d+).*?retryIntervalInSeconds: (\d+)")
