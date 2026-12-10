@@ -43,18 +43,17 @@ HubScopes()
 
 //===| Open data |======================================================================================================
 
-// PricingUnits -- Create table if it doesn't exist
-.create-merge table PricingUnits ( ignore: string )
-
-// PricingUnits -- Remove all columns
-.alter table PricingUnits ( ignore: string )
-
-// PricingUnits -- Redefine all columns to change types
-.alter table PricingUnits (
+// PricingUnits -- Create the table if it doesn't exist; an existing table and its data stay as they are
+// Don't use .create-merge or .alter table here: both fail for hubs deployed before v12, where x_PricingBlockSize is decimal
+.create table PricingUnits (
     x_PricingUnitDescription: string,
     x_PricingBlockSize:       real,
     PricingUnit:              string
 )
+
+// PricingUnits -- Change the type for hubs deployed before v12; does nothing if the type is already real
+// Don't remove and add the columns to change the type: that empties every row until config_InitializeHub loads the table again (#2483)
+.alter column PricingUnits.x_PricingBlockSize type=real
 
 // Regions
 .create-merge table Regions(
