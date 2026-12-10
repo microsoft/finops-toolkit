@@ -1,0 +1,158 @@
+name: 'FinOps Explorer Tests'
+
+# Split from dev.yml so the native FinOps Explorer matrix runs only when FinOps Explorer or
+# what it is built and tested with changes. Pester in dev.yml still covers all PowerShell.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/explorer.yml'
+      # Module build used by ExplorerPackage.Tests.ps1
+      - '.build/BuildHelper/**'
+      - '.build/BuildHelper.psm1'
+      - 'src/powershell/FinOpsToolkit.psm1'
+      # FinOps Explorer code
+      - 'src/powershell/Private/FinOpsExplorer/**'
+      - 'src/powershell/Private/Get-VersionNumber.ps1'
+      - 'src/powershell/Public/Start-FinOpsExplorer.ps1'
+      # FinOps Explorer tests
+      - 'src/powershell/Tests/Initialize-Tests.ps1'
+      - 'src/scripts/Monitor.ps1'
+      - 'src/powershell/Tests/Integration/Explorer*.Tests.ps1'
+      - 'src/powershell/Tests/Unit/AzGraphPagination.Tests.ps1'
+      - 'src/powershell/Tests/Unit/BudgetCoverage.Tests.ps1'
+      - 'src/powershell/Tests/Unit/CommitmentUtilizationDedupe.Tests.ps1'
+      - 'src/powershell/Tests/Unit/CostQueryPagination.Tests.ps1'
+      - 'src/powershell/Tests/Unit/CurrencyLabel.Tests.ps1'
+      - 'src/powershell/Tests/Unit/ExplorerResultIntegrity.Tests.ps1'
+      - 'src/powershell/Tests/Unit/ExplorerSafety.Tests.ps1'
+      - 'src/powershell/Tests/Unit/FOHubProvider.Tests.ps1'
+      - 'src/powershell/Tests/Unit/HubSizeProbe.Tests.ps1'
+      - 'src/powershell/Tests/Unit/ParquetPackageClient.Tests.ps1'
+      - 'src/powershell/Tests/Unit/PolicyEffect.Tests.ps1'
+      - 'src/powershell/Tests/Unit/RetryJitter.Tests.ps1'
+      - 'src/powershell/Tests/Unit/Start-FinOpsExplorer.Tests.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  explorer_native:
+    name: FinOps Explorer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Install and cache test dependencies
+        uses: potatoqualitee/psmodulecache@6ddbb51013cf9f558d8c6346aba1b82e4fd1d969 # v6.4
+        with:
+          modules-to-cache: Pester:6.0.0, Az.Accounts, Az.Resources, Az.ResourceGraph, Az.Storage
+          shell: pwsh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install SDK for native Parquet restore
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run native FinOps Explorer tests
+        shell: pwsh
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -RequiredVersion 6.0.0 -Force
+          $names = @(
+              'AzGraphPagination', 'BudgetCoverage', 'CommitmentUtilizationDedupe'
+              'CostQueryPagination', 'CurrencyLabel', 'ExplorerResultIntegrity', 'ExplorerSafety'
+              'FOHubProvider', 'HubSizeProbe', 'ParquetPackageClient', 'PolicyEffect'
+              'RetryJitter', 'Start-FinOpsExplorer'
+          )
+          $paths = @($names | ForEach-Object {
+              Join-Path 'src/powershell/Tests/Unit' "$_.Tests.ps1"
+          })
+          foreach ($path in $paths) {
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing test: $path" }
+          }
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Path = $paths
+          $configuration.Run.PassThru = $true
+          $configuration.Run.Exit = $false
+          $configuration.Output.Verbosity = 'Detailed'
+            $configuration.TestResult.Enabled = $true
+            $configuration.TestResult.OutputFormat = 'NUnitXml'
+            $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'explorer-unit.xml'
+          $result = Invoke-Pester -Configuration $configuration
+          $result | Select-Object Result, TotalCount, PassedCount, FailedCount, SkippedCount, FailedContainersCount
+            @(
+              '## FinOps Explorer validation'
+              "Tested merge commit: $env:GITHUB_SHA"
+              "Host: $([Runtime.InteropServices.RuntimeInformation]::OSDescription); PowerShell: $($PSVersionTable.PSVersion)"
+              "Unit tests: $($result.Result); passed $($result.PassedCount), failed $($result.FailedCount), skipped $($result.SkippedCount)."
+            ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($null -eq $result -or $result.Result -ne 'Passed' -or
+              $result.TotalCount -le 0 -or $result.PassedCount -le 0 -or
+              $result.FailedCount -ne 0 -or $result.FailedContainersCount -ne 0 -or
+              $result.FailedBlocksCount -ne 0 -or $result.Containers.Count -ne $paths.Count) {
+              throw 'Native FinOps Explorer tests failed or discovery was incomplete.'
+          }
+          exit 0
+      - name: Run package and real Parquet integration tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -RequiredVersion 6.0.0 -Force
+            $paths = @('src/powershell/Tests/Integration/ExplorerPackage.Tests.ps1')
+            $minimumPassed = 3
+            $parquetCoverage = 'Not run on macOS: NuGet signed-package verification is not supported. https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos'
+            if (-not $IsMacOS) {
+              $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
+              $minimumPassed += 2
+              $parquetCoverage = 'Real signed Parquet restore and cold/cached reads in separate processes.'
+            }
+          foreach ($path in $paths) {
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing test: $path" }
+          }
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Path = $paths
+          $configuration.Run.PassThru = $true
+          $configuration.Run.Exit = $false
+          $configuration.Output.Verbosity = 'Detailed'
+          $configuration.TestResult.Enabled = $true
+          $configuration.TestResult.OutputFormat = 'NUnitXml'
+          $configuration.TestResult.OutputPath = Join-Path $env:RUNNER_TEMP 'explorer-integration.xml'
+          $result = Invoke-Pester -Configuration $configuration
+          $result | Select-Object Result, TotalCount, PassedCount, FailedCount, SkippedCount, FailedContainersCount
+          @(
+              "Integration tests: $($result.Result); passed $($result.PassedCount), failed $($result.FailedCount), skipped $($result.SkippedCount)."
+              'Checks: isolated module build and public launch; CSV, HTML, and text reports.'
+              "Parquet coverage: $parquetCoverage"
+              'Azure access is replaced with synthetic responses. Package downloads and signature verification require network access.'
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($null -eq $result -or $result.Result -ne 'Passed' -or
+              $result.PassedCount -lt $minimumPassed -or $result.FailedCount -ne 0 -or
+              $result.SkippedCount -ne 0 -or $result.NotRunCount -ne 0 -or
+              $result.FailedContainersCount -ne 0 -or $result.FailedBlocksCount -ne 0 -or
+              $result.Containers.Count -ne $paths.Count) {
+              throw 'FinOps Explorer integration tests failed, were skipped, or discovery was incomplete.'
+          }
+          exit 0
+      - name: Upload FinOps Explorer test evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: explorer-tests-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/explorer-unit.xml
+            ${{ runner.temp }}/explorer-integration.xml
+          if-no-files-found: error
+          retention-days: 14
