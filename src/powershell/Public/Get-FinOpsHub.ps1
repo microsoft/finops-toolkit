@@ -102,6 +102,7 @@ function Get-FinOpsHub
         foreach ($group in $groups)
         {
             # Determine version and status
+            $version = $null
             $allResources = $group.Group.Resource
             $hasStorage = $allResources.ResourceType -like 'microsoft.storage/storageaccounts'
             $hasFactory = $allResources.ResourceType -like 'microsoft.datafactory/factories'
@@ -133,8 +134,27 @@ function Get-FinOpsHub
             }
             else
             {
-                # TODO: Read version from storage
                 $status = 'Unknown'
+            }
+
+            # Prefer the ftk-version tag; use the highest version when resources differ (e.g., partial upgrade)
+            $taggedVersions = @(
+                $allResources `
+                | ForEach-Object -Process { if ($_.Tags) { $_.Tags['ftk-version'] } } `
+                | Where-Object -FilterScript { -not [string]::IsNullOrWhiteSpace($_) } `
+                | Select-Object -Unique
+            )
+            if ($taggedVersions.Count -gt 0)
+            {
+                # Compare the numeric part only (e.g., "16.0-dev" => 16.0); prefer a release over a prerelease
+                $numericVersion = {
+                    $numeric = [regex]::Match($_, '^\d+(\.\d+){0,3}').Value
+                    if (-not $numeric) { return [version]'0.0' }
+                    if ($numeric -notlike '*.*') { $numeric += '.0' }
+                    return [version]$numeric
+                }
+                $isRelease = { $_ -match '^\d+(\.\d+){0,3}$' }
+                $version = $taggedVersions | Sort-Object -Property $numericVersion, $isRelease -Descending | Select-Object -First 1
             }
 
             $groupProperties = [ordered]@{
