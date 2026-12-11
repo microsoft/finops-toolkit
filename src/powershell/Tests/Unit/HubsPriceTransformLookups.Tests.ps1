@@ -45,14 +45,29 @@ Describe 'HubsPriceTransformLookups' {
 
         It 'Should source eligibility from the CommitmentDiscountEligibility table: <Name>' -ForEach $ingestionFiles {
             $content = Get-Content -Path $FullName -Raw
-            $content | Should -Match 'let commitmentEligibility = CommitmentDiscountEligibility' -Because 'deriving eligibility only from the invocation''s partial Prices_raw gives wrong results for multi-file exports'
-            $content | Should -Match 'lookup kind=leftouter \(commitmentEligibility\) on tmp_MeterId'
+            # The meter is tested against sets built from the table instead of joining it (#2475)
+            $because = 'deriving eligibility only from the invocation''s partial Prices_raw gives wrong results for multi-file exports'
+            $content | Should -Match "let spendEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountSpendEligibility == 'Eligible' \| project MeterId\)" -Because $because
+            $content | Should -Match "let spendNotEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountSpendEligibility == 'Not Eligible' \| project MeterId\)" -Because $because
+            $content | Should -Match "let usageEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountUsageEligibility == 'Eligible' \| project MeterId\)" -Because $because
+            $content | Should -Match "let usageNotEligibleMeters = materialize\(CommitmentDiscountEligibility \| where x_CommitmentDiscountUsageEligibility == 'Not Eligible' \| project MeterId\)" -Because $because
+            $content | Should -Match "x_SkuMeterId in~ \(spendEligibleMeters\), 'Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(spendNotEligibleMeters\), 'Not Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(usageEligibleMeters\), 'Eligible'"
+            $content | Should -Match "x_SkuMeterId in~ \(usageNotEligibleMeters\), 'Not Eligible'"
+        }
+
+        It 'Should test the open-data meter sets without regard to case: <Name>' -ForEach $ingestionFiles {
+            $content = Get-Content -Path $FullName -Raw
+            $content | Should -Not -Match 'x_SkuMeterId in \((spend|usage)(Not)?EligibleMeters\)' -Because 'Cost Management does not guarantee the casing of meter IDs in the price sheet'
+            $content | Should -Not -Match 'tolower\(x_SkuMeterId\)' -Because 'the case-insensitive `in~` operator replaces a lowercased copy of the meter ID'
         }
 
         It 'Should fall back to pricesheet-derived eligibility when the meter is missing: <Name>' -ForEach $ingestionFiles {
             $content = Get-Content -Path $FullName -Raw
             $content | Should -Match "iff\(x_SkuMeterId in \(spMeters\), 'Eligible', 'Not Eligible'\)" -Because 'Azure Government/China and new meters are not in the open data'
-            $content | Should -Match "iff\(x_SkuMeterId in \(riMeters\) and x_SkuPriceType != 'ReservedInstance', 'Eligible', 'Not Eligible'\)"
+            $content | Should -Match "x_SkuPriceType == 'ReservedInstance', 'Not Eligible'," -Because 'a reservation price row is never eligible for a reservation itself'
+            $content | Should -Match "iff\(x_SkuMeterId in \(riMeters\), 'Eligible', 'Not Eligible'\)"
         }
 
         It 'Should create and populate the table for ADF, Fabric, and local hubs' {
@@ -65,6 +80,44 @@ Describe 'HubsPriceTransformLookups' {
             $bicep = Get-Content -Path (Join-Path $analyticsPath 'app.bicep') -Raw
             $bicep | Should -Match "name: 'Update CommitmentDiscountEligibility in ADX'"
             $bicep | Should -Match "(?s)\{ // Ingestion Complete.*?activity: 'Update CommitmentDiscountEligibility in ADX'"
+        }
+    }
+
+    Context 'Open data without a join on the full row set (#2475)' {
+
+        BeforeDiscovery {
+            $transforms = @(
+                @{ Name = 'Prices_transform_v1_0'; File = 'IngestionSetup_v1_0.kql'; BlockSize = 'todecimal\(tostring\(pricingUnitSizes\[tmp_PricingUnitIndex\]\)\), decimal\(null\)' }
+                @{ Name = 'Prices_transform_v1_2'; File = 'IngestionSetup_v1_2.kql'; BlockSize = 'toreal\(pricingUnitSizes\[tmp_PricingUnitIndex\]\), real\(null\)' }
+            )
+        }
+
+        Context '<Name>' -ForEach $transforms {
+
+            BeforeAll {
+                $script = Get-Content -Path (Join-Path $analyticsPath "scripts/$File") -Raw
+                $pricesTransform = [regex]::Match($script, "(?ms)^$Name\(\)\r?\n\{(.*?)^\}").Groups[1].Value
+            }
+
+            It 'Should find the function body' {
+                $pricesTransform | Should -Not -BeNullOrEmpty
+            }
+
+            It 'Should not join the open-data tables to every price row' {
+                $pricesTransform | Should -Not -Match '(lookup|join) kind=\w+ \(commitmentEligibility\)' -Because 'a join on the full row set makes large price sheet files fail with "Engine under memory pressure"'
+                $pricesTransform | Should -Not -Match '(lookup|join) kind=\w+ \(CommitmentDiscountEligibility' -Because 'a join on the full row set makes large price sheet files fail with "Engine under memory pressure"'
+                $pricesTransform | Should -Not -Match '(lookup|join) kind=\w+ \(PricingUnits' -Because 'a join on the full row set makes large price sheet files fail with "Engine under memory pressure"'
+            }
+
+            It 'Should map pricing units by array index and guard a missing unit' {
+                $pricesTransform | Should -Match 'array_index_of\(pricingUnitKeys, x_PricingUnitDescription\)'
+                $pricesTransform | Should -Match "iff\(tmp_PricingUnitIndex >= 0, $BlockSize\)" -Because 'a negative array index counts from the end of the array'
+                $pricesTransform | Should -Match "iff\(tmp_PricingUnitIndex >= 0, tostring\(pricingUnitNames\[tmp_PricingUnitIndex\]\), ''\)"
+            }
+
+            It 'Should keep the pricing unit lists aligned when a block size is null' {
+                $pricesTransform | Should -Match 'make_list\(tostring\(x_PricingBlockSize\)\)' -Because 'make_list() skips null values, which would shift the sizes against the keys'
+            }
         }
     }
 }
