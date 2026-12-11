@@ -103,6 +103,10 @@ _Released November 2026_
   - Fixed reservation recommendations missing `x_RecommendationDate` and `x_RecommendationDetails` after ingestion.
   - Fixed the `monthly-cost-change-percentage` query returning `inf` when the prior month's cost was zero, which can happen when a month is fully covered by commitment discounts. The change percentage is now empty when there's no prior month or the prior month's cost was zero ([#2323](https://github.com/microsoft/finops-toolkit/issues/2323)).
   - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
+  - Fixed FinOps hub deployments with Data Explorer or Microsoft Fabric removing all values from the `PricingUnits` open data table ([#2483](https://github.com/microsoft/finops-toolkit/issues/2483)).
+    - The values only came back when the `config_InitializeHub` pipeline finished. Data ingested before that, or after a failed initialization, had empty `PricingUnit` and `x_PricingBlockSize` values.
+    - Deployments now keep the data. For hubs last deployed before v12, `x_PricingBlockSize` is empty one more time until the pipeline finishes.
+    - Reingest data that has empty `PricingUnit` values.
 
 ### [Power BI reports](power-bi/reports.md) v16
 
