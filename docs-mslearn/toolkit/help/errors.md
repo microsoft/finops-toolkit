@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 12/09/2026
+ms.date: 12/11/2026
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -554,10 +554,16 @@ The exact reason for this error is unknown. If you experience it, please file a 
 
 <!-- cSpell:ignore eventhouse -->
 
-**Mitigation**: As a workaround, change the minimum consumption for the Fabric eventhouse to **Medium (18 CUs)**, wait 30 minutes, and rerun the **ingestion_ExecuteETL** pipeline for that dataset and month. To learn more minimum consumption, see [Minimum consumption](/fabric/real-time-intelligence/manage-monitor-eventhouse#enable-minimum-consumption) in the eventhouse overview.
+**Mitigation**: As a workaround, raise the minimum capacity for the Fabric eventhouse:
+
+1. From the eventhouse ribbon, select **Capacity Planner** and make sure **Capacity Planner mode** is enabled.
+2. In **Default minimum capacity**, enter **16** CUs, and then select **Done**.
+3. Wait 30 minutes for the change to take effect, and then rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
+
+Capacity Planner replaces the earlier minimum consumption setting, which used sizes like **Medium (18 CUs)**. Fabric maps Medium to 16 CUs in Capacity Planner. You're charged for the full minimum capacity even when the workload doesn't need it, so lower the value after ingestion succeeds. If **Capacity Planner mode** wasn't enabled before, turn it off again. That mode keeps the eventhouse active and holds at least 2 CUs even with no default set, so lowering the default alone doesn't stop the always-on cost. If the value exceeds your Fabric capacity, the pane shows a warning. If you configured a weekly schedule, scheduled blocks override the default, so make sure any block that covers the wait and the ingestion run is also set to at least 16 CUs. To learn more, see [Set the default minimum capacity](/fabric/real-time-intelligence/eventhouse-smart-capacity-control#set-the-default-minimum-capacity).
 
 > [!WARNING]
-> On an F0 capacity, or a hybrid capacity that runs **Real-Time Intelligence - Eventhouse** on demand, minimum consumption is billed around the clock at the on-demand rate. A Medium (18 CUs) minimum can cost many times more than an F2 capacity. After the rerun succeeds, turn off minimum consumption or reset it to the previous value. To learn more, see [Fabric on-demand billing](/fabric/enterprise/on-demand-billing).
+> On an F0 capacity, or a hybrid capacity that runs **Real-Time Intelligence - Eventhouse** on demand, the minimum capacity is billed around the clock at the on-demand rate. A 16-CU minimum can cost many times more than an F2 capacity. After the rerun succeeds, turn off Capacity Planner mode or reset the minimum capacity to the previous value. To learn more, see [Fabric on-demand billing](/fabric/enterprise/on-demand-billing).
 
 <br>
 
