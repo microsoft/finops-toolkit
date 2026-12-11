@@ -138,6 +138,7 @@
             "constraints": {
               "required": false,
               "allowedValues": [
+                { "label": "F0 (on-demand billing)", "value": "0" },
                 { "label": "Trial", "value": "1" },
                 { "label": "F2", "value": "2" },
                 { "label": "F4", "value": "4" },

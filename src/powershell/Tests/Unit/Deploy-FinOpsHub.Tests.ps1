@@ -340,6 +340,26 @@ InModuleScope 'FinOpsToolkit' {
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 0
             }
 
+            It 'Should pass fabricCapacityUnits 0 (F0) on version <Version>' -TestCases @(
+                @{ Version = 'latest' }
+                @{ Version = '16.0' }
+            ) {
+                param($Version)
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricCapacityUnits 0 -Version $Version } | Should -Not -Throw
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {
+                    $TemplateParameterObject.fabricCapacityUnits -eq 0
+                } -Times 1
+            }
+
+            It 'Should throw a friendly error when -FabricCapacityUnits 0 targets version <Version>' -TestCases @(
+                @{ Version = '15.0' }
+                @{ Version = '14' }
+            ) {
+                param($Version)
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricCapacityUnits 0 -Version $Version } | Should -Throw -ExpectedMessage '*F0*16.0*'
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 0
+            }
+
             It 'Should not pass enableKeyVaultRbacAuthorization when the switch is not set' {
                 { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -Version 'latest' } | Should -Not -Throw
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {

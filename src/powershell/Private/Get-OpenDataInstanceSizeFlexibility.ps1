@@ -1434,6 +1434,14 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M48ds_1_v3'; Ratio = 4.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96ds_1_v3'; Ratio = 6.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96ds_2_v3'; Ratio = 8.1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M128lds_v4'; Ratio = 7.59; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M16lds_v4'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M192lds_v4'; Ratio = 12; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M256lds_v4'; Ratio = 15.2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M32lds_v4'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M48lds_v4'; Ratio = 3; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M64lds_v4'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mdsv4 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96lds_v4'; Ratio = 6; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M128pds_v4'; Ratio = 128; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M16pds_v4'; Ratio = 16; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Mpdsv4-Series Linux'; ArmSkuName = 'Standard_M1pds_v4'; Ratio = 1; }
@@ -1472,16 +1480,26 @@ function Get-OpenDataInstanceSizeFlexibility
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M48s_1_v3'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96s_1_v3'; Ratio = 6.1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv3 Medium Memory Series Linux'; ArmSkuName = 'Standard_M96s_2_v3'; Ratio = 8.1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M128ls_v4'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M16ls_v4'; Ratio = 1; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M192ls_v4'; Ratio = 12; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M256ls_v4'; Ratio = 16; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M32ls_v4'; Ratio = 2; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M48ls_v4'; Ratio = 3; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M64ls_v4'; Ratio = 4; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines Msv4 Medium Memory series Linux'; ArmSkuName = 'Standard_M96ls_v4'; Ratio = 6; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCCadsH100_v5_series Linux'; ArmSkuName = 'Standard_NCC40ads_H100_v5'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCadsH100_v5-series Linux'; ArmSkuName = 'Standard_NC40ads_H100_v5'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCadsH100_v5-series Linux'; ArmSkuName = 'Standard_NC80adis_H100_v5'; Ratio = 2; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCdsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC144ds_xl_RTXPRO6000BSE_v6'; Ratio = 4; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCdsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC288ds_xl_RTXPRO6000BSE_v6'; Ratio = 8; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCdsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC336ds_xl_RTXPRO6000BSE_v6'; Ratio = 9.3333; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCdsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC36ds_xl_RTXPRO6000BSE_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCdsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC72ds_xl_RTXPRO6000BSE_v6'; Ratio = 2; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC144lds_xl_RTXPRO6000BSE_v6'; Ratio = 6; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC24lds_xl_RTXPRO6000BSE_v6'; Ratio = 1; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC288lds_xl_RTXPRO6000BSE_v6'; Ratio = 12; }
+        ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC336lds_xl_RTXPRO6000BSE_v6'; Ratio = 14; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC36lds_xl_RTXPRO6000BSE_v6'; Ratio = 1.5; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines NCldsxlRTX6kv6 Linux'; ArmSkuName = 'Standard_NC72lds_xl_RTXPRO6000BSE_v6'; Ratio = 3; }
         ,[PSCustomObject]@{ InstanceSizeFlexibilityGroup = 'Virtual Machines ND MI300X v5 Series Linux'; ArmSkuName = 'Standard_ND96is_MI300X_v5'; Ratio = 1; }
