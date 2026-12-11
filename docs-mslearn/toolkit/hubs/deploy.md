@@ -156,7 +156,7 @@ Before you use on-demand billing for a hub:
 - If you need workspace monitoring, use a hybrid capacity. Workspace monitoring isn't supported on F0 capacities.
 - If you publish Power BI reports to a workspace on this capacity, viewers need a Power BI Pro or Premium Per User (PPU) license. This applies to every capacity smaller than F64, including F0. To learn more, see [Microsoft Fabric licenses](/fabric/enterprise/licenses#per-user-or-individual-licenses).
 - Don't pause the capacity. Pausing the capacity stops data ingestion and queries for the hub.
-- Don't leave eventhouse minimum consumption turned on. Minimum consumption keeps the eventhouse active around the clock, which removes the savings of on-demand billing.
+- Don't leave eventhouse Capacity Planner mode or a default minimum capacity turned on. They keep the eventhouse active around the clock, which removes the savings of on-demand billing.
 
 If the capacity's subscription is in a scope you export, the hub's own on-demand eventhouse usage shows up in your FOCUS data.
 
