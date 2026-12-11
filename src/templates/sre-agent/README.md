@@ -1,0 +1,112 @@
+# FinOps SRE Agent
+
+Deploy an Azure SRE Agent for Azure Cost Management or an existing FinOps hub.
+
+The template uses one infrastructure deployment and one packaged configuration flow. Select the `Native` or `Hub` cost source at deployment time. The release ZIP contains two static configuration files: `extras-native.json` and `extras-hub.json`.
+
+## Prerequisites
+
+- An Azure subscription with permission to deploy subscription-scoped resources and role assignments
+- A supported Azure SRE Agent region
+- For the `Hub` profile, an existing FinOps hub with its Azure Data Explorer cluster URI and resource group
+- A versioned release ZIP containing:
+  - `extras-native.json`
+  - `extras-hub.json`
+  - `apply-extras.sh`
+- The SHA-256 checksum of that ZIP
+
+For testing, versioned archives are published to <https://github.com/MSBrett/finops-toolkit/releases>.
+
+## Deploy
+
+Deploy `main.bicep` at subscription scope. The `costSourceMode` parameter accepts `Native` or `Hub`.
+
+```bash
+az deployment sub create \
+  --location eastus2 \
+  --name finops-sre-agent \
+  --template-file main.bicep \
+  --parameters \
+    agentName=finops-sre \
+    agentResourceGroupName=finops-sre-rg \
+    costSourceMode=Native \
+    'targetResourceGroups=["workload-rg"]' \
+    recipeArchiveUri=https://github.com/MSBrett/finops-toolkit/releases/download/<tag>/<archive>.zip \
+    recipeArchiveSha256=<sha256>
+```
+
+For the `Hub` profile, also provide the existing hub values:
+
+```bash
+finopsHubClusterUri=https://<cluster>.<region>.kusto.windows.net/Hub
+finopsHubResourceGroupName=<finops-hub-resource-group>
+```
+
+The deployment script validates the archive checksum, extracts the selected static extras file, and applies it. It does not assemble or generate agent configuration during deployment.
+
+## Portal deployment
+
+`createUiDefinition.json` collects the common deployment values and the selected cost source. FinOps hub values are shown only for the `Hub` profile. The form also collects the versioned release ZIP URI and its SHA-256 checksum.
+
+## Profiles
+
+| Profile | Cost data source | Hub inputs | Kusto access |
+|---|---|---|---|
+| `Native` | Azure Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
+| `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster database URI and cluster resource group | Grants the agent identity `AllDatabasesViewer` on the selected cluster |
+
+Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
+
+## Automation state
+
+Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
+
+## Post-deployment setup
+
+### Authorize Microsoft Teams
+
+1. Open [Azure SRE Agent](https://sre.azure.com).
+2. Select the deployed agent, then open **Builder** > **Connectors**.
+3. Open **Microsoft Teams** and complete interactive OAuth authorization.
+
+Until authorization is complete, the Teams connector can report an OAuth or `Error` status. This is expected and does not indicate a failed agent deployment. The template does not collect, store, or automate user credentials.
+
+## Main parameters
+
+| Parameter | Required | Description |
+|---|---|---|
+| `agentName` | Yes | Agent name |
+| `agentResourceGroupName` | Yes | Resource group for agent resources |
+| `costSourceMode` | Yes | `Native` or `Hub` |
+| `recipeArchiveUri` | Yes | HTTPS URI for the versioned release ZIP |
+| `recipeArchiveSha256` | Yes | SHA-256 checksum for the ZIP |
+| `targetResourceGroups` | No | Resource groups the agent can observe |
+| `finopsHubClusterUri` | Hub only | FinOps hub Data Explorer database URI ending in `/Hub` |
+| `finopsHubResourceGroupName` | Hub only | Resource group containing the Data Explorer cluster |
+| `defaultModelProvider` | No | `MicrosoftFoundry` or `Anthropic` |
+| `defaultModelName` | No | Model name; defaults to `Automatic` |
+
+## Package contents
+
+| File | Purpose |
+|---|---|
+| `extras-native.json` | Preassembled Azure Cost Management profile |
+| `extras-hub.json` | Preassembled FinOps hubs profile |
+| `apply-extras.sh` | Applies the selected profile through the SRE Agent control and data planes |
+| `main.bicep` | Subscription deployment entry point |
+| `bicep/agent-apply.bicep` | Deployment-script identity, RBAC, and script resource |
+| `bicep/apply-recipe.sh` | Verifies and extracts the archive, then selects the profile |
+| `createUiDefinition.json` | Azure portal deployment form |
+
+## Validation
+
+Before publishing a release, compile the template and validate both package files:
+
+```bash
+bicep build main.bicep --stdout >/dev/null
+jq -e . createUiDefinition.json >/dev/null
+jq -e . extras-native.json >/dev/null
+jq -e . extras-hub.json >/dev/null
+```
+
+Confirm that the release ZIP contains both extras files and `apply-extras.sh`, then record its SHA-256 checksum for deployment.

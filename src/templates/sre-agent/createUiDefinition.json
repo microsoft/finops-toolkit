@@ -1,0 +1,124 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "basics": [
+      {
+        "name": "agentName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Agent name",
+        "toolTip": "Lowercase Azure SRE Agent name.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z0-9][a-z0-9-]{1,54}[a-z0-9]$",
+          "validationMessage": "Enter 3 to 56 lowercase letters, digits, or hyphens, beginning and ending with a letter or digit."
+        }
+      },
+      {
+        "name": "agentResourceGroupName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Agent resource group",
+        "toolTip": "Resource group for the agent, managed identities, Log Analytics, and Application Insights.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-zA-Z0-9._()\\-]{1,90}$",
+          "validationMessage": "Enter an Azure resource group name."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "name": "configuration",
+        "label": "Configuration",
+        "elements": [
+          {
+            "name": "costSourceMode",
+            "type": "Microsoft.Common.DropDown",
+            "label": "Cost data source",
+            "toolTip": "Choose the preassembled agent profile to install.",
+            "constraints": {
+              "required": true,
+              "allowedValues": [
+                {
+                  "label": "Azure Cost Management",
+                  "value": "Native"
+                },
+                {
+                  "label": "FinOps hubs",
+                  "value": "Hub"
+                }
+              ]
+            }
+          },
+          {
+            "name": "finopsHubClusterUri",
+            "type": "Microsoft.Common.TextBox",
+            "label": "FinOps hub database URI",
+            "toolTip": "Enter the existing FinOps hub Data Explorer URI ending in /Hub.",
+            "constraints": {
+              "required": true,
+              "regex": "^https://[a-z0-9.-]+\\.kusto\\.windows\\.net/Hub$",
+              "validationMessage": "Enter the Azure Data Explorer Hub database URI ending in /Hub."
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+          },
+          {
+            "name": "finopsHubResourceGroupName",
+            "type": "Microsoft.Common.TextBox",
+            "label": "FinOps hub resource group",
+            "toolTip": "Resource group containing the FinOps hub Data Explorer cluster.",
+            "constraints": {
+              "required": true,
+              "regex": "^[a-zA-Z0-9._()\\-]{1,90}$",
+              "validationMessage": "Enter the FinOps hub resource group name."
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+          },
+          {
+            "name": "targetResourceGroups",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Target resource groups",
+            "toolTip": "Optional comma-separated resource group names the agent can observe.",
+            "constraints": {
+              "required": false
+            }
+          },
+          {
+            "name": "recipeArchiveUri",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Recipe archive URI",
+            "toolTip": "HTTPS URI for the versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.",
+            "constraints": {
+              "required": true,
+              "regex": "^https://.+\\.zip$",
+              "validationMessage": "Enter the HTTPS URI of the release ZIP."
+            }
+          },
+          {
+            "name": "recipeArchiveSha256",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Recipe archive SHA-256",
+            "toolTip": "SHA-256 checksum for the versioned release ZIP.",
+            "constraints": {
+              "required": true,
+              "regex": "^[a-fA-F0-9]{64}$",
+              "validationMessage": "Enter the 64-character SHA-256 checksum."
+            }
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "agentName": "[basics('agentName')]",
+      "agentResourceGroupName": "[basics('agentResourceGroupName')]",
+      "location": "[location()]",
+      "costSourceMode": "[steps('configuration').costSourceMode]",
+      "finopsHubClusterUri": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubClusterUri, '')]",
+      "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubResourceGroupName, '')]",
+      "targetResourceGroups": "[if(empty(steps('configuration').targetResourceGroups), parse('[]'), split(replace(steps('configuration').targetResourceGroups, ' ', ''), ','))]",
+      "recipeArchiveUri": "[steps('configuration').recipeArchiveUri]",
+      "recipeArchiveSha256": "[steps('configuration').recipeArchiveSha256]"
+    }
+  }
+}
