@@ -534,6 +534,22 @@ For more details and debugging steps, see [Validate your FinOps hub deployment](
 
 <br>
 
+## HubInitializationFailed
+
+<sup>Severity: Critical</sup>
+
+Hub initialization failed because a Data Explorer command in the `config_InitializeHub` pipeline run failed. Hub settings or open data tables might be missing. Until they're loaded, columns that come from open data, like `PricingUnit`, stay empty on ingested data.
+
+**Mitigation**: Open the failed pipeline run in Data Factory and check the failed activity for the error. Then do the following:
+
+1. Re-run the `config_InitializeHub` pipeline. If the error is a throttling error (429), re-run it when no data is being ingested.
+2. Confirm the open data tables are loaded. For example, run `PricingUnits | where isnotempty(PricingUnit) | count` in the `Ingestion` database. The count should be greater than zero.
+3. Reingest the data that was ingested while the tables were empty. Those rows keep their empty columns until they're reingested.
+
+If you continue to see this error, please report an issue at <https://aka.ms/ftk/ideas>.
+
+<br>
+
 ## IngestionFilesNotFound
 
 <sup>Severity: Critical</sup>
