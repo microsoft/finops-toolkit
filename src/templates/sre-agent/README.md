@@ -73,6 +73,17 @@ Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled
 
 Until authorization is complete, the Teams connector can report an OAuth or `Error` status. This is expected and does not indicate a failed agent deployment. The template does not collect, store, or automate user credentials.
 
+### Clean up the apply identity
+
+The deployment script removes its own container and storage on success, but the temporary apply identity (`<agentName>-apply-<suffix>`) and its agent-scoped `SRE Agent Administrator` and `Contributor` role assignments remain. After verifying the agent, an authorized administrator can remove the role assignments first and then delete the identity using the `applyRoleAssignmentIds` and `applyIdentityId` deployment outputs:
+
+```bash
+az role assignment delete --ids <applyRoleAssignmentIds>
+az identity delete --ids <applyIdentityId>
+```
+
+Re-running the template recreates the apply identity and role assignments automatically if needed later.
+
 ## Main parameters
 
 | Parameter | Required | Description |

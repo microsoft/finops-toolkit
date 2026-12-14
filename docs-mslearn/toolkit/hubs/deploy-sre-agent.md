@@ -50,6 +50,17 @@ The deployment validates the archive checksum, extracts the selected static prof
    - For **Azure Cost Management**, compare costs for a recent complete period in an authorized scope.
    - For **FinOps hubs**, request a recent cost trend and confirm the evidence came from the Hub database.
 
+## Remove the deployment script identity
+
+After the deployment script succeeds, `cleanupPreference: 'OnSuccess'` removes the script container and storage account, but it doesn't remove the user-assigned identity (`<agentName>-apply-<suffix>`) or its two agent-scoped role assignments (**SRE Agent Administrator** and **Contributor**). To preserve least privilege after setup, an authorized administrator can remove the role assignments first and then delete the identity using the deployment outputs:
+
+```bash
+az role assignment delete --ids <applyRoleAssignmentIds>
+az identity delete --ids <applyIdentityId>
+```
+
+Re-running the deployment recreates the identity and role assignments automatically if you reapply a profile later.
+
 ## Related content
 
 - [Configure scopes for FinOps hubs](configure-scopes.md)

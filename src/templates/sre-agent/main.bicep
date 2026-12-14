@@ -260,6 +260,8 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
 output agentId string = core.outputs.agentId
 output agentDataPlaneUrl string = core.outputs.agentDataPlaneUrl
 output managedIdentityId string = core.outputs.managedIdentityId
+output applyIdentityId string = costSourceMode == 'Native' ? applyNative!.outputs.applyIdentityId : applyHub!.outputs.applyIdentityId
+output applyRoleAssignmentIds array = costSourceMode == 'Native' ? applyNative!.outputs.applyRoleAssignmentIds : applyHub!.outputs.applyRoleAssignmentIds
 output lawId string = core.outputs.lawId
 
 // Quick links to open the agent / its resource group in the portal.
