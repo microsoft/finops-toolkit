@@ -57,6 +57,8 @@ The deployment script validates the archive checksum, extracts the selected stat
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
+Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The build packages only `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills). The Hub profile also packages the `finops-toolkit` skill from this repository. The deployment adds these skills individually without installing their full plugin catalogs.
+
 ## Automation state
 
 Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
@@ -101,13 +103,12 @@ Until authorization is complete, the Teams connector can report an OAuth or `Err
 
 ## Validation
 
-Before publishing a release, compile the template and validate both package files:
+From the repository root, build the template and validate the generated profiles before publishing a release:
 
 ```bash
-bicep build main.bicep --stdout >/dev/null
-jq -e . createUiDefinition.json >/dev/null
-jq -e . extras-native.json >/dev/null
-jq -e . extras-hub.json >/dev/null
+pwsh -File src/scripts/Build-Toolkit.ps1 sre-agent
+jq -e . release/sre-agent/createUiDefinition.json >/dev/null
+jq -e 'all(.skills[]; .skillContent | length > 0)' release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
 Confirm that the release ZIP contains both extras files and `apply-extras.sh`, then record its SHA-256 checksum for deployment.
