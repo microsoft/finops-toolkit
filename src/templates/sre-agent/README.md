@@ -85,6 +85,7 @@ Until authorization is complete, the Teams connector can report an OAuth or `Err
 | `finopsHubResourceGroupName` | Hub only | Resource group containing the Data Explorer cluster |
 | `defaultModelProvider` | No | `MicrosoftFoundry` or `Anthropic` |
 | `defaultModelName` | No | Model name; defaults to `Automatic` |
+| `enableDefaultTelemetry` | No | Enables anonymous deployment telemetry by default. Set to `false` to opt out. |
 
 ## Package contents
 

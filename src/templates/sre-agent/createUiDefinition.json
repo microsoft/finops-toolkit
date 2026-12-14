@@ -105,6 +105,13 @@
               "regex": "^[a-fA-F0-9]{64}$",
               "validationMessage": "Enter the 64-character SHA-256 checksum."
             }
+          },
+          {
+            "name": "enableDefaultTelemetry",
+            "type": "Microsoft.Common.CheckBox",
+            "label": "Enable deployment telemetry",
+            "toolTip": "Track anonymous deployment usage. No cost data is collected.",
+            "defaultValue": true
           }
         ]
       }
@@ -118,7 +125,8 @@
       "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubResourceGroupName, '')]",
       "targetResourceGroups": "[if(empty(steps('configuration').targetResourceGroups), parse('[]'), split(replace(steps('configuration').targetResourceGroups, ' ', ''), ','))]",
       "recipeArchiveUri": "[steps('configuration').recipeArchiveUri]",
-      "recipeArchiveSha256": "[steps('configuration').recipeArchiveSha256]"
+      "recipeArchiveSha256": "[steps('configuration').recipeArchiveSha256]",
+      "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
   }
 }
