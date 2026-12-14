@@ -111,3 +111,9 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
     ]
   }
 }
+
+output applyIdentityId string = identity.id
+output applyRoleAssignmentIds array = [
+  agentAdministrator.id
+  agentContributor.id
+]
