@@ -124,12 +124,36 @@ param azureMonitorLookbackDays int = 7
 @description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, teams, outlook, servicenow, pagerduty, grafana) or to override a toggle-generated entry.')
 param connectors array = []
 
+@description('Optional. Enable telemetry to track anonymous module usage trends, monitor for bugs, and improve future releases.')
+param enableDefaultTelemetry bool = true
+
 // ═══════════════════════════════════════════════════════════════
 // DEPLOYMENT — you don't need to edit below this line
 // ═══════════════════════════════════════════════════════════════
 
 var subscriptionId = subscription().subscriptionId
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
+var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
+var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
+
+resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (enableDefaultTelemetry) {
+  name: 'pid-${telemetryId}-${uniqueString(deployment().name, location)}'
+  location: location
+  properties: {
+    mode: 'Incremental'
+    template: {
+      '$schema': 'https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#'
+      contentVersion: '1.0.0.0'
+      metadata: {
+        _generator: {
+          name: 'FinOps toolkit'
+          version: finOpsToolkitVersion
+        }
+      }
+      resources: []
+    }
+  }
+}
 
 // Create the agent RG if it doesn't already exist (idempotent — ARM no-op if present).
 resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {

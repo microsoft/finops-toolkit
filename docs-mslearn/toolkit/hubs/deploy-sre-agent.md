@@ -3,7 +3,7 @@ title: Deploy Azure SRE Agent for FinOps
 description: Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/08/2026
+ms.date: 12/14/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -34,7 +34,8 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 4. For **FinOps hubs**, enter the Data Explorer Hub database URI and the resource group that contains the cluster.
 5. Enter the target resource groups the agent can observe.
 6. Enter the versioned release ZIP URI and its SHA-256 checksum.
-7. Review and create the deployment.
+7. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
+8. Review and create the deployment.
 
 The deployment validates the archive checksum, extracts the selected static profile, and applies that profile. It doesn't build or assemble agent configuration during deployment.
 
