@@ -4,9 +4,19 @@
 set -euo pipefail
 
 echo "Agent: $agentName ($resourceGroupName)"
-echo "Archive: $recipeArchiveUri"
+echo "Archive: ${recipeArchiveUri%%\?*}"
 
-curl -fsSL --retry 3 -o recipe.zip "$recipeArchiveUri"
+if [[ ! "$recipeArchiveUri" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then
+  echo "recipeArchiveUri must use HTTPS." >&2
+  exit 1
+fi
+
+if [[ ! "$recipeArchiveSha256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+  echo "recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest." >&2
+  exit 1
+fi
+
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip "$recipeArchiveUri"
 echo "${recipeArchiveSha256,,}  recipe.zip" | sha256sum -c -
 python3 -m zipfile -e recipe.zip recipe
 
