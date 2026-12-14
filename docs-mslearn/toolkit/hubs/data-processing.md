@@ -3,7 +3,7 @@ title: FinOps hubs data processing
 description: Learn how FinOps hubs process data, including scope setup, data normalization, and optimization, to enhance cost management and analysis.
 author: flanakin
 ms.author: micflan
-ms.date: 12/02/2026
+ms.date: 12/14/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -233,6 +233,7 @@ Transforms:
     - `priceFactors` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FOCUS 1.2 schema compatible.
     - Flex Plan price rows (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`) are ingested as-is. They have an empty `ChargeCategory`, no commitment discount type, and a `SkuPriceIdv2` that starts with `XX`. They are not used to enrich costs.
     - Managed exports now use the `2026-10-01` price sheet version.
+  - `x_SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration, like the purchase quantity that pre-purchase plans report as their term. Before, these values were stored as -1.
 
 ### Recommendation data transforms
 
@@ -249,6 +250,9 @@ Transforms:
     - Doesn't change the underlying values, which may differ across EA and MCA.
   - Add `x_SourceName`, `x_SourceProvider`, `x_SourceType`, and `x_SourceVersion` to identify the original ingested dataset.
   - Preserve incoming `x_RecommendationDetails` from HubsRecommendations queries (contains recommendation metadata like provider, solution, type ID, and resource type).
+- v16+:
+  - `x_RecommendationDetails.SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration. Before, these values were stored as -1.
+  - Added `x_RecommendationDetails.SkuTermText` with the original `Term` value.
 
 ### Transaction data transforms
 
@@ -266,6 +270,8 @@ Transforms:
 - v12+:
   - Align column names to FOCUS 1.2:
     - Renamed `x_InvoiceId` to `InvoiceId`.
+- v16+:
+  - `x_SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration. Before, these values were stored as -1.
 
 ### Commitment discount usage data transforms
 
