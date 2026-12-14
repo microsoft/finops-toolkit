@@ -184,7 +184,6 @@ resource adminRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!s
   properties: {
     roleDefinitionId: resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')
     principalId: deployer().objectId
-    principalType: 'User'
   }
 }
 
