@@ -35,6 +35,11 @@ The following section lists features and enhancements that are currently in deve
 - **Fixed**
   - Fixed the `ContractedCost` recompute guard to compare with a null-safe tolerance instead of exact float equality, eliminating millions of no-op rewrites that polluted the `x_SourceValues` audit trail while preserving the null-cost backfill and no longer overwriting an existing cost when the unit price is missing ([#2216](https://github.com/microsoft/finops-toolkit/issues/2216)).
 
+### [Azure SRE Agent](hubs/deploy-sre-agent.md)
+
+- **Added**
+  - Added a unified Azure SRE Agent deployment for Azure Cost Management and FinOps hubs, with a portal deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
+
 ### [Power BI reports](power-bi/reports.md)
 
 - **Changed**
