@@ -46,6 +46,8 @@ for arg in "$@"; do [[ "$arg" == "--force" ]] && FORCE="true"; done
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
 command -v curl  >/dev/null || { echo "curl is required"  >&2; exit 1; }
+jq -e 'all(.skills[]?; .skillContent | type == "string" and length > 0)' "$FILE" >/dev/null ||
+  { echo "Missing skill content in $FILE. Build the sre-agent release package before deployment." >&2; exit 1; }
 
 API_VERSION="2025-05-01-preview"
 ARM_BASE="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.App/agents/${AGENT}"
