@@ -31,7 +31,7 @@ The FinOps toolkit is free and open source, built and supported by an amazing co
     </div>
     <div class="ftk-tile">
         <div>🧾 Azure Bill Check</div>
-        <div>Before-and-after cost check for a resource in FinOps hubs.</div>
+        <div>Before-and-after resource cost check with FinOps hubs data.</div>
         <a target="_blank" href="https://finopsbeacon.com/azure-bill-check#finops-hubs">Learn more</a>
     </div>
     <div class="ftk-tile">
