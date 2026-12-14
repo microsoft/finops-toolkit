@@ -9,10 +9,13 @@ param location string
 @description('Required. Suffix used to keep identity names unique.')
 param suffix string
 
-@description('Required. Versioned release ZIP containing both extras profiles and apply-extras.sh.')
+@description('Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh.')
+@minLength(9)
 param recipeArchiveUri string
 
 @description('Required. SHA-256 of the release ZIP. The script stops when the download does not match.')
+@minLength(64)
+@maxLength(64)
 param recipeArchiveSha256 string
 
 @description('Required. Selects extras-native.json or extras-hub.json from the release ZIP.')
@@ -21,6 +24,8 @@ param costSourceMode string
 
 @description('Optional. Forces the script to run again when the value changes. Default = every deployment.')
 param forceUpdateTag string = utcNow()
+
+var validatedRecipeArchiveUri = startsWith(toLower(recipeArchiveUri), 'https://') ? recipeArchiveUri : fail('recipeArchiveUri must use an HTTPS URI.')
 
 // SRE Agent Administrator - data-plane access to the agent
 var sreAgentAdministratorRoleId = 'e79298df-d852-4c6d-84f9-5d13249d1e55'
@@ -93,7 +98,7 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       }
       {
         name: 'recipeArchiveUri'
-        value: recipeArchiveUri
+        value: validatedRecipeArchiveUri
       }
       {
         name: 'recipeArchiveSha256'

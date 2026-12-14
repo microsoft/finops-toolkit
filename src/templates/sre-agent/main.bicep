@@ -34,10 +34,13 @@ param finopsHubClusterUri string = ''
 @description('Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster.')
 param finopsHubResourceGroupName string = ''
 
-@description('Required. Versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.')
+@description('Required. HTTPS URI for the versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.')
+@minLength(9)
 param recipeArchiveUri string
 
 @description('Required. SHA-256 of the release ZIP.')
+@minLength(64)
+@maxLength(64)
 param recipeArchiveSha256 string
 
 @description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
@@ -135,6 +138,7 @@ var subscriptionId = subscription().subscriptionId
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
+var validatedRecipeArchiveUri = startsWith(toLower(recipeArchiveUri), 'https://') ? recipeArchiveUri : fail('recipeArchiveUri must use an HTTPS URI.')
 
 resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (enableDefaultTelemetry) {
   name: 'pid-${telemetryId}-${uniqueString(deployment().name, location)}'
@@ -232,7 +236,7 @@ module applyNative 'bicep/agent-apply.bicep' = if (costSourceMode == 'Native') {
     agentName: agentName
     location: location
     suffix: suffix
-    recipeArchiveUri: recipeArchiveUri
+    recipeArchiveUri: validatedRecipeArchiveUri
     recipeArchiveSha256: recipeArchiveSha256
     costSourceMode: costSourceMode
   }
@@ -246,7 +250,7 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     agentName: agentName
     location: location
     suffix: suffix
-    recipeArchiveUri: recipeArchiveUri
+    recipeArchiveUri: validatedRecipeArchiveUri
     recipeArchiveSha256: recipeArchiveSha256
     costSourceMode: costSourceMode
   }
