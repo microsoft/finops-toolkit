@@ -57,7 +57,9 @@ The deployment script validates the archive checksum, extracts the selected stat
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
-Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The build packages only `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills). The Hub profile also packages the `finops-toolkit` skill from this repository. The deployment adds these skills individually without installing their full plugin catalogs.
+Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The Hub profile also installs `finops-toolkit` from the `microsoft/finops-toolkit` marketplace with automatic updates disabled. The build packages only `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills) and adds them individually.
+
+Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/MicrosoftDocs/mcp) to search and fetch current documentation instead of indexing Microsoft Learn pages as knowledge sources. The connector doesn't require credentials. Reapplying a profile doesn't remove Microsoft Learn pages indexed by an earlier deployment.
 
 ## Automation state
 

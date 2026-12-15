@@ -8,7 +8,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $learnRevision = '9b16b5c7c7716949c83fc4bbdc448e0ada7f93a3'
 $learnRepo = 'MicrosoftDocs/Agent-Skills'
 $learnSkills = @{}
@@ -42,39 +41,6 @@ foreach ($profile in 'native', 'hub')
                     filePath = 'SOURCE.md'
                     content = "Microsoft, [$name](https://github.com/$learnRepo/blob/$learnRevision/skills/$name/SKILL.md), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Skill text is unmodified."
                 })
-            }
-            'finops-toolkit' {
-                $skillDir = Join-Path $repoRoot 'src/templates/agent-plugin/skills/finops-toolkit'
-                if (-not (Test-Path -LiteralPath (Join-Path $skillDir 'SKILL.md') -PathType Leaf))
-                {
-                    $skillDir = Join-Path $repoRoot 'src/templates/agent-skills/finops-toolkit'
-                }
-                $content = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md')).Replace("`r`n", "`n")
-
-                # Resolve the toolkit references from source instead of copying the plugin's symlinks.
-                $roots = [ordered]@{
-                    'references'             = Join-Path $skillDir 'references'
-                    'references/docs-mslearn' = Join-Path $repoRoot 'docs-mslearn'
-                    'references/queries'      = Join-Path $repoRoot 'src/queries'
-                }
-                $files = @(
-                    foreach ($target in $roots.Keys)
-                    {
-                        $root = $roots[$target]
-                        Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object {
-                            $_.Extension -in '.md', '.kql' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
-                        } | Sort-Object FullName | ForEach-Object {
-                            $relative = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
-                            if ($target -ne 'references' -or $relative -notmatch '^(docs-mslearn|queries)/')
-                            {
-                                @{
-                                    filePath = "$target/$relative"
-                                    content = [IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n")
-                                }
-                            }
-                        }
-                    }
-                )
             }
             default { throw "Unsupported SRE Agent skill '$name' in $profilePath" }
         }
