@@ -114,14 +114,15 @@ arm_put_connector() {
   tmp=$(mktemp)
   printf '%s' "$body_json" > "$tmp"
   echo "  ARM PUT connectors/${name}"
-  local result
-  result=$(az rest -m PUT --url "$url" --body "@${tmp}" \
-       --headers "Content-Type=application/json" -o json 2>&1) && {
-    echo "    ok"
-  } || {
-    echo "    FAILED — $(echo "$result" | grep -o '"message":"[^"]*"' | head -1 | cut -d'"' -f4)"
-  }
+  local status=0
+  az rest -m PUT --url "$url" --body "@${tmp}" \
+       --headers "Content-Type=application/json" --output none >/dev/null 2>&1 || status=$?
   rm -f "$tmp"
+  if [[ "$status" -ne 0 ]]; then
+    echo "    FAILED to configure connector ${name} (Azure CLI exit code ${status})." >&2
+    return "$status"
+  fi
+  echo "    ok"
 }
 
 # ---------------------------------------------------------------------------
