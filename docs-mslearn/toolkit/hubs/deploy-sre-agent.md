@@ -21,7 +21,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
 - The release ZIP and its SHA-256 checksum. Until FinOps toolkit v16 is released, use the interim preview release at [Azure SRE Agent (v16 preview)](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview):
   - **Archive URI:** `https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`
-  - **SHA-256 checksum:** `f3364f4acee23e843a68f993837cd240cb6112d6e2456756ae25fa4f645f063a`
+  - **SHA-256 checksum:** `573daf13587fd2badbede0fb381dee9e576d110040dafdb14383c6f3d532c6b3`
 - For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer, with configured scopes and ingested cost data. Gather the cluster URI ending in `/Hub` and the cluster's resource group name.
 
 > [!NOTE]
@@ -29,8 +29,8 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 ## Deploy from the Azure portal
 
-1. Open the preview template in the Azure portal ([Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Fsre-agent-preview.ui.json)).
-2. On the **Basics** tab, enter the agent name and resource group.
+1. Open the preview template in the Azure portal ([Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fdev%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fdev%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json)).
+2. On the **Basics** tab, enter the agent name and choose whether to create a new resource group or select an existing one.
 3. In **Cost data source**, select one of the following options:
 
    - **Azure Cost Management**. The agent uses the Azure Resource Manager MCP connector to query cost data.
@@ -38,7 +38,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 4. For **FinOps hubs**, enter the Data Explorer Hub database URI and the resource group that contains the cluster.
 5. Enter the target resource groups the agent can observe.
-6. Enter the release ZIP URI (`https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`) and its SHA-256 checksum (`f3364f4acee23e843a68f993837cd240cb6112d6e2456756ae25fa4f645f063a`).
+6. Enter the release ZIP URI (`https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`) and its SHA-256 checksum (`573daf13587fd2badbede0fb381dee9e576d110040dafdb14383c6f3d532c6b3`).
 7. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
 8. Review and create the deployment.
 
