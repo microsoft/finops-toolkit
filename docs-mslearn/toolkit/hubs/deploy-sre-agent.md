@@ -30,10 +30,9 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
    - **Azure Cost Management**. The agent uses the Azure Resource Manager MCP connector to query cost data.
    - **FinOps hubs**. The agent queries an existing FinOps hub and keeps the Azure Resource Manager MCP connector for live Azure evidence.
 
-4. For **FinOps hubs**, enter the Data Explorer Hub database URI and the name of the resource group that contains the cluster.
-5. To give the agent access to other resource groups, select **Monitor other resource groups**, and then enter the target resource group names, separated by commas.
-6. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
-7. Select **Review + create**, and then select **Create**.
+4. For **FinOps hubs**, enter the Data Explorer Hub database URI and select the resource group that contains the cluster.
+5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
+6. Select **Review + create**, and then select **Create**.
 
 The template specifies the recipe archive and checksum. The deployment verifies the checksum before extracting the archive and applying the selected profile.
 
