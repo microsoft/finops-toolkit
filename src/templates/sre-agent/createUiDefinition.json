@@ -3,6 +3,45 @@
   "handler": "Microsoft.Azure.CreateUIDef",
   "version": "0.1.2-preview",
   "parameters": {
+    "config": {
+      "basics": {
+        "location": {
+          "label": "Location",
+          "toolTip": "Select a supported Azure SRE Agent region.",
+          "allowedValues": [
+            "australiaeast",
+            "brazilsouth",
+            "canadacentral",
+            "centralindia",
+            "centralus",
+            "eastasia",
+            "eastus2",
+            "francecentral",
+            "italynorth",
+            "japaneast",
+            "japanwest",
+            "koreacentral",
+            "northcentralus",
+            "southafricanorth",
+            "southindia",
+            "southeastasia",
+            "spaincentral",
+            "swedencentral",
+            "uksouth",
+            "westcentralus",
+            "westus2",
+            "westus3"
+          ],
+          "resourceTypes": [
+            "Microsoft.App/agents",
+            "Microsoft.ManagedIdentity/userAssignedIdentities",
+            "Microsoft.OperationalInsights/workspaces",
+            "Microsoft.Insights/components",
+            "Microsoft.Resources/deploymentScripts"
+          ]
+        }
+      }
+    },
     "basics": [
       {
         "name": "agentName",
