@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 06/03/2026
+ms.date: 12/11/2026
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -51,6 +51,31 @@ This error generally means the account you are connected with does not have acce
 **Mitigation**: Confirm you are using the correct account in the correct Microsoft Entra ID tenant.
 
 If this is an EA enrollment scenario, see [403](#403).
+
+<br>
+
+## AccessToStorageAccountDenied
+
+<sup>Severity: Critical</sup>
+
+Cost Management reports this error in the export run history when an export can't write to its storage account. Scheduled runs fail and no new files reach the storage container, so the FinOps hub stops getting new data for that export.
+
+The most common cause is an export without a managed identity. Such an export uses the storage permissions of the person who created or last updated it, and Cost Management checks those permissions on every run. When that person's access is removed or expires, runs fail. With access from an eligible Privileged Identity Management (PIM) role, runs succeed only while the role is active, so failures can look random.
+
+Other causes are a storage firewall that blocks Cost Management, or a managed identity that lost its role assignment on the storage account.
+
+**Mitigation**:
+
+1. Check whether the export uses a managed identity. The `PrincipalId` property is empty for exports that don't.
+
+   ```powershell
+   Get-FinOpsCostExport -Scope "{scope-id}" | Select-Object Name, IdentityType, PrincipalId
+   ```
+
+2. Switch the export to a system-assigned managed identity with [Enable-FinOpsCostExportIdentity](../powershell/cost/enable-finopscostexportidentity.md). The command updates the export in place and assigns the **Storage Blob Data Contributor** role on the destination container. To learn more, see [Use a managed identity for exports](../hubs/configure-scopes.md#use-a-managed-identity-for-exports).
+3. If the export already uses a managed identity, confirm that the identity has the **Storage Blob Data Contributor** role on the destination container or storage account.
+4. If the storage account has a firewall, confirm that **Allow Azure services on the trusted services list to access this storage account** is enabled. To learn more, see [Configure exports for storage accounts with a firewall](/azure/cost-management-billing/costs/tutorial-improved-exports#configure-exports-for-storage-accounts-with-a-firewall).
+5. Run the export again with [Start-FinOpsCostExport](../powershell/cost/start-finopscostexport.md) to backfill the days that failed.
 
 <br>
 
@@ -376,6 +401,26 @@ We are following up with the Azure Data Explorer team to identify the correct re
 
 <br>
 
+## DeploymentScriptACIProvisioningTimeout
+
+<sup>Severity: Major</sup>
+
+FinOps hub deployments use `Microsoft.Resources/deploymentScripts` resources to run PowerShell setup scripts. Each deployment script provisions a temporary Azure Container Instance (ACI) to execute its script. If that container instance doesn't start in time, the deployment script — and the overall deployment — fails with `DeploymentScriptACIProvisioningTimeout`.
+
+This error isn't caused by the script itself; it means the underlying ACI never finished provisioning. We've seen two causes:
+
+- **Transient ACI capacity or scheduling delay.** The container instance service is momentarily unable to place the container. This usually resolves on its own.
+- **Restrictive tenant security policies (for example, Microsoft SFI) blocking the deployment script's use of a storage account key.** The container gets stuck in a `Waiting to run` or `Creating` state and never progresses.
+
+**Mitigation**:
+
+1. **Retry the deployment.** Most instances of this error are transient — simply redeploying resolves it.
+2. **If it keeps failing, set the `SecurityControl` tag to `Ignore` on the target resource group before deploying.** Some tenant security policies disable the shared storage account key that deployment scripts rely on; this tag bypasses that restriction for the deployment.
+
+Report unresolved issues at <https://aka.ms/ftk/ideas>.
+
+<br>
+
 ## ExportDataNotFound
 
 <sup>Severity: Critical</sup>
@@ -392,7 +437,7 @@ Exports weren't found in the specified storage path.
 
 This billing scope type is not supported by managed exports.
 
-**Mitigation**: Remove the unsupported billing scope from settings.json, confirm the billing scope is supported by FinOps hubs and manually create new Cost management exports for the billing scope.
+**Mitigation**: Remove the unsupported billing scope from settings.json, confirm the billing scope is supported by FinOps hubs and manually create new Cost Management exports for the billing scope.
 
 <br>
 
@@ -489,6 +534,22 @@ For more details and debugging steps, see [Validate your FinOps hub deployment](
 
 <br>
 
+## HubInitializationFailed
+
+<sup>Severity: Critical</sup>
+
+Hub initialization failed because a Data Explorer command in the `config_InitializeHub` pipeline run failed. Hub settings or open data tables might be missing. Until they're loaded, columns that come from open data, like `PricingUnit`, stay empty on ingested data.
+
+**Mitigation**: Open the failed pipeline run in Data Factory and check the failed activity for the error. Then do the following:
+
+1. Re-run the `config_InitializeHub` pipeline. If the error is a throttling error (429), re-run it when no data is being ingested.
+2. Confirm the open data tables are loaded. For example, run `PricingUnits | where isnotempty(PricingUnit) | count` in the `Ingestion` database. The count should be greater than zero.
+3. Reingest the data that was ingested while the tables were empty. Those rows keep their empty columns until they're reingested.
+
+If you continue to see this error, please report an issue at <https://aka.ms/ftk/ideas>.
+
+<br>
+
 ## IngestionFilesNotFound
 
 <sup>Severity: Critical</sup>
@@ -509,7 +570,16 @@ The exact reason for this error is unknown. If you experience it, please file a 
 
 <!-- cSpell:ignore eventhouse -->
 
-**Mitigation**: As a workaround, change the minimum consumption for the Fabric eventhouse to **Medium (18 CUs)**, wait 30 minutes, and rerun the **ingestion_ExecuteETL** pipeline for that dataset and month. To learn more minimum consumption, see [Minimum consumption](/fabric/real-time-intelligence/manage-monitor-eventhouse#enable-minimum-consumption) in the eventhouse overview.
+**Mitigation**: As a workaround, raise the minimum capacity for the Fabric eventhouse:
+
+1. From the eventhouse ribbon, select **Capacity Planner** and make sure **Capacity Planner mode** is enabled.
+2. In **Default minimum capacity**, enter **16** CUs, and then select **Done**.
+3. Wait 30 minutes for the change to take effect, and then rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
+
+Capacity Planner replaces the earlier minimum consumption setting, which used sizes like **Medium (18 CUs)**. Fabric maps Medium to 16 CUs in Capacity Planner. You're charged for the full minimum capacity even when the workload doesn't need it, so lower the value after ingestion succeeds. If **Capacity Planner mode** wasn't enabled before, turn it off again. That mode keeps the eventhouse active and holds at least 2 CUs even with no default set, so lowering the default alone doesn't stop the always-on cost. If the value exceeds your Fabric capacity, the pane shows a warning. If you configured a weekly schedule, scheduled blocks override the default, so make sure any block that covers the wait and the ingestion run is also set to at least 16 CUs. To learn more, see [Set the default minimum capacity](/fabric/real-time-intelligence/eventhouse-smart-capacity-control#set-the-default-minimum-capacity).
+
+> [!WARNING]
+> On an F0 capacity, or a hybrid capacity that runs **Real-Time Intelligence - Eventhouse** on demand, the minimum capacity is billed around the clock at the on-demand rate. A 16-CU minimum can cost many times more than an F2 capacity. After the rerun succeeds, turn off Capacity Planner mode or reset the minimum capacity to the previous value. To learn more, see [Fabric on-demand billing](/fabric/enterprise/on-demand-billing).
 
 <br>
 
@@ -762,17 +832,63 @@ Indicates that the account loading data in Power BI doesn't have the [Storage Bl
 
 <sup>Severity: Major</sup>
 
-Azure Resource Graph queries in the Governance and Workload optimization Power BI reports may return an error similar to:
+Azure Resource Graph queries in the Governance and Usage optimization Power BI reports may return an error similar to:
 
 > _OLE DB or ODBC error: [Expression.Error] Please provide below info when asking for support: timestamp = {timestamp}, correlationId = {guid}. Details: Response payload size is {number}, and has exceeded the limit of 16777216. Please consider querying less data at a time and make paginated call if needed._
 
-This error means that you have more resources than are supported in an unfiltered Resource Graph query. This happens because FinOps toolkit reports are designed to show resource-level details and are not aggregated. They are designed for small- and medium-sized environments and not designed to support organizations with millions of resources.
+Azure Resource Graph enforces a 16 MB response payload limit per query. FinOps toolkit reports automatically paginate queries in batches of subscriptions to stay within this limit, so most environments should not encounter this error. The base batch size is 100 subscriptions (set by the `ftk_ARGBatchSize` function), but some queries multiply this value for tables that return less data per resource, so the effective batch size varies by table. If you still see this error, it means the resources in a single batch of subscriptions exceed the 16 MB limit.
 
-**Mitigation**: If you experience this error, there are several options:
+**Mitigation**: Try the following options in order:
 
-- Remove columns that are not necessary for your needs.
-- Filter the query to return fewer resources based on what's most important for you (e.g., subscriptions, tags).
-- Disable the query so it doesn't block other queries from running.
+### Option 1: Reduce the batch size
+
+Reduce the base number of subscriptions queried in each batch (some tables multiply this value, so the effective batch size for those tables will still be smaller, but proportionally reduced):
+
+1. Open Power BI Desktop and select **Transform data** from the ribbon.
+2. In the **Queries** pane on the left, expand the **Functions** folder.
+3. Select the **ftk_ARGBatchSize** function.
+4. Change the return value from `100` to a smaller number (e.g., `20` or `10`).
+5. Select **Close & Apply** to save changes.
+
+### Option 2: Filter by resource group or tags
+
+Add a filter clause to the failing query to reduce the number of resources returned:
+
+1. Open Power BI Desktop and select **Transform data** from the ribbon.
+2. In the **Queries** pane on the left, expand the **Resource Graph** folder.
+3. Select the query that's failing (e.g., **NetworkSecurityGroups**, **Resources**).
+4. In the query editor, find the `query = "` section in the formula bar.
+5. Add a filter clause after the `| where type` line and before any `| extend` clauses. For example:
+
+   ```kusto
+   | where resourceGroup in~ ('rg-production', 'rg-staging')
+   ```
+
+   Or filter by tags:
+
+   ```kusto
+   | where tags.Environment =~ 'Production'
+   ```
+
+6. Select **Close & Apply** to save changes.
+
+### Option 3: Remove unnecessary columns
+
+Reduce the payload size by removing columns you don't need:
+
+1. Open the query in Power Query Editor (steps 1-3 from Option 2).
+2. In the query text, remove column names from the `extend` or `project` statements that you don't need for your analysis.
+3. Be careful not to remove columns that are used in report visuals or relationships.
+
+### Option 4: Disable the failing query
+
+If a specific query consistently fails and isn't critical to your needs:
+
+1. In Power Query Editor, right-click the failing query in the **Queries** pane.
+2. Uncheck **Enable load** to prevent the query from loading data.
+3. The query will remain in the report but won't execute during refresh.
+
+For more information about Azure Resource Graph limits, see [Working with large Azure resource data sets](/azure/governance/resource-graph/concepts/work-with-data).
 
 <br>
 

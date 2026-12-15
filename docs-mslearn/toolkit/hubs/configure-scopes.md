@@ -3,7 +3,7 @@ title: Configure scopes for FinOps hubs
 description: Connect FinOps hubs to billing accounts and subscriptions by configuring Cost Management exports manually or give FinOps hubs access to manage exports for you.
 author: flanakin
 ms.author: micflan
-ms.date: 05/14/2026
+ms.date: 12/09/2026
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -28,7 +28,7 @@ FinOps hubs are designed to handle multiple scopes and even data from multiple c
 - **Extensible platform**: The open architecture allows you to extend FinOps hubs to ingest custom data sources beyond standard cloud billing data.
 
 > [!TIP]
-> When configuring multiple scopes, ensure each scope has a unique directory path in your exports to avoid data conflicts. See the [Settings.json scope examples](#settingsjson-scope-examples) section for detailed configuration guidance.
+> When configuring multiple scopes, ensure each scope has a unique directory path in your exports to avoid data conflicts. See the [Settings.json scope examples](#settingsjson-scope-examples) section for detailed configuration guidance. A unique path doesn't separate two exports of the same dataset and scope. For details, see [Use one export per dataset and scope](#use-one-export-per-dataset-and-scope).
 
 > [!WARNING]
 > Avoid configuring overlapping export scopes as this leads to duplicate cost data. For example, if you configure both a billing account-level export and a subscription-level export for the same subscription, costs for that subscription will be duplicated in your hub. Always ensure your export scopes are mutually exclusive.
@@ -116,13 +116,24 @@ Cost Management provides the following 5 types of exports:
 FinOps hubs support the following dataset types, versions, and API versions:
 
 - FocusCost: 1.2-preview, 1.0r2, 1.0, 1.0-preview(v1)
-- PriceSheet: 2023-05-01
+- PriceSheet: 2023-05-01 (EA and MCA), 2024-08-01 (MCA only), 2026-10-01 (EA and MCA)
 - ReservationDetails: 2023-03-01
 - ReservationRecommendations: 2023-05-01
 - ReservationTransactions: 2023-05-01
 - API versions: 2023-07-01-preview
 
 For the most seamless experience, we recommend [allowing FinOps hubs to manage exports](#configure-managed-exports) for you. This option requires the least effort to maintain over time. Please note that Cost Management does not support managed exports for Microsoft Customer Agreement billing accounts or billing profiles.
+
+### Use one export per dataset and scope
+
+A FinOps hub keeps data from one export per dataset and scope. The ingestion folder doesn't include the export name or export path, so two exports of the same dataset and scope write to the same folder. Each ingestion replaces any other data in that folder.
+
+> [!WARNING]
+> Two exports of the same dataset and scope that cover the same month replace each other's data, even when they use different storage paths or FOCUS versions. Both exports succeed and no error is reported, but only the data from the export processed last stays in your hub. Reservation recommendations are the exception because their ingestion folder also includes the export name.
+
+The daily month-to-date and monthly last-month exports recommended in [Configure exports manually](#configure-exports-manually) work together because they cover different months. When the monthly export runs, it replaces the data for last month, as intended.
+
+To change the FOCUS version of an export, stop the old export and then re-export the history with the new one. Don't run both side by side.
 
 <br>
 
@@ -173,7 +184,7 @@ If you can't grant permissions for your scope, you can create Cost Management ex
 3. Create another export with the same settings except set **Frequency** to `Monthly export of last month's costs`.
 4. Create exports for any other data you would like to include in your reports.
    - Supported datasets and versions:
-     - Price sheet `2023-05-01`
+     - Price sheet `2026-10-01` (`2023-05-01` and, for MCA, `2024-08-01` are also supported)
        - Required to populate missing prices/costs and calculate savings when using Azure Data Explorer.
      - Reservation details `2023-03-01`
      - Reservation recommendations `2023-05-01`
@@ -263,19 +274,22 @@ Managed exports use a managed identity (MI) to configure the exports automatical
 
    As soon as you configure a new scope, FinOps hubs will start to monitor current and future costs. To backfill historical data, you have several options:
 
-   #### Option 1: Using config_RunBackfillJob pipeline
+   #### Option 1: Using the backfill pipelines
 
-   Use the **config_RunBackfillJob** pipeline to process historical data after it's been exported. For more information about running Azure Data Factory pipelines, see [Azure Data Factory pipelines](/azure/data-factory/concepts-pipelines-activities).
+   Use the backfill pipelines to run the managed exports for past months. For more information about running Azure Data Factory pipelines, see [Azure Data Factory pipelines](/azure/data-factory/concepts-pipelines-activities).
+
+   - **config_StartBackfillProcess** runs **config_RunBackfillJob** once per month, from last month back to the number of months in your ingestion retention setting (`ingestionRetentionInMonths`). It doesn't need any parameters. The current month is covered by the daily managed export.
+   - **config_RunBackfillJob** backfills one calendar month. It requires the `StartDate` and `EndDate` parameters, and both dates must be in the same month, for example `2026-09-01` and `2026-09-30`. Cost Management runs an export for one calendar month at a time and rejects a date range that spans months.
 
    > [!IMPORTANT]
    > This option relies on managed exports and is **not supported for Microsoft Customer Agreement (MCA) billing accounts or billing profiles**. The pipeline calls the Cost Management `exports/run` API using the Data Factory managed identity, which Cost Management rejects on MCA scopes regardless of role assignments — typically with an `RBACAccessDenied` error. For MCA, use [Option 2](#option-2-using-cost-management-exports) or [Option 3](#option-3-using-start-finopscostexport-powershell-command) instead.
 
    To run the pipeline from the Azure portal:
 
-   1. From the FinOps hub resource group, open the Data Factory instance, select **Launch Studio**, and navigate to **Author** > **Pipelines** > **config_RunBackfillJob**.
+   1. From the FinOps hub resource group, open the Data Factory instance, select **Launch Studio**, and navigate to **Author** > **Pipelines** > **config_StartBackfillProcess**.
    2. Select **Debug** in the command bar to run the pipeline. The total run time varies depending on the retention period and number of scopes you're monitoring.
 
-   To run the pipeline from PowerShell:
+   To backfill the months covered by your ingestion retention setting from PowerShell:
 
    ```powershell
    Get-AzDataFactoryV2 `
@@ -285,7 +299,22 @@ Managed exports use a managed identity (MI) to configure the exports automatical
        Invoke-AzDataFactoryV2Pipeline `
          -ResourceGroupName $_.ResourceGroupName `
          -DataFactoryName $_.DataFactoryName `
-         -PipelineName 'config_RunBackfillJob'
+         -PipelineName 'config_StartBackfillProcess'
+   }
+   ```
+
+   To backfill one month from PowerShell:
+
+   ```powershell
+   Get-AzDataFactoryV2 `
+     -ResourceGroupName "{hub-resource-group}" `
+     -ErrorAction SilentlyContinue `
+   | ForEach-Object {
+       Invoke-AzDataFactoryV2Pipeline `
+         -ResourceGroupName $_.ResourceGroupName `
+         -DataFactoryName $_.DataFactoryName `
+         -PipelineName 'config_RunBackfillJob' `
+         -Parameter @{ StartDate = '2026-09-01'; EndDate = '2026-09-30' }
    }
    ```
 
@@ -419,9 +448,72 @@ If it's the first time you're using the FinOps toolkit PowerShell module, refer 
    New-FinOpsCostExport -Name 'ftk-FinOpsHub-costs' `
      -Scope "{scope-id}" `
      -StorageAccountId "{storage-resource-id}" `
+     -StorageContainer "msexports" `
+     -SystemAssignedIdentity `
+     -Location "{storage-location}" `
      -Backfill 12 `
      -Execute
    ```
+
+   The `-SystemAssignedIdentity` option creates the export with a managed identity and assigns it access to the container. To learn more, see [Use a managed identity for exports](#use-a-managed-identity-for-exports).
+
+<br>
+
+## Use a managed identity for exports
+
+Every Cost Management export needs permission to write to the storage account. An export gets that permission in one of two ways:
+
+- **With a system-assigned managed identity**: The export has its own identity with the **Storage Blob Data Contributor** role on the destination container. Runs don't depend on the permissions of a person. A managed identity is also required for storage accounts behind a firewall.
+- **Without a managed identity**: The export uses the storage permissions of the person who created or last updated it. Cost Management checks those permissions on every run, not only when the export is saved.
+
+Exports without a managed identity work until the person's access changes. When the person leaves the organization, loses the role, or has the role only through an eligible Privileged Identity Management (PIM) assignment that isn't active, scheduled runs fail with [AccessToStorageAccountDenied](../help/errors.md#accesstostorageaccountdenied). The export itself doesn't change, so the failure can look random. Runs succeed whenever the person happens to have the role activated and fail the rest of the time.
+
+We recommend a system-assigned managed identity for every export that feeds a FinOps hub.
+
+When you create an export in the Azure portal and you have permission to assign roles on the storage account, Cost Management adds the managed identity and the role assignment for you. When you create or update an export through the API or a script, the request must include the identity:
+
+```json
+{
+  "location": "{location}",
+  "identity": { "type": "SystemAssigned" },
+  "properties": { ... }
+}
+```
+
+Assigning the role requires **Owner**, **User Access Administrator**, or **Role Based Access Control Administrator** on the storage account, or a custom role with `Microsoft.Authorization/roleAssignments/write`. You need this permission only while you create or update the export, not for scheduled runs.
+
+### Create new exports with a managed identity
+
+Use the `-SystemAssignedIdentity` option of [New-FinOpsCostExport](../powershell/cost/new-finopscostexport.md). The command creates the export with a managed identity and assigns the Storage Blob Data Contributor role to the identity on the destination container.
+
+### Switch existing exports to a managed identity
+
+You don't need to delete and re-create an export to add a managed identity. Cost Management accepts the identity as an in-place update, so the schedule, run history, and the export's other settings stay as they are.
+
+1. Find the exports that don't use a managed identity:
+
+   ```powershell
+   Get-FinOpsCostExport -Scope "{scope-id}" `
+     | Where-Object { -not $_.PrincipalId } `
+     | Select-Object Name, Dataset, StorageContainer
+   ```
+
+2. Preview the change, and then apply it:
+
+   ```powershell
+   Enable-FinOpsCostExportIdentity -Name '*' -Scope "{scope-id}" -WhatIf
+   Enable-FinOpsCostExportIdentity -Name '*' -Scope "{scope-id}"
+   ```
+
+   [Enable-FinOpsCostExportIdentity](../powershell/cost/enable-finopscostexportidentity.md) adds the identity to each export and assigns the Storage Blob Data Contributor role to the identity on the destination container.
+
+3. Run one export to confirm the change. New role assignments can take a few minutes to take effect.
+
+   ```powershell
+   Start-FinOpsCostExport -Name "{export-name}" -Scope "{scope-id}"
+   ```
+
+If you don't use PowerShell, read the export with the [Exports - Get API](/rest/api/cost-management/exports/get), add `identity` and `location` to the response body, and send it back with the [Exports - Create Or Update API](/rest/api/cost-management/exports/create-or-update), including the `eTag`. Then assign the **Storage Blob Data Contributor** role to the export's `identity.principalId` on the destination container.
 
 <br>
 

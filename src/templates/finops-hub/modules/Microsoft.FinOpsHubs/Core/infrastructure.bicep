@@ -25,6 +25,7 @@ var finopsHubSubnetName = 'private-endpoint-subnet'
 var scriptSubnetName = 'script-subnet'
 var dataExplorerSubnetName = 'dataExplorer-subnet'
 
+// Azure Policy requires private mode subnets to set defaultOutboundAccess to false explicitly.
 var subnets = !hub.options.privateRouting ? [] : [
   {
     name: finopsHubSubnetName
@@ -60,11 +61,6 @@ var subnets = !hub.options.privateRouting ? [] : [
           properties: {
             serviceName: 'Microsoft.ContainerInstance/containerGroups'
           }
-        }
-      ]
-      serviceEndpoints: [
-        {
-          service: 'Microsoft.Storage'
         }
       ]
     }
@@ -211,9 +207,9 @@ resource vNet 'Microsoft.Network/virtualNetworks@2023-11-01' = if (hub.options.p
 }
 
 //------------------------------------------------------------------------------
-// NAT Gateway (provides outbound for script-subnet + dataExplorer-subnet when
-// defaultOutboundAccess is disabled; required by the 'Subnets should be private'
-// policy and the September 2025 implicit-outbound retirement)
+// NAT Gateway (provides explicit outbound for script-subnet + dataExplorer-subnet;
+// required by the 'Subnets should be private' policy and the September 2025
+// implicit-outbound retirement)
 //------------------------------------------------------------------------------
 
 resource natGatewayPublicIp 'Microsoft.Network/publicIPAddresses@2023-11-01' = if (hub.options.natGateway) {
@@ -296,6 +292,29 @@ resource dfsPrivateDnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = if (
   }
 }
 
+// Required for deployment scripts
+resource filePrivateDnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = if (hub.options.privateRouting) {
+  name: string(hub.routing.dnsZones.file.name)
+  dependsOn: [
+    vNet
+  ]
+  location: 'global'
+  tags: getHubTags(hub, 'Microsoft.Storage/privateDnsZones')
+  properties: {}
+
+  resource filePrivateDnsZoneLink 'virtualNetworkLinks' = {
+    name: '${replace(filePrivateDnsZone.name, '.', '-')}-link'
+    location: 'global'
+    tags: getHubTags(hub, 'Microsoft.Network/privateDnsZones/virtualNetworkLinks')
+    properties: {
+      registrationEnabled: false
+      virtualNetwork: {
+        id: hub.routing.networkId
+      }
+    }
+  }
+}
+
 // Required for Azure Data Explorer
 resource queuePrivateDnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = if (hub.options.privateRouting) {
   name: string(hub.routing.dnsZones.queue.name)
@@ -359,26 +378,20 @@ resource scriptStorageAccount 'Microsoft.Storage/storageAccounts@2022-09-01' = i
   tags: getHubTags(hub, 'Microsoft.Storage/storageAccounts')
   properties: {
     supportsHttpsTrafficOnly: true
-    allowSharedKeyAccess: true
+    allowSharedKeyAccess: true  // Required: deployment scripts mount this storage account in Azure Container Instances using the account key. See https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-script-develop#use-an-existing-storage-account
     isHnsEnabled: false
     minimumTlsVersion: 'TLS1_2'
     allowBlobPublicAccess: false
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: 'Disabled'
     networkAcls: {
       bypass: 'AzureServices'
       defaultAction: 'Deny'
-      virtualNetworkRules: [
-        {
-          id: hub.routing.subnets.scripts
-          action: 'Allow'
-        }
-      ]
     }
   }
 }
 
 resource scriptEndpoint 'Microsoft.Network/privateEndpoints@2023-11-01' = if (hub.options.privateRouting) {
-  name: '${scriptStorageAccount.name}-blob-ep'
+  name: '${scriptStorageAccount.name}-file-ep'
   dependsOn: [
     vNet::scriptSubnet
   ]
@@ -393,20 +406,20 @@ resource scriptEndpoint 'Microsoft.Network/privateEndpoints@2023-11-01' = if (hu
         name: 'scriptLink'
         properties: {
           privateLinkServiceId: scriptStorageAccount.id
-          groupIds: ['blob']
+          groupIds: ['file']
         }
       }
     ]
   }
   
   resource scriptPrivateDnsZoneGroup 'privateDnsZoneGroups' = {
-    name: 'blob-endpoint-zone'
+    name: 'file-endpoint-zone'
     properties: {
       privateDnsZoneConfigs: [
         {
-          name: blobPrivateDnsZone.name
+          name: filePrivateDnsZone.name
           properties: {
-            privateDnsZoneId: blobPrivateDnsZone.id
+            privateDnsZoneId: filePrivateDnsZone.id
           }
         }
       ]

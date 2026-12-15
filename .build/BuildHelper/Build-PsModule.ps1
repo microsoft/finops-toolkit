@@ -20,8 +20,8 @@ function Build-PsModule
     $moduleName = 'FinOpsToolkit'
     $moduleFullName = "$moduleName.psm1"
     $modulePath = Join-Path -Path $rootPath -ChildPath "src/powershell/$moduleFullName"
-    $privatePath = Join-Path -Path $rootPath -ChildPath "src/powershell/private"
-    $publicPath = Join-Path -Path $rootPath -ChildPath "src/powershell/public"
+    $privatePath = Join-Path -Path $rootPath -ChildPath "src/powershell/Private"
+    $publicPath = Join-Path -Path $rootPath -ChildPath "src/powershell/Public"
     $stringsPath = Join-Path -Path $rootPath -ChildPath 'src/powershell/en-US'
     $releasePath = Join-Path -Path $rootPath -ChildPath "release/$moduleName/$baseVersion"
     $manifestPath = Join-Path -Path $releasePath -ChildPath "$moduleName.psd1"
@@ -58,11 +58,11 @@ function Build-PsModule
         RequiredModules   = @(
             @{
                 ModuleName    = 'Az.Accounts'
-                ModuleVersion = '2.17.0'
+                ModuleVersion = '5.4.0'
             },
             @{
                 ModuleName    = 'Az.Resources'
-                ModuleVersion = '6.5.1'
+                ModuleVersion = '9.1.0'
             }
         )
         IconUri           = 'https://raw.githubusercontent.com/microsoft/finops-toolkit/4747859b1c800f49d5b0c3cd7894a40fe8641c3a/src/images/FinOpsToolkit.svg'

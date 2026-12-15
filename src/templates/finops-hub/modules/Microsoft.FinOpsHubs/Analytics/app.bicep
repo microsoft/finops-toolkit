@@ -28,6 +28,12 @@ param core CoreMetadata
 @maxLength(22)
 param clusterName string = ''
 
+@description('Optional. Enable disk encryption on the Azure Data Explorer cluster. Default: false.')
+param enableDataExplorerDiskEncryption bool = false
+
+@description('Optional. Enable double encryption on the Azure Data Explorer cluster. Can only be enabled during cluster creation. Default: false.')
+param enableDataExplorerDoubleEncryption bool = false
+
 // https://learn.microsoft.com/azure/templates/microsoft.kusto/clusters?pivots=deployment-language-bicep#azuresku
 @description('Optional. Name of the Azure Data Explorer SKU. Default: "Dev(No SLA)_Standard_E2a_v4".')
 @allowed([
@@ -111,8 +117,8 @@ param clusterCapacity int = 1
 @description('Optional. Microsoft Fabric eventhouse query URI. Default: "" (do not use).')
 param fabricQueryUri string = ''
 
-@description('Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., Trial = 1, F2 = 2, F64 = 64). This is used to manage parallelization in data pipelines. If you change capacity, please redeploy the template. Allowed values: 1 for the Fabric trial and 2-2048 based on the assigned Fabric capacity (e.g., F2-F2048). Default: 2.')
-@minValue(1)
+@description('Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., F0 = 0, Trial = 1, F2 = 2, F64 = 64). This is used to manage parallelization in data pipelines. If you change capacity, please redeploy the template. Allowed values: 0 for an F0 capacity with on-demand billing, 1 for the Fabric trial, and 2-2048 based on the assigned Fabric capacity (e.g., F2-F2048). Default: 2.')
+@minValue(0)
 @maxValue(2048)
 param fabricCapacityUnits int = 2
 
@@ -141,6 +147,13 @@ var ftkReleaseUri = indexOf(finOpsToolkitVersion, '-dev') != -1
 
 var useFabric = !empty(fabricQueryUri)
 var useAzure = !useFabric && !empty(clusterName)
+
+var diskEncryptionProperties = !enableDataExplorerDiskEncryption ? {} : {
+  enableDiskEncryption: true
+}
+var doubleEncryptionProperties = !enableDataExplorerDoubleEncryption ? {} : {
+  enableDoubleEncryption: true
+}
 
 // cSpell:ignore ftkver, privatelink
 var dataExplorerDnsSuffixLookup = {
@@ -219,8 +232,9 @@ var ingestionCapacity = {
   Standard_L32s_v3: 32
 }
 
+// F0 (on-demand billing) has no provisioned CUs, so use the same concurrency as F2
 var dataExplorerIngestionCapacity = useFabric
-  ? fabricCapacityUnits
+  ? (fabricCapacityUnits == 0 ? 2 : fabricCapacityUnits)
   : (!useAzure ? 1 : ingestionCapacity[?clusterSku] ?? 1)
 
 // WORKAROUND: Direct property access fails on cluster updates due to ARM bug
@@ -306,6 +320,8 @@ resource cluster 'Microsoft.Kusto/clusters@2023-08-15' = if (useAzure) {
   }
   properties: {
     enableStreamingIngest: true
+    ...diskEncryptionProperties
+    ...doubleEncryptionProperties
     enableAutoStop: false
     publicNetworkAccess: app.hub.options.privateRouting ? 'Disabled' : 'Enabled'
     // TODO: Figure out why this is breaking upgrades
@@ -481,8 +497,12 @@ resource dataExplorerPrivateDnsZoneLink 'Microsoft.Network/privateDnsZones/virtu
 }
 
 // Private endpoint
+// Kusto rejects concurrent cluster writes with ServiceIsInMaintenance, so private endpoint changes wait for the database scripts
 resource dataExplorerEndpoint 'Microsoft.Network/privateEndpoints@2023-11-01' = if (useAzure && app.hub.options.privateRouting) {
   name: '${cluster.name}-ep'
+  dependsOn: [
+    hub_LatestScripts
+  ]
   location: app.hub.location
   tags: union(app.tags, app.hub.tagsByResource[?'Microsoft.Network/privateEndpoints'] ?? {})
   properties: {
@@ -546,6 +566,9 @@ resource dataFactoryVNet 'Microsoft.DataFactory/factories/managedVirtualNetworks
 
   resource dataExplorerManagedPrivateEndpoint 'managedPrivateEndpoints' = {
     name: HUB_DATA_EXPLORER
+    dependsOn: [
+      dataExplorerEndpoint
+    ]
     properties: {
       name: HUB_DATA_EXPLORER
       groupId: 'cluster'
@@ -945,8 +968,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -980,8 +1003,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1012,8 +1035,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1043,8 +1066,8 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
@@ -1074,15 +1097,77 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     ]
                     policy: {
                       timeout: '0.12:00:00'
-                      retry: 0
-                      retryIntervalInSeconds: 30
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
                       secureOutput: false
                       secureInput: false
                     }
                     userProperties: []
                     typeProperties: {
-                      command: '.set-or-replace Services <| externaldata(x_ConsumedService: string, x_ResourceType: string, ServiceName: string, ServiceCategory: string, ServiceSubcategory: string, PublisherName: string, x_PublisherCategory: string, x_Environment: string, x_ServiceModel: string)[@"${ftkReleaseUri}/Services.csv"] with (format="csv", ignoreFirstRecord=true)'
+                      command: '.set-or-replace Services <| externaldata(x_ConsumedService: string, x_ResourceType: string, ServiceName: string, ServiceCategory: string, ServiceSubcategory: string, PublisherName: string, x_PublisherCategory: string, x_Environment: string, x_ServiceModel: string, x_SkuMeterCategory: string)[@"${ftkReleaseUri}/Services.csv"] with (format="csv", ignoreFirstRecord=true)'
                       commandTimeout: '00:20:00'
+                    }
+                    linkedServiceName: {
+                      referenceName: linkedService_dataExplorer.name
+                      type: 'LinkedServiceReference'
+                      parameters: {
+                        database: INGESTION_DB  // Do not use dynamic reference since that won't work with Fabric
+                      }
+                    }
+                  }
+                  { // Update InstanceSizeFlexibility in ADX
+                    name: 'Update InstanceSizeFlexibility in ADX'
+                    type: 'AzureDataExplorerCommand'
+                    dependsOn: [
+                      {
+                        activity: 'Update Services in ADX'
+                        dependencyConditions: [
+                          'Succeeded'
+                        ]
+                      }
+                    ]
+                    policy: {
+                      timeout: '0.12:00:00'
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      command: '.set-or-replace InstanceSizeFlexibility <| externaldata(InstanceSizeFlexibilityGroup: string, ArmSkuName: string, Ratio: real)[@"${ftkReleaseUri}/InstanceSizeFlexibility.csv"] with (format="csv", ignoreFirstRecord=true)'
+                      commandTimeout: '00:20:00'
+                    }
+                    linkedServiceName: {
+                      referenceName: linkedService_dataExplorer.name
+                      type: 'LinkedServiceReference'
+                      parameters: {
+                        database: INGESTION_DB  // Do not use dynamic reference since that won't work with Fabric
+                      }
+                    }
+                  }
+                  { // Update CommitmentDiscountEligibility in ADX
+                    name: 'Update CommitmentDiscountEligibility in ADX'
+                    type: 'AzureDataExplorerCommand'
+                    dependsOn: [
+                      {
+                        activity: 'Update InstanceSizeFlexibility in ADX'
+                        dependencyConditions: [
+                          'Succeeded'
+                        ]
+                      }
+                    ]
+                    policy: {
+                      timeout: '0.12:00:00'
+                      retry: 3  // Another ingestion can take the capacity after the check (#2480)
+                      retryIntervalInSeconds: 120
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      command: '.set-or-replace CommitmentDiscountEligibility <| externaldata(MeterId: string, x_CommitmentDiscountSpendEligibility: string, x_CommitmentDiscountUsageEligibility: string)[@"${ftkReleaseUri}/CommitmentDiscountEligibility.csv"] with (format="csv", ignoreFirstRecord=true)'
+                      commandTimeout: '00:30:00'
                     }
                     linkedServiceName: {
                       referenceName: linkedService_dataExplorer.name
@@ -1097,7 +1182,7 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                     type: 'SetVariable'
                     dependsOn: [
                       {
-                        activity: 'Update Services in ADX'
+                        activity: 'Update CommitmentDiscountEligibility in ADX'
                         dependencyConditions: [
                           'Succeeded'
                         ]
@@ -1137,8 +1222,61 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
                 value: false
               }
             }
+            { // Set Initialization Failed
+              name: 'Set Initialization Failed'
+              type: 'SetVariable'
+              dependsOn: [
+                {
+                  activity: 'Abort On Error'
+                  dependencyConditions: [
+                    'Succeeded'
+                  ]
+                }
+              ]
+              policy: {
+                secureOutput: false
+                secureInput: false
+              }
+              userProperties: []
+              typeProperties: {
+                variableName: 'initializationFailed'
+                value: true
+              }
+            }
           ]
           timeout: '0.02:00:00'
+        }
+      }
+      { // If Initialization Failed
+        // Abort On Error ends the loop without failing it, so the failure is raised here.
+        name: 'If Initialization Failed'
+        type: 'IfCondition'
+        dependsOn: [
+          {
+            activity: 'Until Capacity Is Available'
+            dependencyConditions: [
+              'Succeeded'
+            ]
+          }
+        ]
+        userProperties: []
+        typeProperties: {
+          expression: {
+            value: '@variables(\'initializationFailed\')'
+            type: 'Expression'
+          }
+          ifTrueActivities: [
+            { // Initialization Failed Error
+              name: 'Initialization Failed Error'
+              type: 'Fail'
+              dependsOn: []
+              userProperties: []
+              typeProperties: {
+                message: 'Hub initialization failed because a Data Explorer command in this pipeline run failed. Hub settings or open data tables might be missing. Check the failed activity in this pipeline run for the error, then re-run this pipeline. If you continue to see this error, please report an issue at https://aka.ms/ftk/ideas.'
+                errorCode: 'HubInitializationFailed'
+              }
+            }
+          ]
         }
       }
       { // Timeout Error
@@ -1173,6 +1311,10 @@ resource pipeline_InitializeHub 'Microsoft.DataFactory/factories/pipelines@2018-
       tryAgain: {
         type: 'Boolean'
         defaultValue: true
+      }
+      initializationFailed: {
+        type: 'Boolean'
+        defaultValue: false
       }
     }
   }
@@ -1694,6 +1836,7 @@ resource pipeline_ExecuteIngestionETL 'Microsoft.DataFactory/factories/pipelines
             }
           }
           fieldList: [
+            'exists'
             'childItems'
           ]
           storeSettings: {
@@ -1720,7 +1863,7 @@ resource pipeline_ExecuteIngestionETL 'Microsoft.DataFactory/factories/pipelines
         userProperties: []
         typeProperties: {
           items: {
-            value: '@if(contains(activity(\'Get Existing Parquet Files\').output, \'childItems\'), activity(\'Get Existing Parquet Files\').output.childItems, json(\'[]\'))'
+            value: '@if(and(activity(\'Get Existing Parquet Files\').output.exists, contains(activity(\'Get Existing Parquet Files\').output, \'childItems\')), activity(\'Get Existing Parquet Files\').output.childItems, json(\'[]\'))'
             type: 'Expression'
           }
           condition: {

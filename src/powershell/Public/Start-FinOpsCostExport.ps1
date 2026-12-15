@@ -9,7 +9,7 @@
     The Start-FinOpsCostExport command runs a Cost Management export for the most recent period using the Run API.
 
     This command has been tested with the following API versions:
-    - 2025-03-01 (default) – Enables FocusCost and other datasets.
+    - 2025-03-01 (default) – GA version for FocusCost and other datasets.
     - 2023-07-01-preview
     - 2023-08-01
     - 2023-03-01
@@ -21,13 +21,13 @@
     Optional. Resource ID of the scope to export data for. If empty, defaults to current subscription context.
 
     .PARAMETER StartDate
-    Optional. Day to start pulling the data for. If not set, the export will use the dates defined in the export configuration.
+    Optional. Day to start pulling the data for. Interpreted as a UTC calendar date, so the day you specify is the day that gets exported, regardless of your local time zone. If not set, the export uses the dates defined in the export configuration.
 
     .PARAMETER EndDate
-    Optional. Last day to pull data for. If not set and -StartDate is set, -EndDate will use the last day of the month. If not set and -StartDate is not set, the export will use the dates defined in the export configuration.
+    Optional. Last day to pull data for. Interpreted as a UTC calendar date, so the day you specify is the day that gets exported, regardless of your local time zone. If not set and -StartDate is set, -EndDate uses the last day of the month. If not set and -StartDate isn't set, the export uses the dates defined in the export configuration.
 
     .PARAMETER Backfill
-    Optional. Number of months to export the data for. Make note of throttling (429) errors. This is only run once. Failed exports are not re-attempted. Default = 0.
+    Optional. Number of months to export the data for. Make note of throttling (429) errors. It only runs once. Failed exports aren't reattempted. Default = 0.
 
     .PARAMETER ApiVersion
     Optional. API version to use when calling the Cost Management Exports API. Default = 2025-03-01.
@@ -35,16 +35,26 @@
     .EXAMPLE
     Start-FinopsCostExport -Name 'CostExport'
 
+    ### Export configured period
     Runs an export called 'CostExport' for the configured period on the subscription configured in Get-AzContext.
 
     .EXAMPLE
-    Start-FinopsCostExport -Scope '/providers/Microsoft.Billing/billingAccounts/1234' -Name 'CostExport' -StartDate '2023-01-01' -EndDate '2023-12-31'
+    Start-FinopsCostExport `
+        -Scope '/providers/Microsoft.Billing/billingAccounts/1234' `
+        -Name 'CostExport' `
+        -StartDate '2023-01-01' `
+        -EndDate '2023-12-31'
 
+    ### Export specific dates
     Runs an export called 'CostExport' for a specific date range on the 1234 billing account.
 
     .EXAMPLE
-    Start-FinopsCostExport -Scope '/providers/Microsoft.Billing/billingAccounts/1234/billingProfiles/5678' -Name 'CostExport' -Backfill 12
+    Start-FinopsCostExport `
+        -Scope '/providers/Microsoft.Billing/billingAccounts/1234/billingProfiles/5678' `
+        -Name 'CostExport' `
+        -Backfill 12
 
+    ### Backfill export
     Runs an export called 'CostExport' for the previous 12 months on the 5678 billing profile.
 
     .LINK
@@ -91,6 +101,19 @@ function Start-FinOpsCostExport
 
     $runpath = "$($export.Id)/run?api-version=$ApiVersion"
 
+    # -StartDate and -EndDate are calendar dates, not instants. Cost Management export periods
+    # are UTC and day-granular, so keep the day the caller named and tag it as UTC. Converting
+    # with ToUniversalTime() would move the period back a day for every caller east of UTC,
+    # where local midnight falls on the previous UTC day.
+    if ($StartDate)
+    {
+        $StartDate = [datetime]::SpecifyKind($StartDate.Date, [DateTimeKind]::Utc)
+    }
+    if ($EndDate)
+    {
+        $EndDate = [datetime]::SpecifyKind($EndDate.Date, [DateTimeKind]::Utc)
+    }
+
     # Set start date if using -Backfill
     if ($Backfill -gt 0)
     {
@@ -99,33 +122,33 @@ function Start-FinOpsCostExport
         # If -StartDate is not set, assume the current month
         if (-not $StartDate)
         {
-            $StartDate = (Get-Date -Day 1 -Hour 0 -Minute 0 -Second 0 -Millisecond 0).ToUniversalTime().Date
+            $utcToday = (Get-Date).ToUniversalTime().Date
+            $StartDate = $utcToday.AddDays(1 - $utcToday.Day)
         }
 
         # If -EndDate is not set, assume 1 month
         if (-not $EndDate)
         {
-            $EndDate = $StartDate.AddMonths(1).AddMilliseconds(-1)
+            $EndDate = $StartDate.AddMonths(1).AddDays(-1)
         }
 
         # Move start date to account for the backfill period
         $StartDate = $StartDate.AddMonths($Backfill * -1)
-        Write-Verbose "Backfill $Backfill months = $($StartDate.ToUniversalTime().ToString('yyyy-MM-dd"T"HH:mm:ss"Z"')) to $($EndDate.ToUniversalTime().ToString('yyyy-MM-dd"T"HH:mm:ss"Z"'))"
+        Write-Verbose "Backfill $Backfill months = $($StartDate.ToString('yyyy-MM-dd"T"HH:mm:ss"Z"')) to $($EndDate.ToString('yyyy-MM-dd"T"HH:mm:ss"Z"'))"
     }
 
     # Remove time + set end date
     if ($StartDate)
     {
-        $StartDate = $StartDate.ToUniversalTime().Date
         if ($EndDate)
         {
-            $EndDate = $EndDate.ToUniversalTime().Date
+            $EndDate = $EndDate.Date
         }
         else
         {
-            $EndDate = $StartDate.ToUniversalTime().Date.AddMonths(1).AddDays(-1)
+            $EndDate = $StartDate.AddMonths(1).AddDays(-1)
         }
-        Write-Verbose "Updated dates = $($StartDate.ToUniversalTime().ToString('yyyy-MM-dd"T"HH:mm:ss"Z"')) to $($EndDate.ToUniversalTime().ToString('yyyy-MM-dd"T"HH:mm:ss"Z"'))"
+        Write-Verbose "Updated dates = $($StartDate.ToString('yyyy-MM-dd"T"HH:mm:ss"Z"')) to $($EndDate.ToString('yyyy-MM-dd"T"HH:mm:ss"Z"'))"
     }
 
     # Start measuring progress

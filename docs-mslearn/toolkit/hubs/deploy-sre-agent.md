@@ -21,7 +21,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
 - The release ZIP and its SHA-256 checksum. Until FinOps toolkit v16 is released, use the interim preview release at [Azure SRE Agent (v16 preview)](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview):
   - **Archive URI:** `https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`
-  - **SHA-256 checksum:** `b5378469a27b858c934bf9729ff51b5cf4a9ad08b779397d966435a531fe11c0`
+  - **SHA-256 checksum:** `f3364f4acee23e843a68f993837cd240cb6112d6e2456756ae25fa4f645f063a`
 - For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer, with configured scopes and ingested cost data. Gather the cluster URI ending in `/Hub` and the cluster's resource group name.
 
 > [!NOTE]
@@ -38,7 +38,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 4. For **FinOps hubs**, enter the Data Explorer Hub database URI and the resource group that contains the cluster.
 5. Enter the target resource groups the agent can observe.
-6. Enter the release ZIP URI (`https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`) and its SHA-256 checksum (`b5378469a27b858c934bf9729ff51b5cf4a9ad08b779397d966435a531fe11c0`).
+6. Enter the release ZIP URI (`https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`) and its SHA-256 checksum (`f3364f4acee23e843a68f993837cd240cb6112d6e2456756ae25fa4f645f063a`).
 7. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
 8. Review and create the deployment.
 

@@ -3,7 +3,7 @@ title: FinOps hubs data processing
 description: Learn how FinOps hubs process data, including scope setup, data normalization, and optimization, to enhance cost management and analysis.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 12/14/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -54,6 +54,7 @@ The following diagram depicts the end-to-end data ingestion process within FinOp
    4. After ingestion, the **ingestion_ETL_dataExplorer** pipeline performs some cleanup, including purging data in the final table that is past the data retention period.
       - As of 0.7, Data Explorer applies data retention in raw tables while data retention in final tables is applied by the ingestion pipeline. If data ingestion stops, historical data isn't purged.
       - Data retention can be configured during the template deployment or manually in the **config/settings.json** file in storage.
+      - When you redeploy or upgrade a hub, retention parameters you don't specify keep their current values in **config/settings.json**. New hubs use the default values. In the Azure portal, values left at the default keep the current settings. To set a value back to the default on an existing hub, edit **config/settings.json** or specify the value with [Deploy-FinOpsHub](../powershell/hubs/deploy-finopshub.md). Data Explorer raw table retention from **config/settings.json** is applied on the next deployment.
 6. (Optional) The **queries_DailySchedule** trigger runs the **queries_ExecuteETL** pipeline once per day to query Azure Resource Graph for additional recommendations and saves results to the **ingestion/Recommendations** folder. [Learn more](#azure-resource-graph-recommendations).
 7. Reports and other tools like Power BI read data from Data Explorer or the **ingestion** container.
    - Data in Data Explorer can be read from the **Hub** database.
@@ -183,12 +184,17 @@ Transforms:
     - `x_CommitmentDiscountPercent`
     - `x_TotalDiscountPercent`
   - Added `x_SourceValues` to track data changes during ingestion.
+- v15+:
+  - Select the highest on-demand price when duplicate price rows collapse under a single reservation price lookup key, so commitment discount savings aren't understated.
+  - Only recompute `ContractedCost` when it differs beyond a null-safe tolerance, avoiding no-op rewrites that polluted the `x_SourceValues` audit trail.
+  - Enrich dimensions (`PricingUnits`, `Regions`, `ResourceTypes`, `Services`) with `lookup` instead of `join`.
+  - Deduplicate the `Services` mapping per resource type to prevent cost row fan-out.
 
 ### Price data transforms
 
 Supported datasets:
 
-- Microsoft PriceSheet: `2023-05-01` (EA and MCA)
+- Microsoft PriceSheet: `2023-05-01` (EA and MCA), `2024-08-01` (MCA only), `2026-10-01` (EA and MCA)
 
 Transforms:
 
@@ -217,6 +223,17 @@ Transforms:
     - Renamed `x_SkuMeterName` to `SkuMeter`.
   - Implemented the following columns when not set by Cost Management:
     - `CommitmentDiscountUnit`
+- v15+:
+  - Fix `x_CommitmentDiscountSpendEligibility` and `x_CommitmentDiscountUsageEligibility` values. Prices ingested before upgrading keep the old values until they're re-ingested.
+- v16+:
+  - Added support for the MCA `2024-08-01` price sheet schema, which replaces `discount` and `includedQuantity` with `productOrderName` ([#2311](https://github.com/microsoft/finops-toolkit/issues/2311)).
+    - Added `x_SkuOrderName` from `productOrderName`, matching the `ProductOrderName` -> `x_SkuOrderName` mapping already used for cost details.
+    - EA doesn't have a `2024-08-01` version.
+  - Added support for the EA and MCA `2026-10-01` price sheet schemas, which add `priceFactors` and Flex Plan prices (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`).
+    - `priceFactors` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FOCUS 1.2 schema compatible.
+    - Flex Plan price rows (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`) are ingested as-is. They have an empty `ChargeCategory`, no commitment discount type, and a `SkuPriceIdv2` that starts with `XX`. They are not used to enrich costs.
+    - Managed exports now use the `2026-10-01` price sheet version.
+  - `x_SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration, like the purchase quantity that pre-purchase plans report as their term. Before, these values were stored as -1.
 
 ### Recommendation data transforms
 
@@ -233,6 +250,9 @@ Transforms:
     - Doesn't change the underlying values, which may differ across EA and MCA.
   - Add `x_SourceName`, `x_SourceProvider`, `x_SourceType`, and `x_SourceVersion` to identify the original ingested dataset.
   - Preserve incoming `x_RecommendationDetails` from HubsRecommendations queries (contains recommendation metadata like provider, solution, type ID, and resource type).
+- v16+:
+  - `x_RecommendationDetails.SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration. Before, these values were stored as -1.
+  - Added `x_RecommendationDetails.SkuTermText` with the original `Term` value.
 
 ### Transaction data transforms
 
@@ -250,6 +270,8 @@ Transforms:
 - v12+:
   - Align column names to FOCUS 1.2:
     - Renamed `x_InvoiceId` to `InvoiceId`.
+- v16+:
+  - `x_SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration. Before, these values were stored as -1.
 
 ### Commitment discount usage data transforms
 
@@ -351,7 +373,7 @@ To ingest CSV file from Cost Management exports, save files in a specific folder
 <a name="datasets"></a>FinOps hubs support the following dataset types, versions, and API versions:
 
 - FocusCost: `1.2-preview`, `1.0r2`, `1.0`, `1.0-preview(v1)`
-- PriceSheet: `2023-05-01`
+- PriceSheet: `2023-05-01` (EA and MCA), `2024-08-01` (MCA only), `2026-10-01` (EA and MCA)
 - ReservationDetails: `2023-03-01`
 - ReservationRecommendations: `2023-05-01`
 - ReservationTransactions: `2023-05-01`

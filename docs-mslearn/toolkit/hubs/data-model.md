@@ -3,7 +3,7 @@ title: FinOps hubs data model
 description: Learn about the tables and functions available in FinOps hubs to build your own queries, reports, and dashboards.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 12/14/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -473,6 +473,14 @@ Examples:
 
 <br>
 
+## InstanceSizeFlexibility table
+
+The **InstanceSizeFlexibility** table in Power BI and Data Explorer is populated from the [Instance size flexibility open data file](../open-data.md#instance-size-flexibility). This table is used to identify reservation-eligible SKUs that share instance size flexibility with a purchased reservation.
+
+In Data Explorer, use the **InstanceSizeFlexibility()** function in the Hub database. It returns the **InstanceSizeFlexibilityGroup**, **ArmSkuName**, and **Ratio** columns from the open data file. **ArmSkuName** keeps its published casing, so use `=~` or normalize the casing on both sides before you use it in a `lookup` or `join`.
+
+<br>
+
 ## ManagementGroups table
 
 The **ManagementGroups** table in Power BI reports that queries Azure management groups from Azure Resource Graph.
@@ -533,12 +541,12 @@ parse_resourceid('/subscriptions/###/resourceGroups/foo/providers/Microsoft.Comp
 
 ```json
 {
-    "ResourceId": "/subscriptions/###/resourceGroups/foo/providers/Microsoft.Compute/virtualMachines/bar",
-    "ResourceName": "bar",
-    "SubAccountId": "###",
-    "x_ResourceGroupName": "foo",
-    "x_ResourceProvider": "Microsoft.Compute",
-    "x_ResourceType": "microsoft.compute/virtualmachines"
+  "ResourceId": "/subscriptions/###/resourceGroups/foo/providers/Microsoft.Compute/virtualMachines/bar",
+  "ResourceName": "bar",
+  "SubAccountId": "###",
+  "x_ResourceGroupName": "foo",
+  "x_ResourceProvider": "Microsoft.Compute",
+  "x_ResourceType": "microsoft.compute/virtualmachines"
 }
 ```
 
@@ -547,11 +555,6 @@ parse_resourceid('/subscriptions/###/resourceGroups/foo/providers/Microsoft.Comp
 ## percent() KQL function
 
 The **percent(table: (Count: long))** function in Data Explorer calculates the percentage of each record based on a required Count column.
-
-{
-    let total = todouble(toscalar(t | summarize sum(Count)));
-    percentOfTotal(t, total)
-}
 
 <br>
 
@@ -575,12 +578,12 @@ Examples:
 
 ## plusminus() KQL function
 
-The ****plusminus KQL function in Data Explorer a +/- sign based on the direction of the number.
-plusminus(val: string)
-{
-    let neg = substring(val, 0, 1) == '-';
-    iff(neg, val, strcat('+', val))
-}
+The **plusminus()** KQL function in Data Explorer returns a +/- sign based on the direction of the number.
+
+Examples:
+
+- `plusminus(0.5)` = "+0.5"
+- `plusminus(-0.5)` = "-0.5"
 
 <br>
 
@@ -672,6 +675,7 @@ Columns in the **Prices** managed dataset include:
 | x_SkuRegion                          | String    | Source: Microsoft.                                |
 | x_SkuServiceFamily                   | String    | Source: Microsoft.                                |
 | x_SkuOfferId                         | String    | Source: Microsoft, EA only.                       |
+| x_SkuOrderName                       | String    | Source: Microsoft, MCA 2024-08-01+ only.          |
 | x_SkuPartNumber                      | String    | Source: Microsoft, EA only.                       |
 | x_SkuTerm                            | Int       | Source: Microsoft.                                |
 | x_SkuTier                            | Real      | Source: Microsoft, MCA only.                      |
@@ -747,7 +751,7 @@ Columns in the **Recommendations** managed dataset include:
 | x_SourceType                | String   | Source: Hubs add-on.                                          |
 | x_SourceVersion             | String   | Source: Hubs add-on.                                          |
 
-The **x_RecommendationDetails** column is a dynamic object that contains source-specific metadata. For Cost Management reservation recommendations, it includes commitment discount details like scope, term, SKU, and region. For hubs recommendations, it includes the recommendation provider, solution, type ID, resource type, and any additional properties from the query.
+The **x_RecommendationDetails** column is a dynamic object that contains source-specific metadata. For Cost Management reservation recommendations, it includes commitment discount details like scope, term (`SkuTerm` in months and `SkuTermText` with the original value), SKU, and region. For hubs recommendations, it includes the recommendation provider, solution, type ID, resource type, and any additional properties from the query.
 
 <br>
 
