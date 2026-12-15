@@ -96,34 +96,19 @@
           },
           {
             "name": "finopsHubResourceGroupName",
-            "type": "Microsoft.Common.TextBox",
+            "type": "Microsoft.Solutions.ResourceSelector",
             "label": "FinOps hub resource group",
-            "toolTip": "Resource group containing the FinOps hub Data Explorer cluster.",
+            "toolTip": "Select the resource group containing the FinOps hub Data Explorer cluster.",
+            "resourceType": "Microsoft.Resources/resourceGroups",
+            "options": {
+              "filter": {
+                "subscription": "onBasics"
+              }
+            },
             "constraints": {
-              "required": true,
-              "regex": "^[-\\w._()]{1,90}$",
-              "validationMessage": "Enter the resource group name, for example finops-hubs-prod."
+              "required": true
             },
             "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
-          },
-          {
-            "name": "enableTargetResourceGroups",
-            "type": "Microsoft.Common.CheckBox",
-            "label": "Monitor other resource groups",
-            "toolTip": "Grant the agent access to the resource groups you select.",
-            "defaultValue": false
-          },
-          {
-            "name": "targetResourceGroupNames",
-            "type": "Microsoft.Common.TextBox",
-            "label": "Target resource groups",
-            "toolTip": "Resource groups the agent can observe. Separate multiple names with commas, no spaces.",
-            "constraints": {
-              "required": true,
-              "regex": "^[a-zA-Z0-9][a-zA-Z0-9._()-]*(,[a-zA-Z0-9][a-zA-Z0-9._()-]*)*$",
-              "validationMessage": "Enter resource group names separated by commas, for example finops-hubs-prod,finops-hubs-dev."
-            },
-            "visible": "[steps('configuration').enableTargetResourceGroups]"
           },
           {
             "name": "enableDefaultTelemetry",
@@ -140,8 +125,7 @@
       "location": "[location()]",
       "costSourceMode": "[steps('configuration').costSourceMode]",
       "finopsHubClusterUri": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubClusterUri, '')]",
-      "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), coalesce(steps('configuration').finopsHubResourceGroupName, ''), '')]",
-      "targetResourceGroups": "[if(steps('configuration').enableTargetResourceGroups, split(steps('configuration').targetResourceGroupNames, ','), parse('[]'))]",
+      "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubResourceGroupName.name, '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
   }
