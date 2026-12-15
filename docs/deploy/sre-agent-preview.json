@@ -1,11 +1,11 @@
 {
-  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "3679726802984661574"
+      "templateHash": "13678686946864126679"
     }
   },
   "parameters": {
@@ -13,12 +13,6 @@
       "type": "string",
       "metadata": {
         "description": "Required. Agent name (lowercase, no spaces)."
-      }
-    },
-    "agentResourceGroupName": {
-      "type": "string",
-      "metadata": {
-        "description": "Required. Resource group that holds the agent + its identity + LAW + App Insights. Separate from the RGs the agent monitors."
       }
     },
     "costSourceMode": {
@@ -43,21 +37,6 @@
       "defaultValue": "",
       "metadata": {
         "description": "Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster."
-      }
-    },
-    "recipeArchiveUri": {
-      "type": "string",
-      "minLength": 9,
-      "metadata": {
-        "description": "Required. HTTPS URI for the versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh."
-      }
-    },
-    "recipeArchiveSha256": {
-      "type": "string",
-      "minLength": 64,
-      "maxLength": 64,
-      "metadata": {
-        "description": "Required. SHA-256 of the release ZIP."
       }
     },
     "location": {
@@ -257,11 +236,16 @@
   },
   "variables": {
     "$fxv#0": "16.0-dev\n",
+    "$fxv#1": {
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip",
+      "sha256": "573daf13587fd2badbede0fb381dee9e576d110040dafdb14383c6f3d532c6b3"
+    },
     "subscriptionId": "[subscription().subscriptionId]",
-    "suffix": "[uniqueString(variables('subscriptionId'), parameters('agentResourceGroupName'), parameters('agentName'))]",
+    "agentResourceGroupName": "[resourceGroup().name]",
+    "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
     "finOpsToolkitVersion": "[trim(variables('$fxv#0'))]",
-    "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
+    "recipe": "[variables('$fxv#1')]",
     "finopsHubConnector": {
       "name": "finops-hub-kusto",
       "properties": {
@@ -277,11 +261,10 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2022-09-01",
       "name": "[format('pid-{0}-{1}', variables('telemetryId'), uniqueString(deployment().name, parameters('location')))]",
-      "location": "[parameters('location')]",
       "properties": {
         "mode": "Incremental",
         "template": {
-          "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
@@ -294,16 +277,9 @@
       }
     },
     {
-      "type": "Microsoft.Resources/resourceGroups",
-      "apiVersion": "2021-04-01",
-      "name": "[parameters('agentResourceGroupName')]",
-      "location": "[parameters('location')]"
-    },
-    {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('core-{0}', uniqueString(deployment().name))]",
-      "resourceGroup": "[parameters('agentResourceGroupName')]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -827,16 +803,12 @@
             }
           }
         }
-      },
-      "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', parameters('agentResourceGroupName'))]"
-      ]
+      }
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('ext-{0}', uniqueString(deployment().name))]",
-      "resourceGroup": "[parameters('agentResourceGroupName')]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -939,8 +911,7 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', parameters('agentResourceGroupName'))]"
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]"
       ]
     },
     {
@@ -960,7 +931,7 @@
             "value": "[split(split(parameters('finopsHubClusterUri'), '/')[2], '.')[0]]"
           },
           "principalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"
           }
         },
         "template": {
@@ -1010,7 +981,7 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]"
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]"
       ]
     },
     {
@@ -1018,7 +989,6 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('apply-native-{0}', uniqueString(deployment().name))]",
-      "resourceGroup": "[parameters('agentResourceGroupName')]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1035,10 +1005,10 @@
             "value": "[variables('suffix')]"
           },
           "recipeArchiveUri": {
-            "value": "[variables('validatedRecipeArchiveUri')]"
+            "value": "[variables('recipe').uri]"
           },
           "recipeArchiveSha256": {
-            "value": "[parameters('recipeArchiveSha256')]"
+            "value": "[variables('recipe').sha256]"
           },
           "costSourceMode": {
             "value": "[parameters('costSourceMode')]"
@@ -1216,9 +1186,8 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', parameters('agentResourceGroupName'))]"
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]"
       ]
     },
     {
@@ -1226,7 +1195,6 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('apply-hub-{0}', uniqueString(deployment().name))]",
-      "resourceGroup": "[parameters('agentResourceGroupName')]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1243,10 +1211,10 @@
             "value": "[variables('suffix')]"
           },
           "recipeArchiveUri": {
-            "value": "[variables('validatedRecipeArchiveUri')]"
+            "value": "[variables('recipe').uri]"
           },
           "recipeArchiveSha256": {
-            "value": "[parameters('recipeArchiveSha256')]"
+            "value": "[variables('recipe').sha256]"
           },
           "costSourceMode": {
             "value": "[parameters('costSourceMode')]"
@@ -1424,45 +1392,44 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), parameters('finopsHubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', parameters('agentResourceGroupName'))]"
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), parameters('finopsHubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
       ]
     }
   ],
   "outputs": {
     "agentId": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentId.value]"
     },
     "agentDataPlaneUrl": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentDataPlaneUrl.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentDataPlaneUrl.value]"
     },
     "managedIdentityId": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.managedIdentityId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.managedIdentityId.value]"
     },
     "applyIdentityId": {
       "type": "string",
-      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value)]"
+      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(resourceId('Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value, reference(resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value)]"
     },
     "applyRoleAssignmentIds": {
       "type": "array",
-      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value)]"
+      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(resourceId('Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value, reference(resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value)]"
     },
     "lawId": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('agentResourceGroupName')), 'Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.lawId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.lawId.value]"
     },
     "agentPortalUrl": {
       "type": "string",
-      "value": "[format('https://sre.azure.com/#/agent/{0}/{1}/{2}', subscription().subscriptionId, parameters('agentResourceGroupName'), parameters('agentName'))]"
+      "value": "[format('https://sre.azure.com/#/agent/{0}/{1}/{2}', subscription().subscriptionId, variables('agentResourceGroupName'), parameters('agentName'))]"
     },
     "resourceGroupPortalUrl": {
       "type": "string",
-      "value": "[format('https://portal.azure.com/#@/resource/subscriptions/{0}/resourceGroups/{1}/overview', subscription().subscriptionId, parameters('agentResourceGroupName'))]"
+      "value": "[format('https://portal.azure.com/#@/resource/subscriptions/{0}/resourceGroups/{1}/overview', subscription().subscriptionId, variables('agentResourceGroupName'))]"
     }
   }
 }

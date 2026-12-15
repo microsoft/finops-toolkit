@@ -5,6 +5,9 @@
   "parameters": {
     "config": {
       "basics": {
+        "resourceGroup": {
+          "allowExisting": true
+        },
         "location": {
           "label": "Location",
           "toolTip": "Select a supported Azure SRE Agent region.",
@@ -44,14 +47,6 @@
     },
     "basics": [
       {
-        "name": "resourceGroupsApi",
-        "type": "Microsoft.Solutions.ArmApiControl",
-        "request": {
-          "method": "GET",
-          "path": "[concat(subscription().id, '/resourcegroups?api-version=2021-04-01')]"
-        }
-      },
-      {
         "name": "agentName",
         "type": "Microsoft.Common.TextBox",
         "label": "Agent name",
@@ -61,50 +56,6 @@
           "regex": "^[a-z0-9][a-z0-9-]{1,54}[a-z0-9]$",
           "validationMessage": "Enter 3 to 56 lowercase letters, digits, or hyphens, beginning and ending with a letter or digit."
         }
-      },
-      {
-        "name": "agentResourceGroupMode",
-        "type": "Microsoft.Common.OptionsGroup",
-        "label": "Agent resource group",
-        "defaultValue": "Create new",
-        "toolTip": "Create a new resource group or select an existing one for the agent, managed identities, Log Analytics, and Application Insights.",
-        "constraints": {
-          "allowedValues": [
-            {
-              "label": "Create new",
-              "value": "new"
-            },
-            {
-              "label": "Use existing",
-              "value": "existing"
-            }
-          ],
-          "required": true
-        }
-      },
-      {
-        "name": "agentResourceGroupNameNew",
-        "type": "Microsoft.Common.TextBox",
-        "label": "New resource group name",
-        "toolTip": "Name of the new resource group for the agent, managed identities, Log Analytics, and Application Insights.",
-        "constraints": {
-          "required": true,
-          "regex": "^[a-zA-Z0-9._()\\-]{1,90}$",
-          "validationMessage": "Enter an Azure resource group name."
-        },
-        "visible": "[equals(basics('agentResourceGroupMode'), 'new')]"
-      },
-      {
-        "name": "agentResourceGroupNameExisting",
-        "type": "Microsoft.Common.DropDown",
-        "label": "Existing resource group",
-        "filter": true,
-        "toolTip": "Existing resource group for the agent, managed identities, Log Analytics, and Application Insights.",
-        "constraints": {
-          "allowedValues": "[map(coalesce(basics('resourceGroupsApi').value, parse('[]')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}')))]",
-          "required": true
-        },
-        "visible": "[equals(basics('agentResourceGroupMode'), 'existing')]"
       }
     ],
     "steps": [
@@ -145,50 +96,34 @@
           },
           {
             "name": "finopsHubResourceGroupName",
-            "type": "Microsoft.Common.DropDown",
+            "type": "Microsoft.Common.TextBox",
             "label": "FinOps hub resource group",
-            "filter": true,
             "toolTip": "Resource group containing the FinOps hub Data Explorer cluster.",
             "constraints": {
-              "allowedValues": "[map(coalesce(basics('resourceGroupsApi').value, parse('[]')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}')))]",
-              "required": true
+              "required": true,
+              "regex": "^[-\\w._()]{1,90}$",
+              "validationMessage": "Enter the resource group name, for example finops-hubs-prod."
             },
             "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
           },
           {
-            "name": "targetResourceGroups",
-            "type": "Microsoft.Common.DropDown",
+            "name": "enableTargetResourceGroups",
+            "type": "Microsoft.Common.CheckBox",
+            "label": "Monitor other resource groups",
+            "toolTip": "Grant the agent access to the resource groups you select.",
+            "defaultValue": false
+          },
+          {
+            "name": "targetResourceGroupNames",
+            "type": "Microsoft.Common.TextBox",
             "label": "Target resource groups",
-            "multiselect": true,
-            "selectAll": true,
-            "filter": true,
-            "toolTip": "Optional resource groups the agent can observe.",
-            "constraints": {
-              "allowedValues": "[map(coalesce(basics('resourceGroupsApi').value, parse('[]')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}')))]",
-              "required": false
-            }
-          },
-          {
-            "name": "recipeArchiveUri",
-            "type": "Microsoft.Common.TextBox",
-            "label": "Recipe archive URI",
-            "toolTip": "HTTPS URI for the versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.",
+            "toolTip": "Resource groups the agent can observe. Separate multiple names with commas, no spaces.",
             "constraints": {
               "required": true,
-              "regex": "^https://.+\\.zip$",
-              "validationMessage": "Enter the HTTPS URI of the release ZIP."
-            }
-          },
-          {
-            "name": "recipeArchiveSha256",
-            "type": "Microsoft.Common.TextBox",
-            "label": "Recipe archive SHA-256",
-            "toolTip": "SHA-256 checksum for the versioned release ZIP.",
-            "constraints": {
-              "required": true,
-              "regex": "^[a-fA-F0-9]{64}$",
-              "validationMessage": "Enter the 64-character SHA-256 checksum."
-            }
+              "regex": "^[a-zA-Z0-9][a-zA-Z0-9._()-]*(,[a-zA-Z0-9][a-zA-Z0-9._()-]*)*$",
+              "validationMessage": "Enter resource group names separated by commas, for example finops-hubs-prod,finops-hubs-dev."
+            },
+            "visible": "[steps('configuration').enableTargetResourceGroups]"
           },
           {
             "name": "enableDefaultTelemetry",
@@ -202,14 +137,11 @@
     ],
     "outputs": {
       "agentName": "[basics('agentName')]",
-      "agentResourceGroupName": "[if(equals(basics('agentResourceGroupMode'), 'new'), basics('agentResourceGroupNameNew'), basics('agentResourceGroupNameExisting'))]",
       "location": "[location()]",
       "costSourceMode": "[steps('configuration').costSourceMode]",
       "finopsHubClusterUri": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubClusterUri, '')]",
       "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), coalesce(steps('configuration').finopsHubResourceGroupName, ''), '')]",
-      "targetResourceGroups": "[coalesce(steps('configuration').targetResourceGroups, parse('[]'))]",
-      "recipeArchiveUri": "[steps('configuration').recipeArchiveUri]",
-      "recipeArchiveSha256": "[steps('configuration').recipeArchiveSha256]",
+      "targetResourceGroups": "[if(steps('configuration').enableTargetResourceGroups, split(steps('configuration').targetResourceGroupNames, ','), parse('[]'))]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
   }
