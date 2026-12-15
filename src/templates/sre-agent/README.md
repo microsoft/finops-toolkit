@@ -6,33 +6,24 @@ The template uses one infrastructure deployment and one packaged configuration f
 
 ## Prerequisites
 
-- An Azure subscription with permission to deploy subscription-scoped resources and role assignments
+- An Azure subscription with permission to deploy to the agent's resource group and create role assignments on the scopes you select
 - A supported Azure SRE Agent region
 - For the `Hub` profile, an existing FinOps hub with its Azure Data Explorer cluster URI and resource group
-- A versioned release ZIP containing:
-  - `extras-native.json`
-  - `extras-hub.json`
-  - `apply-extras.sh`
-- The SHA-256 checksum of that ZIP
-
-For the interim preview before v16 is released, the versioned archive is published at <https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview>.
 
 ## Deploy
 
-Deploy `main.bicep` at subscription scope. The `costSourceMode` parameter accepts `Native` or `Hub`.
+Create or select a resource group, then deploy `main.bicep` to it. The `costSourceMode` parameter accepts `Native` or `Hub`.
 
 ```bash
-az deployment sub create \
-  --location eastus2 \
+az deployment group create \
+  --resource-group finops-sre-rg \
   --name finops-sre-agent \
   --template-file main.bicep \
   --parameters \
     agentName=finops-sre \
-    agentResourceGroupName=finops-sre-rg \
+    location=eastus2 \
     costSourceMode=Native \
-    'targetResourceGroups=["workload-rg"]' \
-    recipeArchiveUri=https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip \
-    recipeArchiveSha256=<sha256>
+    'targetResourceGroups=["workload-rg"]'
 ```
 
 For the `Hub` profile, also provide the existing hub values:
@@ -42,11 +33,11 @@ finopsHubClusterUri=https://<cluster>.<region>.kusto.windows.net/Hub
 finopsHubResourceGroupName=<finops-hub-resource-group>
 ```
 
-The deployment script validates the archive checksum, extracts the selected static extras file, and applies it. It does not assemble or generate agent configuration during deployment.
+The template pins the recipe archive and its checksum. The deployment script verifies the checksum before extracting the archive and applying the selected profile.
 
 ## Portal deployment
 
-`createUiDefinition.json` collects the common deployment values and the selected cost source. FinOps hub values are shown only for the `Hub` profile. The form also collects the versioned release ZIP URI and its SHA-256 checksum.
+On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select the cost source. FinOps hub settings appear only for the `Hub` profile.
 
 ## Profiles
 
@@ -97,10 +88,7 @@ Re-running the template recreates the apply identity and role assignments automa
 | Parameter | Required | Description |
 |---|---|---|
 | `agentName` | Yes | Agent name |
-| `agentResourceGroupName` | Yes | Resource group for agent resources |
 | `costSourceMode` | Yes | `Native` or `Hub` |
-| `recipeArchiveUri` | Yes | HTTPS URI for the versioned release ZIP |
-| `recipeArchiveSha256` | Yes | SHA-256 checksum for the ZIP |
 | `targetResourceGroups` | No | Resource groups the agent can observe |
 | `finopsHubClusterUri` | Hub only | FinOps hub Data Explorer database URI ending in `/Hub` |
 | `finopsHubResourceGroupName` | Hub only | Resource group containing the Data Explorer cluster |
@@ -115,7 +103,8 @@ Re-running the template recreates the apply identity and role assignments automa
 | `extras-native.json` | Preassembled Azure Cost Management profile |
 | `extras-hub.json` | Preassembled FinOps hubs profile |
 | `apply-extras.sh` | Applies the selected profile through the SRE Agent control and data planes |
-| `main.bicep` | Subscription deployment entry point |
+| `main.bicep` | Resource group deployment entry point |
+| `recipe-release.json` | Release archive URI and SHA-256 embedded at build time |
 | `bicep/agent-apply.bicep` | Deployment-script identity, RBAC, and script resource |
 | `bicep/apply-recipe.sh` | Verifies and extracts the archive, then selects the profile |
 | `createUiDefinition.json` | Azure portal deployment form |
@@ -130,4 +119,4 @@ jq -e . release/sre-agent/createUiDefinition.json >/dev/null
 jq -e 'all(.skills[]; .skillContent | length > 0)' release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
-Confirm that the release ZIP contains both extras files and `apply-extras.sh`, then record its SHA-256 checksum for deployment.
+When changing the recipe, publish a versioned archive that contains both extras files and `apply-extras.sh`. Update `recipe-release.json` with the published archive URI and SHA-256, then rebuild the deployment template. Don't replace the bytes of an archive that an existing template already pins.

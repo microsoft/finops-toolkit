@@ -5,24 +5,20 @@
 // then applies the selected static extras profile with a deployment script.
 //
 // Usage:
-//   az deployment sub create --location <region> \
+//   az deployment group create --resource-group <rg> \
 //     --template-file main.bicep \
-//     --parameters agentName=<name> agentResourceGroupName=<rg> \
+//     --parameters agentName=<name> location=<region> \
 //       costSourceMode=<Native|Hub> targetResourceGroups='["<target-rg>"]' \
 //       finopsHubClusterUri=https://<cluster>.<region>.kusto.windows.net/Hub \
-//       finopsHubResourceGroupName=<hub-rg> \
-//       recipeArchiveUri=<release-zip-url> recipeArchiveSha256=<sha256>
+//       finopsHubResourceGroupName=<hub-rg>
 // ═══════════════════════════════════════════════════════════════
 
-targetScope = 'subscription'
+targetScope = 'resourceGroup'
 
 // ═════════════════════════ REQUIRED ═════════════════════════
 
 @description('Required. Agent name (lowercase, no spaces).')
 param agentName string
-
-@description('Required. Resource group that holds the agent + its identity + LAW + App Insights. Separate from the RGs the agent monitors.')
-param agentResourceGroupName string
 
 @description('Required. Cost data source profile. Native uses Azure Cost Management; Hub uses an existing FinOps hub.')
 @allowed(['Native', 'Hub'])
@@ -33,15 +29,6 @@ param finopsHubClusterUri string = ''
 
 @description('Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster.')
 param finopsHubResourceGroupName string = ''
-
-@description('Required. HTTPS URI for the versioned release ZIP containing extras-native.json, extras-hub.json, and apply-extras.sh.')
-@minLength(9)
-param recipeArchiveUri string
-
-@description('Required. SHA-256 of the release ZIP.')
-@minLength(64)
-@maxLength(64)
-param recipeArchiveSha256 string
 
 @description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
 param location string = 'eastus2'
@@ -135,18 +122,18 @@ param enableDefaultTelemetry bool = true
 // ═══════════════════════════════════════════════════════════════
 
 var subscriptionId = subscription().subscriptionId
+var agentResourceGroupName = resourceGroup().name
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
-var validatedRecipeArchiveUri = startsWith(toLower(recipeArchiveUri), 'https://') ? recipeArchiveUri : fail('recipeArchiveUri must use an HTTPS URI.')
+var recipe = loadJsonContent('recipe-release.json')
 
 resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (enableDefaultTelemetry) {
   name: 'pid-${telemetryId}-${uniqueString(deployment().name, location)}'
-  location: location
   properties: {
     mode: 'Incremental'
     template: {
-      '$schema': 'https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#'
+      '$schema': 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
       contentVersion: '1.0.0.0'
       metadata: {
         _generator: {
@@ -159,15 +146,8 @@ resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (ena
   }
 }
 
-// Create the agent RG if it doesn't already exist (idempotent — ARM no-op if present).
-resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {
-  name: agentResourceGroupName
-  location: location
-}
-
 module core 'bicep/agent-core.bicep' = {
   name: 'core-${uniqueString(deployment().name)}'
-  scope: rg
   params: {
     agentName: agentName
     location: location
@@ -203,7 +183,6 @@ var finopsHubConnector = {
 
 module extensions 'bicep/agent-extensions.bicep' = {
   name: 'ext-${uniqueString(deployment().name)}'
-  scope: rg
   params: {
     agentName: agentName
     connectors: concat(costSourceMode == 'Hub' ? [finopsHubConnector] : [], connectors)
@@ -231,13 +210,12 @@ module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub') {
 // Apply the selected static extras profile to the agent.
 module applyNative 'bicep/agent-apply.bicep' = if (costSourceMode == 'Native') {
   name: 'apply-native-${uniqueString(deployment().name)}'
-  scope: rg
   params: {
     agentName: agentName
     location: location
     suffix: suffix
-    recipeArchiveUri: validatedRecipeArchiveUri
-    recipeArchiveSha256: recipeArchiveSha256
+    recipeArchiveUri: recipe.uri
+    recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
   }
   dependsOn: [ core, extensions ]
@@ -245,13 +223,12 @@ module applyNative 'bicep/agent-apply.bicep' = if (costSourceMode == 'Native') {
 
 module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
   name: 'apply-hub-${uniqueString(deployment().name)}'
-  scope: rg
   params: {
     agentName: agentName
     location: location
     suffix: suffix
-    recipeArchiveUri: validatedRecipeArchiveUri
-    recipeArchiveSha256: recipeArchiveSha256
+    recipeArchiveUri: recipe.uri
+    recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
   }
   dependsOn: [ core, extensions, kustoAccess ]
