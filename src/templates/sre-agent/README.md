@@ -65,6 +65,12 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
 
+The template grants **Reader** and **Log Analytics Reader** only on `targetResourceGroups`. Before enabling any of the 17 `Native` scheduled tasks, grant the agent's managed identity (`managedIdentityId`) the required subscription or billing-scope roles:
+
+- **Cost, budget, alert, and benefit schedules** (`Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview`): `Cost Management Reader` on target subscriptions or billing scopes, plus `Reader` on target subscriptions (`Cost Management Contributor` only if creating budgets or anomaly alerts).
+- **Capacity, quota, and SKU schedules** (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast`): `Reader` on target subscriptions, plus `Cost Management Reader` for schedules that review commitment utilization and recommendations.
+- **Advisor suppression schedule** (`AdvisorSuppressionReview`): `Reader` on target subscriptions (`Advisor Contributor` or `Contributor` only if creating or updating suppressions).
+
 ## Post-deployment setup
 
 ### Authorize Microsoft Teams

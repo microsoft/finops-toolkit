@@ -3,7 +3,7 @@ title: Deploy Azure SRE Agent for FinOps
 description: Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/15/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -49,6 +49,18 @@ The deployment validates the archive checksum, extracts the selected static prof
 
    - For **Azure Cost Management**, compare costs for a recent complete period in an authorized scope.
    - For **FinOps hubs**, request a recent cost trend and confirm the evidence came from the Hub database.
+
+## Grant roles before enabling Native schedules
+
+By default, the deployment grants the agent's managed identity (`managedIdentityId`) **Reader** and **Log Analytics Reader** only on the resource groups you list in `targetResourceGroups`. All 17 **Azure Cost Management** (`Native`) scheduled automations are disabled by default so they don't fail without subscription or billing-scope access.
+
+Before enabling a Native schedule, grant the agent's managed identity the least-privilege roles required on each target subscription or billing scope:
+
+| Native schedules | Required read roles | Optional write roles |
+| --- | --- | --- |
+| `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Cost Management Reader** on target subscriptions or billing scopes, plus **Reader** on target subscriptions | **Cost Management Contributor** on target scopes to create budgets or anomaly alerts |
+| `CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast` | **Reader** on target subscriptions, plus **Cost Management Reader** for schedules that review commitment utilization and recommendations | — |
+| `AdvisorSuppressionReview` | **Reader** on target subscriptions | **Advisor Contributor** (or **Contributor**) on target scopes to suppress recommendations |
 
 ## Remove the deployment script identity
 
