@@ -19,12 +19,17 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 - An Azure subscription and permission to deploy resources at subscription scope and create the required role assignments.
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
-- The versioned release ZIP and its SHA-256 checksum. The ZIP contains `extras-native.json`, `extras-hub.json`, and `apply-extras.sh`.
+- The release ZIP and its SHA-256 checksum. Until FinOps toolkit v16 is released, use the interim preview release at [Azure SRE Agent (v16 preview)](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview):
+  - **Archive URI:** `https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`
+  - **SHA-256 checksum:** `b5378469a27b858c934bf9729ff51b5cf4a9ad08b779397d966435a531fe11c0`
 - For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer, with configured scopes and ingested cost data. Gather the cluster URI ending in `/Hub` and the cluster's resource group name.
+
+> [!NOTE]
+> This tutorial points to the interim [v16-preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview) until FinOps toolkit v16 is published. After v16 ships, update the archive URI and checksum to the v16 release ZIP.
 
 ## Deploy from the Azure portal
 
-1. Open the Azure portal and deploy the FinOps SRE Agent template from the FinOps toolkit release.
+1. Download `azuredeploy.json` and `createUiDefinition.json` from the [v16-preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview), then open **Deploy a custom template** in the Azure portal and load the template and UI definition (or deploy with `az deployment sub create --template-file azuredeploy.json`).
 2. On the **Basics** tab, enter the agent name and resource group.
 3. In **Cost data source**, select one of the following options:
 
@@ -33,7 +38,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 4. For **FinOps hubs**, enter the Data Explorer Hub database URI and the resource group that contains the cluster.
 5. Enter the target resource groups the agent can observe.
-6. Enter the versioned release ZIP URI and its SHA-256 checksum.
+6. Enter the release ZIP URI (`https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip`) and its SHA-256 checksum (`b5378469a27b858c934bf9729ff51b5cf4a9ad08b779397d966435a531fe11c0`).
 7. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
 8. Review and create the deployment.
 

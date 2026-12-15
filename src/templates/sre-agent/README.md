@@ -15,7 +15,7 @@ The template uses one infrastructure deployment and one packaged configuration f
   - `apply-extras.sh`
 - The SHA-256 checksum of that ZIP
 
-For testing, versioned archives are published to <https://github.com/MSBrett/finops-toolkit/releases>.
+For the interim preview before v16 is released, the versioned archive is published at <https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview>.
 
 ## Deploy
 
@@ -31,7 +31,7 @@ az deployment sub create \
     agentResourceGroupName=finops-sre-rg \
     costSourceMode=Native \
     'targetResourceGroups=["workload-rg"]' \
-    recipeArchiveUri=https://github.com/MSBrett/finops-toolkit/releases/download/<tag>/<archive>.zip \
+    recipeArchiveUri=https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip \
     recipeArchiveSha256=<sha256>
 ```
 
