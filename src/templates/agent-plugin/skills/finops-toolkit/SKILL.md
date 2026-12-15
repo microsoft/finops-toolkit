@@ -18,10 +18,10 @@ Load only the references relevant to the task at hand.
 
 > **Maintainer note:** The references in this table intentionally use **shorthand skill paths** for readability. They are **not** a claim that the plugin contains literal `toolkit/...`, `focus/...`, or bare `.kql` files next to `SKILL.md`.
 >
-> The `Build-AgentPlugin.ps1` packaging hook copies `src/queries` and `docs-mslearn` into this skill's `references/queries` and `references/docs-mslearn` directories. Resolve the shorthand in this table as follows:
+> `references/queries` is materialized directly in the skill directory. `Build-AgentPlugin.ps1` also copies `docs-mslearn` into `references/docs-mslearn` when building standalone CLI plugin bundles. Resolve the shorthand in this table as follows:
 >
-> - `toolkit/...` → `references/docs-mslearn/toolkit/...`
-> - `focus/...` → `references/docs-mslearn/focus/...`
+> - `toolkit/...` → use the Microsoft Learn MCP server (`microsoft_docs_search` / `microsoft_docs_fetch`), `references/docs-mslearn/toolkit/...` when present, or `https://learn.microsoft.com/cloud-computing/finops/toolkit/...`
+> - `focus/...` → use the Microsoft Learn MCP server (`microsoft_docs_search` / `microsoft_docs_fetch`), `references/docs-mslearn/focus/...` when present, or `https://learn.microsoft.com/cloud-computing/finops/focus/...`
 > - bare `.kql` names → `references/queries/catalog/...`
 > - `references/...` paths are already literal
 >
@@ -124,6 +124,8 @@ For detailed documentation: `references/finops-hubs-deployment.md`
 ## Microsoft Learn documentation
 
 Official Microsoft documentation for FinOps and the FinOps toolkit. Source: [learn.microsoft.com](https://learn.microsoft.com/cloud-computing/finops/).
+
+When the Microsoft Learn MCP server (`microsoft_docs_search` and `microsoft_docs_fetch`) is available, use it to search and fetch current articles by topic or title. Otherwise, read `references/docs-mslearn/...` if included in your plugin build, or fetch the corresponding article on [learn.microsoft.com](https://learn.microsoft.com/cloud-computing/finops/). Send only public documentation topics and URLs to external documentation tools.
 
 ### FinOps overview
 

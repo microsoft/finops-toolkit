@@ -218,4 +218,35 @@ Describe 'Plugin discovery and marketplaces' {
             Join-Path $source.FullName 'plugin.json' | Should -Exist
         }
     }
+
+    It 'Ships finops-toolkit queries as regular files matching src/queries within marketplace limits' {
+        $skillRoot = Join-Path $script:Plugin 'skills/finops-toolkit'
+        $queriesSource = Join-Path $script:RepoRoot 'src/queries'
+        $queriesDest = Join-Path $skillRoot 'references/queries'
+        $docsDest = Join-Path $skillRoot 'references/docs-mslearn'
+
+        (Get-Item -LiteralPath $queriesDest).PSIsContainer | Should -BeTrue
+        (Get-Item -LiteralPath $queriesDest).LinkType | Should -BeNullOrEmpty
+        $docsDest | Should -Not -Exist
+
+        $srcFiles = Get-ChildItem -LiteralPath $queriesSource -File -Recurse | Sort-Object FullName
+        $destFiles = Get-ChildItem -LiteralPath $queriesDest -File -Recurse | Sort-Object FullName
+        $srcRel = $srcFiles | ForEach-Object { $_.FullName.Substring($queriesSource.Length).TrimStart('\', '/') -replace '\\', '/' }
+        $destRel = $destFiles | ForEach-Object { $_.FullName.Substring($queriesDest.Length).TrimStart('\', '/') -replace '\\', '/' }
+        $destRel | Should -Be $srcRel
+
+        foreach ($i in 0..($srcFiles.Count - 1))
+        {
+            $srcHash = (Get-FileHash -LiteralPath $srcFiles[$i].FullName -Algorithm SHA256).Hash
+            $destHash = (Get-FileHash -LiteralPath $destFiles[$i].FullName -Algorithm SHA256).Hash
+            $destHash | Should -Be $srcHash -Because "$($destRel[$i]) must match src/queries"
+        }
+
+        $allSkillItems = Get-ChildItem -LiteralPath $skillRoot -Recurse -Force
+        ($allSkillItems | Where-Object { $_.LinkType }).Count | Should -Be 0
+        $skillFiles = @($allSkillItems | Where-Object { -not $_.PSIsContainer })
+        $skillFiles.Count | Should -BeLessOrEqual 256
+        ($skillFiles | Measure-Object -Property Length -Maximum).Maximum | Should -BeLessOrEqual 262144
+        ($skillFiles | Measure-Object -Property Length -Sum).Sum | Should -BeLessOrEqual 2097152
+    }
 }
