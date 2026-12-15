@@ -47,6 +47,14 @@
     },
     "basics": [
       {
+        "name": "resourceGroupsApi",
+        "type": "Microsoft.Solutions.ArmApiControl",
+        "request": {
+          "method": "GET",
+          "path": "[concat(subscription().id, '/resourcegroups?api-version=2021-04-01')]"
+        }
+      },
+      {
         "name": "agentName",
         "type": "Microsoft.Common.TextBox",
         "label": "Agent name",
@@ -96,17 +104,12 @@
           },
           {
             "name": "finopsHubResourceGroupName",
-            "type": "Microsoft.Solutions.ResourceSelector",
+            "type": "Microsoft.Common.DropDown",
             "label": "FinOps hub resource group",
             "toolTip": "Select the resource group containing the FinOps hub Data Explorer cluster.",
-            "resourceType": "Microsoft.Resources/resourceGroups",
-            "options": {
-              "filter": {
-                "subscription": "onBasics",
-                "location": "all"
-              }
-            },
+            "filter": true,
             "constraints": {
+              "allowedValues": "[map(basics('resourceGroupsApi').value, (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}')))]",
               "required": true
             },
             "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
@@ -126,7 +129,7 @@
       "location": "[location()]",
       "costSourceMode": "[steps('configuration').costSourceMode]",
       "finopsHubClusterUri": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubClusterUri, '')]",
-      "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubResourceGroupName.name, '')]",
+      "finopsHubResourceGroupName": "[if(equals(steps('configuration').costSourceMode, 'Hub'), steps('configuration').finopsHubResourceGroupName, '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
   }
