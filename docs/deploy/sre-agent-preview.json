@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "3859476977345975851"
+      "templateHash": "4183893423675293186"
     }
   },
   "parameters": {
@@ -237,11 +237,12 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip",
-      "sha256": "573daf13587fd2badbede0fb381dee9e576d110040dafdb14383c6f3d532c6b3"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-04f9bd03afbd.zip",
+      "sha256": "04f9bd03afbd89286ed08a1ecfa30e760b23bae701892deb1733c73ba6d87acb"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
+    "hubResourceGroupName": "[if(and(equals(parameters('costSourceMode'), 'Hub'), or(empty(parameters('finopsHubResourceGroupName')), equals(toLower(parameters('finopsHubResourceGroupName')), toLower(variables('agentResourceGroupName'))))), fail('For the Hub profile, specify a FinOps hub resource group different from the agent resource group.'), parameters('finopsHubResourceGroupName'))]",
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
     "finOpsToolkitVersion": "[trim(variables('$fxv#0'))]",
@@ -904,7 +905,7 @@
       "apiVersion": "2025-04-01",
       "name": "[format('kusto-{0}', uniqueString(deployment().name))]",
       "subscriptionId": "[variables('subscriptionId')]",
-      "resourceGroup": "[parameters('finopsHubResourceGroupName')]",
+      "resourceGroup": "[variables('hubResourceGroupName')]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -925,7 +926,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "15217634183062571294"
+              "templateHash": "11609470057928900648"
             }
           },
           "parameters": {
@@ -949,15 +950,25 @@
               }
             }
           },
+          "variables": {
+            "databaseNames": [
+              "Hub",
+              "Ingestion"
+            ]
+          },
           "resources": [
             {
-              "type": "Microsoft.Kusto/clusters/principalAssignments",
+              "copy": {
+                "name": "viewer",
+                "count": "[length(variables('databaseNames'))]"
+              },
+              "type": "Microsoft.Kusto/clusters/databases/principalAssignments",
               "apiVersion": "2023-08-15",
-              "name": "[format('{0}/{1}', parameters('clusterName'), guid(resourceId('Microsoft.Kusto/clusters', parameters('clusterName')), parameters('principalId'), 'AllDatabasesViewer'))]",
+              "name": "[format('{0}/{1}/{2}', parameters('clusterName'), variables('databaseNames')[copyIndex()], guid(resourceId('Microsoft.Kusto/clusters', parameters('clusterName')), variables('databaseNames')[copyIndex()], parameters('principalId'), 'Viewer'))]",
               "properties": {
                 "principalId": "[parameters('principalId')]",
                 "principalType": "App",
-                "role": "AllDatabasesViewer",
+                "role": "Viewer",
                 "tenantId": "[parameters('tenantId')]"
               }
             }
@@ -1378,7 +1389,7 @@
       "dependsOn": [
         "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
         "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), parameters('finopsHubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), variables('hubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
       ]
     }
   ],
@@ -1394,6 +1405,10 @@
     "managedIdentityId": {
       "type": "string",
       "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.managedIdentityId.value]"
+    },
+    "agentPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"
     },
     "applyIdentityId": {
       "type": "string",

@@ -12,18 +12,17 @@ The template uses one infrastructure deployment and one packaged configuration f
 
 ## Deploy with the Azure CLI
 
-Create or select a resource group, then deploy `main.bicep` to it. The `costSourceMode` parameter accepts `Native` or `Hub`.
+Create or select a resource group. Build the toolkit template by following the [validation instructions](#validation), then deploy the generated ARM template from the repository root. The `costSourceMode` parameter accepts `Native` or `Hub`.
 
 ```bash
 az deployment group create \
   --resource-group finops-sre-rg \
   --name finops-sre-agent \
-  --template-file main.bicep \
+  --template-file release/sre-agent/azuredeploy.json \
   --parameters \
     agentName=finops-sre \
     location=eastus2 \
-    costSourceMode=Native \
-    'targetResourceGroups=["workload-rg"]'
+    costSourceMode=Native
 ```
 
 For the `Hub` profile, deploy the agent to a separate resource group in the same subscription as the hub. This keeps permissions on the hub and on the agent at separate scopes. Set `--resource-group` to the agent's resource group and `finopsHubResourceGroupName` to the group that contains the Data Explorer cluster.
@@ -32,7 +31,7 @@ For the `Hub` profile, deploy the agent to a separate resource group in the same
 az deployment group create \
   --resource-group finops-sre-rg \
   --name finops-sre-agent \
-  --template-file main.bicep \
+  --template-file release/sre-agent/azuredeploy.json \
   --parameters \
     agentName=finops-sre \
     location=eastus2 \
@@ -54,11 +53,11 @@ For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for
 | Profile | Cost data source | Hub inputs | Kusto access |
 |---|---|---|---|
 | `Native` | Azure Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
-| `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent identity `AllDatabasesViewer` on the selected cluster |
+| `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent's system-assigned identity `Viewer` on the `Hub` and `Ingestion` databases |
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
-Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The Hub profile also installs `finops-toolkit` from the `microsoft/finops-toolkit` marketplace with automatic updates disabled. The build packages only `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills) and adds them individually.
+Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The Hub recipe packages the canonical `finops-toolkit` skill and its query references from the same toolkit revision, rather than installing them from a moving branch. Both recipes include `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills).
 
 Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/MicrosoftDocs/mcp) to search and fetch current documentation instead of indexing Microsoft Learn pages as knowledge sources. The connector doesn't require credentials. Reapplying a profile doesn't remove Microsoft Learn pages indexed by an earlier deployment.
 
@@ -66,7 +65,7 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
 
-The template doesn't grant subscription or billing-scope access. Before enabling any of the 17 `Native` scheduled tasks, grant the agent's managed identity (`managedIdentityId`) the required roles:
+The template doesn't grant subscription or billing-scope access. Before enabling a `Native` schedule, grant the required roles to the identity used by its tools. The Azure Resource Manager MCP connector uses the system-assigned identity (`agentPrincipalId`). Custom Python tools run in the agent sandbox. Their Azure access uses the user-assigned managed identity (`managedIdentityId`); grant roles there only when a schedule needs that tool path:
 
 - **Cost, budget, alert, and benefit schedules** (`Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview`): `Cost Management Reader` on target subscriptions or billing scopes, plus `Reader` on target subscriptions (`Cost Management Contributor` only if creating budgets or anomaly alerts).
 - **Capacity, quota, and SKU schedules** (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast`): `Reader` on target subscriptions, plus `Cost Management Reader` for schedules that review commitment utilization and recommendations.

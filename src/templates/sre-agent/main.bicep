@@ -123,6 +123,9 @@ param enableDefaultTelemetry bool = true
 
 var subscriptionId = subscription().subscriptionId
 var agentResourceGroupName = resourceGroup().name
+var hubResourceGroupName = costSourceMode == 'Hub' && (empty(finopsHubResourceGroupName) || toLower(finopsHubResourceGroupName) == toLower(agentResourceGroupName))
+  ? fail('For the Hub profile, specify a FinOps hub resource group different from the agent resource group.')
+  : finopsHubResourceGroupName
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
@@ -200,7 +203,7 @@ module extensions 'bicep/agent-extensions.bicep' = {
 // Let the agent identity read the FinOps hub Data Explorer cluster.
 module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub') {
   name: 'kusto-${uniqueString(deployment().name)}'
-  scope: resourceGroup(subscriptionId, finopsHubResourceGroupName)
+  scope: resourceGroup(subscriptionId, hubResourceGroupName)
   params: {
     clusterName: split(split(finopsHubClusterUri, '/')[2], '.')[0]
     principalId: core.outputs.agentPrincipalId
@@ -237,6 +240,7 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
 output agentId string = core.outputs.agentId
 output agentDataPlaneUrl string = core.outputs.agentDataPlaneUrl
 output managedIdentityId string = core.outputs.managedIdentityId
+output agentPrincipalId string = core.outputs.agentPrincipalId
 output applyIdentityId string = costSourceMode == 'Native' ? applyNative!.outputs.applyIdentityId : applyHub!.outputs.applyIdentityId
 output applyRoleAssignmentIds array = costSourceMode == 'Native' ? applyNative!.outputs.applyRoleAssignmentIds : applyHub!.outputs.applyRoleAssignmentIds
 output lawId string = core.outputs.lawId

@@ -11,14 +11,12 @@
 #
 #   2. Data-plane only (hooks, httpTriggers, repos, knowledge upload)
 #      — requires token for audience https://azuresre.dev.
-#      Falls back gracefully: if data-plane token is unavailable,
-#      prints what was skipped so you can finish from a compliant machine.
+#      If items are skipped because no token is available, setup fails.
 #
 # Auth:
 #   ARM calls         → `az login` (control-plane token, always available)
 #   data-plane calls  → token with audience https://azuresre.dev
 #                       (`az account get-access-token --resource ...`)
-#                       Optional — script continues if unavailable
 #
 # Repo auth (GitHub / ADO):
 #   GitHub — two paths, the script picks based on what env vars are set:
@@ -65,17 +63,20 @@ echo "Agent endpoint: ${AGENT_ENDPOINT}"
 [[ -n "$AGENT_UAMI" ]] && echo "Agent UAMI:     ${AGENT_UAMI##*/}"
 
 # ---------------------------------------------------------------------------
-# Probe data-plane token availability (optional — ARM path is preferred).
-# If unavailable, ARM items still deploy; data-plane-only items are skipped.
+# The deployment script identity can take time to obtain a data-plane token.
 # ---------------------------------------------------------------------------
 DP_TOKEN_AVAILABLE=false
 DP_SKIPPED_ITEMS=()
-if az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv > /dev/null 2>&1; then
-  DP_TOKEN_AVAILABLE=true
-  echo "Data-plane:     token available"
-else
-  echo "Data-plane:     token unavailable (hooks, repos, httpTriggers will be skipped)"
-  echo "                To apply later: az login --scope \"https://azuresre.dev/.default\" && re-run"
+for attempt in $(seq 1 12); do
+  if az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv > /dev/null 2>&1; then
+    DP_TOKEN_AVAILABLE=true
+    echo "Data-plane:     token available"
+    break
+  fi
+  [[ "$attempt" -eq 12 ]] || sleep 5
+done
+if [[ "$DP_TOKEN_AVAILABLE" != true ]]; then
+  echo "Data-plane:     token unavailable; setup will fail if any profile items are skipped." >&2
 fi
 
 # ---------------------------------------------------------------------------
@@ -1104,6 +1105,18 @@ if [[ "$count" -gt 0 ]]; then
     for i in $(seq 0 $((count - 1))); do
       name=$(jq -r --argjson i "$i" '.tools[$i].metadata.name' "$FILE")
       props=$(jq -c --argjson i "$i" '.tools[$i].spec' "$FILE")
+      if [[ "$name" == "data-freshness-check" ]]; then
+        hub_uri=$(az rest -m GET --url "${ARM_BASE}/connectors/finops-hub-kusto?api-version=2026-07-01" \
+          --query properties.dataSource -o tsv)
+        if [[ ! "$hub_uri" =~ ^https://[a-z0-9][a-z0-9.-]*\.kusto\.windows\.net/[Hh][Uu][Bb]$ ]]; then
+          echo "The FinOps hub connector must specify a public Azure Data Explorer Hub database URI." >&2
+          exit 1
+        fi
+        props=$(jq -ce --arg uri "$hub_uri" '
+          select(.functionCode | contains("\"__FINOPS_HUB_DATABASE_URI__\"")) |
+          .functionCode |= sub("\"__FINOPS_HUB_DATABASE_URI__\""; ($uri | @json))
+        ' <<< "$props")
+      fi
       object_type=$(jq -r --argjson i "$i" '.tools[$i].kind // "Tool"' "$FILE")
       dataplane_put_extended "tools" "$name" "$object_type" "[]" "$props"
     done
@@ -1405,9 +1418,7 @@ fi  # end DP_TOKEN_AVAILABLE block
 if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
   echo ""
   echo "══════════════════════════════════════════════════════════════"
-  echo "  ⚠ ${#DP_SKIPPED_ITEMS[@]} item(s) skipped (no data-plane token)"
-  echo "  These require audience https://azuresre.dev which is not"
-  echo "  available in this environment (Cloud Shell MSI)."
+  echo "  Setup failed: ${#DP_SKIPPED_ITEMS[@]} item(s) require an Azure SRE Agent data-plane token." >&2
   echo ""
   echo "  To apply the remaining items:"
   echo "    1. From a compliant machine: az login && re-run this script"
@@ -1415,9 +1426,10 @@ if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
   echo ""
   echo "  Skipped:"
   for item in "${DP_SKIPPED_ITEMS[@]}"; do
-    echo "    - ${item}"
+    echo "    - ${item}" >&2
   done
   echo "══════════════════════════════════════════════════════════════"
+  exit 1
 fi
 
 echo ""
