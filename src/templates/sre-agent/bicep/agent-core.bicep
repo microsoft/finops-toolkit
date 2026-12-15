@@ -187,18 +187,6 @@ resource adminRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!s
   }
 }
 
-// ── SRE Agent Administrator for UAMI (needed for Logic App webhook bridge to call HTTP triggers) ──
-
-resource uamiAdminRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!skipRoleAssignments) {
-  name: guid(sreAgent.id, effectiveIdentityId, 'e79298df-d852-4c6d-84f9-5d13249d1e55')
-  scope: sreAgent
-  properties: {
-    roleDefinitionId: resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')
-    principalId: effectivePrincipalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
 // ── Outputs ──
 
 output agentId string = sreAgent.id

@@ -10,7 +10,7 @@ The template uses one infrastructure deployment and one packaged configuration f
 - A supported Azure SRE Agent region
 - For the `Hub` profile, an existing FinOps hub with its Azure Data Explorer cluster URI and resource group
 
-## Deploy
+## Deploy with the Azure CLI
 
 Create or select a resource group, then deploy `main.bicep` to it. The `costSourceMode` parameter accepts `Native` or `Hub`.
 
@@ -26,18 +26,26 @@ az deployment group create \
     'targetResourceGroups=["workload-rg"]'
 ```
 
-For the `Hub` profile, also provide the existing hub values:
+For the `Hub` profile, deploy the agent to a separate resource group in the same subscription as the hub. This keeps permissions on the hub and on the agent at separate scopes. Set `--resource-group` to the agent's resource group and `finopsHubResourceGroupName` to the group that contains the Data Explorer cluster.
 
 ```bash
-finopsHubClusterUri=https://<cluster>.<region>.kusto.windows.net/Hub
-finopsHubResourceGroupName=<finops-hub-resource-group>
+az deployment group create \
+  --resource-group finops-sre-rg \
+  --name finops-sre-agent \
+  --template-file main.bicep \
+  --parameters \
+    agentName=finops-sre \
+    location=eastus2 \
+    costSourceMode=Hub \
+    finopsHubClusterUri=https://example-cluster.eastus2.kusto.windows.net/Hub \
+    finopsHubResourceGroupName=finops-hub-rg
 ```
 
 The template pins the recipe archive and its checksum. The deployment script verifies the checksum before extracting the archive and applying the selected profile.
 
 ## Portal deployment
 
-On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select the cost source. FinOps hub settings appear only for the `Hub` profile.
+The portal deploys the `Native` profile with Azure Cost Management. On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. To use an existing FinOps hub, [deploy with the Azure CLI](#deploy-with-the-azure-cli).
 
 ## Profiles
 

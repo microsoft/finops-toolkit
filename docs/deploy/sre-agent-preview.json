@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "13678686946864126679"
+      "templateHash": "3642606021710447045"
     }
   },
   "parameters": {
@@ -354,7 +354,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3628645572880401844"
+              "templateHash": "2487667510670749135"
             }
           },
           "parameters": {
@@ -593,22 +593,6 @@
                 "principalId": "[deployer().objectId]"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
-              ]
-            },
-            {
-              "condition": "[not(parameters('skipRoleAssignments'))]",
-              "type": "Microsoft.Authorization/roleAssignments",
-              "apiVersion": "2022-04-01",
-              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
-              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), variables('effectiveIdentityId'), 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
-              "properties": {
-                "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
-                "principalId": "[if(empty(parameters('existingManagedIdentityId')), reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), '2024-11-30').principalId, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingManagedIdentityId'), '/')[2], split(parameters('existingManagedIdentityId'), '/')[4]), 'Microsoft.ManagedIdentity/userAssignedIdentities', last(split(parameters('existingManagedIdentityId'), '/'))), '2024-11-30').principalId)]",
-                "principalType": "ServicePrincipal"
-              },
-              "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix')))]",
                 "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
               ]
             },

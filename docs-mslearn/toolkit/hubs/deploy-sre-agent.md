@@ -13,7 +13,7 @@ ms.reviewer: brettwil
 
 # Tutorial: Deploy Azure SRE Agent for FinOps
 
-Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Select **Azure Cost Management** or **FinOps hubs** as the cost data source during deployment.
+Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Use the Azure portal to deploy with Azure Cost Management or the Azure CLI to connect to an existing FinOps hub.
 
 ## Prerequisites
 
@@ -25,14 +25,12 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 1. Open the [Azure SRE Agent preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview) and select **Deploy to Azure**.
 2. On the **Basics** tab, select the subscription and resource group, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
-3. In **Cost data source**, select one of the following options:
+3. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry** on the **Configuration** tab.
+4. Select **Review + create**, and then select **Create**.
 
-   - **Azure Cost Management**. The agent uses the Azure Resource Manager MCP connector to query cost data.
-   - **FinOps hubs**. The agent queries an existing FinOps hub and keeps the Azure Resource Manager MCP connector for live Azure evidence.
+## Deploy with an existing FinOps hub
 
-4. For **FinOps hubs**, enter the Data Explorer Hub database URI and select the resource group that contains the cluster.
-5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
-6. Select **Review + create**, and then select **Create**.
+Follow the [Azure CLI deployment instructions](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#deploy-with-the-azure-cli) for the `Hub` profile. Deploy the agent to a separate resource group in the same subscription as the hub so you can grant permissions on the hub separately from permissions on the agent.
 
 The template specifies the recipe archive and checksum. The deployment verifies the checksum before extracting the archive and applying the selected profile.
 
