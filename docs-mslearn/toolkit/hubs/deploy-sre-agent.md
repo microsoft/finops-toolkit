@@ -29,7 +29,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 ## Deploy from the Azure portal
 
-1. Download `azuredeploy.json` and `createUiDefinition.json` from the [v16-preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview), then open **Deploy a custom template** in the Azure portal and load the template and UI definition (or deploy with `az deployment sub create --template-file azuredeploy.json`).
+1. Open the preview template in the Azure portal ([Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Fsre-agent-preview.ui.json)).
 2. On the **Basics** tab, enter the agent name and resource group.
 3. In **Cost data source**, select one of the following options:
 
