@@ -1,5 +1,4 @@
-// Grants the agent's system-assigned identity read access to every database on the FinOps hub
-// Data Explorer cluster. Scope this module to the resource group that contains the cluster.
+// Grants the agent's system-assigned identity read access to the FinOps hub databases.
 
 @description('Required. Name of the FinOps hub Data Explorer cluster.')
 param clusterName string
@@ -14,13 +13,20 @@ resource cluster 'Microsoft.Kusto/clusters@2023-08-15' existing = {
   name: clusterName
 }
 
-resource viewer 'Microsoft.Kusto/clusters/principalAssignments@2023-08-15' = {
+var databaseNames = ['Hub', 'Ingestion']
+
+resource databases 'Microsoft.Kusto/clusters/databases@2023-08-15' existing = [for name in databaseNames: {
   parent: cluster
-  name: guid(cluster.id, principalId, 'AllDatabasesViewer')
+  name: name
+}]
+
+resource viewer 'Microsoft.Kusto/clusters/databases/principalAssignments@2023-08-15' = [for (name, i) in databaseNames: {
+  parent: databases[i]
+  name: guid(cluster.id, name, principalId, 'Viewer')
   properties: {
     principalId: principalId
     principalType: 'App'
-    role: 'AllDatabasesViewer'
+    role: 'Viewer'
     tenantId: tenantId
   }
-}
+}]

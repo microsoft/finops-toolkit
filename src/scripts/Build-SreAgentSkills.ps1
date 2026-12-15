@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $learnRevision = '9b16b5c7c7716949c83fc4bbdc448e0ada7f93a3'
 $learnRepo = 'MicrosoftDocs/Agent-Skills'
 $learnSkills = @{}
+$toolkitSkillPath = Join-Path $PSScriptRoot '../templates/agent-plugin/skills/finops-toolkit'
 
 foreach ($script in 'apply-extras.sh', 'apply-recipe.sh')
 {
@@ -40,6 +41,20 @@ foreach ($profile in 'native', 'hub')
                 $files = @(@{
                     filePath = 'SOURCE.md'
                     content = "Microsoft, [$name](https://github.com/$learnRepo/blob/$learnRevision/skills/$name/SKILL.md), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Skill text is unmodified."
+                })
+            }
+            'finops-toolkit' {
+                $content = Get-Content -LiteralPath (Join-Path $toolkitSkillPath 'SKILL.md') -Raw
+                $references = Join-Path $toolkitSkillPath 'references'
+                $files = @(Get-ChildItem -LiteralPath $references -File -Recurse | Sort-Object FullName | ForEach-Object {
+                    if ($_.LinkType)
+                    {
+                        throw "The FinOps toolkit skill reference '$($_.Name)' must be a regular file."
+                    }
+                    @{
+                        filePath = 'references/' + [IO.Path]::GetRelativePath($references, $_.FullName).Replace('\', '/')
+                        content = Get-Content -LiteralPath $_.FullName -Raw
+                    }
                 })
             }
             default { throw "Unsupported SRE Agent skill '$name' in $profilePath" }
