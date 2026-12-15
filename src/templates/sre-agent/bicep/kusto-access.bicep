@@ -16,7 +16,7 @@ resource cluster 'Microsoft.Kusto/clusters@2023-08-15' existing = {
 
 resource viewer 'Microsoft.Kusto/clusters/principalAssignments@2023-08-15' = {
   parent: cluster
-  name: 'finops-hub-kusto'
+  name: guid(cluster.id, principalId, 'AllDatabasesViewer')
   properties: {
     principalId: principalId
     principalType: 'App'

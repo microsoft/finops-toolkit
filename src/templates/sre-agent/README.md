@@ -45,14 +45,16 @@ The template pins the recipe archive and its checksum. The deployment script ver
 
 ## Portal deployment
 
-The portal deploys the `Native` profile with Azure Cost Management. On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. To use an existing FinOps hub, [deploy with the Azure CLI](#deploy-with-the-azure-cli).
+On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs**. For **FinOps hubs**, select the existing Data Explorer cluster in the selected subscription. The form derives the Hub database URI and the cluster's resource group from your selection. To keep permissions separate, deploy the agent to a different resource group from the hub.
+
+For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/hubs/deploy-sre-agent.md).
 
 ## Profiles
 
 | Profile | Cost data source | Hub inputs | Kusto access |
 |---|---|---|---|
 | `Native` | Azure Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
-| `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster database URI and cluster resource group | Grants the agent identity `AllDatabasesViewer` on the selected cluster |
+| `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent identity `AllDatabasesViewer` on the selected cluster |
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
@@ -64,7 +66,7 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
 
-The template grants **Reader** and **Log Analytics Reader** only on `targetResourceGroups`. Before enabling any of the 17 `Native` scheduled tasks, grant the agent's managed identity (`managedIdentityId`) the required subscription or billing-scope roles:
+The template doesn't grant subscription or billing-scope access. Before enabling any of the 17 `Native` scheduled tasks, grant the agent's managed identity (`managedIdentityId`) the required roles:
 
 - **Cost, budget, alert, and benefit schedules** (`Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview`): `Cost Management Reader` on target subscriptions or billing scopes, plus `Reader` on target subscriptions (`Cost Management Contributor` only if creating budgets or anomaly alerts).
 - **Capacity, quota, and SKU schedules** (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast`): `Reader` on target subscriptions, plus `Cost Management Reader` for schedules that review commitment utilization and recommendations.

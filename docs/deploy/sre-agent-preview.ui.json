@@ -5,7 +5,7 @@
   "parameters": {
     "config": {
       "basics": {
-        "description": "Deploy Azure SRE Agent with Azure Cost Management as the cost data source.",
+        "description": "Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub as the cost data source.",
         "location": {
           "label": "Location",
           "toolTip": "Select a supported Azure SRE Agent region.",
@@ -62,6 +62,43 @@
         "label": "Configuration",
         "elements": [
           {
+            "name": "costSourceMode",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Cost data source",
+            "defaultValue": "Azure Cost Management",
+            "toolTip": "Select where the agent gets cost data.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Azure Cost Management",
+                  "value": "Native"
+                },
+                {
+                  "label": "FinOps hubs",
+                  "value": "Hub"
+                }
+              ],
+              "required": true
+            }
+          },
+          {
+            "name": "finopsHubCluster",
+            "type": "Microsoft.Solutions.ResourceSelector",
+            "label": "FinOps hub Data Explorer cluster",
+            "toolTip": "Select the existing Azure Data Explorer cluster that contains the Hub database.",
+            "resourceType": "Microsoft.Kusto/clusters",
+            "options": {
+              "filter": {
+                "subscription": "onBasics",
+                "location": "all"
+              }
+            },
+            "constraints": {
+              "required": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+          },
+          {
             "name": "enableDefaultTelemetry",
             "type": "Microsoft.Common.CheckBox",
             "label": "Enable deployment telemetry",
@@ -74,7 +111,9 @@
     "outputs": {
       "agentName": "[basics('agentName')]",
       "location": "[location()]",
-      "costSourceMode": "Native",
+      "costSourceMode": "[steps('configuration').costSourceMode]",
+      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', steps('configuration').finopsHubCluster.location, '.kusto.windows.net/Hub'), '')]",
+      "finopsHubResourceGroupName": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), first(skip(split(steps('configuration').finopsHubCluster.id, '/'), 4)), '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
   }

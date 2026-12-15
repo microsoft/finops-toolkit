@@ -13,26 +13,26 @@ ms.reviewer: brettwil
 
 # Tutorial: Deploy Azure SRE Agent for FinOps
 
-Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Use the Azure portal to deploy with Azure Cost Management or the Azure CLI to connect to an existing FinOps hub.
+Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Select **Azure Cost Management** or **FinOps hubs** as the cost data source during deployment.
 
 ## Prerequisites
 
 - An Azure subscription and permission to deploy to the agent's resource group and create role assignments on the scopes you select.
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
-- For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer, with configured scopes and ingested cost data. Gather the cluster URI ending in `/Hub` and the cluster's resource group name.
+- For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
 
 ## Deploy from the Azure portal
 
 1. Open the [Azure SRE Agent preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview) and select **Deploy to Azure**.
-2. On the **Basics** tab, select the subscription and resource group, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
-3. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry** on the **Configuration** tab.
-4. Select **Review + create**, and then select **Create**.
-
-## Deploy with an existing FinOps hub
-
-Follow the [Azure CLI deployment instructions](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#deploy-with-the-azure-cli) for the `Hub` profile. Deploy the agent to a separate resource group in the same subscription as the hub so you can grant permissions on the hub separately from permissions on the agent.
+2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
+3. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs** in **Cost data source**.
+4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. Use a separate resource group for the agent so you can grant access to the hub separately from access to the agent.
+5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
+6. Select **Review + create**, and then select **Create**.
 
 The template specifies the recipe archive and checksum. The deployment verifies the checksum before extracting the archive and applying the selected profile.
+
+For command-line deployments, see the [Azure CLI deployment instructions](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#deploy-with-the-azure-cli).
 
 ## Verify the deployment
 
@@ -47,7 +47,7 @@ The template specifies the recipe archive and checksum. The deployment verifies 
 
 ## Grant roles before enabling Native schedules
 
-By default, the deployment grants the agent's managed identity (`managedIdentityId`) **Reader** and **Log Analytics Reader** only on the resource groups you list in `targetResourceGroups`. All 17 **Azure Cost Management** (`Native`) scheduled automations are disabled by default so they don't fail without subscription or billing-scope access.
+The deployment doesn't grant the agent's managed identity (`managedIdentityId`) subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) scheduled automations are disabled by default so they don't fail without that access.
 
 Before enabling a Native schedule, grant the agent's managed identity the least-privilege roles required on each target subscription or billing scope:
 

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "3642606021710447045"
+      "templateHash": "3859476977345975851"
     }
   },
   "parameters": {
@@ -925,7 +925,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "10301911212943814651"
+              "templateHash": "15217634183062571294"
             }
           },
           "parameters": {
@@ -953,7 +953,7 @@
             {
               "type": "Microsoft.Kusto/clusters/principalAssignments",
               "apiVersion": "2023-08-15",
-              "name": "[format('{0}/{1}', parameters('clusterName'), 'finops-hub-kusto')]",
+              "name": "[format('{0}/{1}', parameters('clusterName'), guid(resourceId('Microsoft.Kusto/clusters', parameters('clusterName')), parameters('principalId'), 'AllDatabasesViewer'))]",
               "properties": {
                 "principalId": "[parameters('principalId')]",
                 "principalType": "App",
