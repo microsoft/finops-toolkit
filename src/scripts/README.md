@@ -717,7 +717,7 @@ Examples:
 
 ## 🗜️ Build-Archives
 
-[Build-Archives.ps1](./Build-Archives.ps1) builds deterministic release archives declared in template `.build.config` files and pins their URI and SHA-256.
+[Build-Archives.ps1](./Build-Archives.ps1) builds reproducible ZIP files that a template downloads at deploy time and verifies by hash (for example, the SRE agent recipe). These are not the template packages from Package-Toolkit. It writes the release URI and SHA-256 into a pin file the template reads.
 
 | Parameter | Description |
 | --------- | ----------- |

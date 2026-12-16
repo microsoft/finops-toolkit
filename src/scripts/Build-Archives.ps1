@@ -141,12 +141,13 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
         $entries = @{}
         foreach ($f in @($a.files))
         {
-            $files = @(Get-ChildItem (Join-Path $dir $f.source) -File -Force)
+            $files = @(Get-ChildItem (Join-Path $dir $f.source) -File | Where-Object { $_.Name -notlike ".*" })
             if (-not $files) { throw "$($dir.Name): archive '$name' source '$($f.source)' matched no files." }
             foreach ($m in $files)
             {
                 $rel = $m.FullName.Substring($dir.FullName.Length + 1).Replace('\', '/')
-                $dest = if ($f.destination -and $files.Count -eq 1) { $f.destination } else { $rel }
+                if ($f.destination -and $files.Count -gt 1) { throw "$($dir.Name): destination needs a source that matches one file: $($f.source)" }
+                $dest = if ($f.destination) { $f.destination } else { $rel }
                 $entries[$dest] = Get-ArchiveEntryBytes $m.FullName
             }
         }
