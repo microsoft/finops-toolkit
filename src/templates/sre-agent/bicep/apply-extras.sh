@@ -49,8 +49,8 @@ done
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
 command -v curl  >/dev/null || { echo "curl is required"  >&2; exit 1; }
-jq -e 'all(.skills[]?; .skillContent | type == "string" and length > 0)' "$FILE" >/dev/null ||
-  { echo "Missing skill content in $FILE. Build the sre-agent release package before deployment." >&2; exit 1; }
+jq -e '(.skills // [] | length) == 0' "$FILE" >/dev/null ||
+  { echo "Inline skill content is not supported. Install skills from their marketplaces." >&2; exit 1; }
 
 API_VERSION="2025-05-01-preview"
 ARM_BASE="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.App/agents/${AGENT}"
@@ -413,7 +413,8 @@ test_plugin_installation() {
     length == 1 and (.[0].spec |
       .autoUpdate == false and (.sourceCommit | type == "string" and length > 0) and
       ($commit == "" or .sourceCommit == $commit) and
-      ([.importedSkills[] | .sourceSkillName // .skillName] | sort) == ($wanted.expectedSkills | sort))
+      ([.importedSkills[] | .sourceSkillName // .skillName] | unique) as $actual |
+      all($wanted.expectedSkills[]; . as $skill | $actual | index($skill) != null))
   ' >/dev/null
 }
 
@@ -452,8 +453,9 @@ install_plugin() {
     install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
     actual=$(dataplane_json GET "${install_url}/skills")
     printf '%s\n%s\n' "$spec" "$actual" | jq -es '
-      (.[0].expectedSkills | sort) == ([.[1].skills[] | if type == "string" then . else .name end] | sort)
-    ' >/dev/null || { echo "Plugin $name would import unexpected skills" >&2; return 1; }
+      (.[1].skills | map(if type == "string" then . else .name end) | unique) as $actual |
+      all(.[0].expectedSkills[]; . as $skill | $actual | index($skill) != null)
+    ' >/dev/null || { echo "Plugin $name does not expose the required skills" >&2; return 1; }
     install_url="${install_url}/install"
     body='{"autoUpdate":false}'
   fi
@@ -1286,36 +1288,6 @@ if [[ "$count" -gt 0 ]]; then
     for i in $(seq 0 $((count - 1))); do
       tname=$(jq -r --argjson i "$i" '.tools[$i].metadata.name' "$FILE")
       DP_SKIPPED_ITEMS+=("tool/${tname}")
-    done
-  fi
-fi
-
-# 4i-1. skills — data-plane PUT
-# Route: PUT /api/v2/extendedAgent/skills/{name}
-# Body: { name, type: "Skill", tags: [], properties: { name, description, tools, skillContent, additionalFiles } }
-count=$(jq '.skills // [] | length' "$FILE")
-if [[ "$count" -gt 0 ]]; then
-  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
-    echo "skills: ${count}"
-    for i in $(seq 0 $((count - 1))); do
-      name=$(jq -r --argjson i "$i" '.skills[$i].metadata.name' "$FILE")
-      desc=$(jq -r --argjson i "$i" '.skills[$i].metadata.description // ""' "$FILE")
-      skill_tools=$(jq -c --argjson i "$i" '.skills[$i].metadata.spec.tools // []' "$FILE")
-      skill_content=$(jq -r --argjson i "$i" '.skills[$i].skillContent // ""' "$FILE")
-      additional_files=$(jq -c --argjson i "$i" '.skills[$i].additionalFiles // []' "$FILE")
-      additional_files_file=$(mktemp)
-      printf '%s' "$additional_files" > "$additional_files_file"
-      props=$(jq -nc --arg n "$name" --arg d "$desc" --argjson t "$skill_tools" \
-        --arg c "$skill_content" --slurpfile af "$additional_files_file" \
-        '{name:$n, description:$d, tools:$t, skillContent:$c, additionalFiles:$af[0]}')
-      rm -f "$additional_files_file"
-      dataplane_put_extended "skills" "$name" "Skill" "[]" "$props"
-    done
-  else
-    echo "skills: ${count} — ⚠ skipped (no data-plane token)"
-    for i in $(seq 0 $((count - 1))); do
-      sname=$(jq -r --argjson i "$i" '.skills[$i].metadata.name' "$FILE")
-      DP_SKIPPED_ITEMS+=("skill/${sname}")
     done
   fi
 fi

@@ -303,6 +303,16 @@
             "name": "Microsoft"
           }
         }
+      },
+      {
+        "name": "microsoft-agent-skills",
+        "spec": {
+          "sourceType": "github",
+          "sourceUrl": "https://github.com/MicrosoftDocs/Agent-Skills",
+          "owner": {
+            "name": "Microsoft"
+          }
+        }
       }
     ],
     "installations": [
@@ -314,6 +324,19 @@
           "pluginName": "azure-capacity-management",
           "expectedSkills": [
             "azure-capacity-management"
+          ],
+          "autoUpdate": false
+        }
+      },
+      {
+        "name": "microsoft-agent-skills-azure-agent-skills",
+        "operation": "install-from-marketplace",
+        "spec": {
+          "marketplaceName": "microsoft-agent-skills",
+          "pluginName": "azure-agent-skills",
+          "expectedSkills": [
+            "azure-cost-management",
+            "azure-quotas"
           ],
           "autoUpdate": false
         }
@@ -387,36 +410,6 @@
           ]
         },
         "identity": "system"
-      }
-    }
-  ],
-  "skills": [
-    {
-      "metadata": {
-        "name": "azure-cost-management",
-        "spec": {
-          "tools": [
-            "benefit-recommendations",
-            "deploy-anomaly-alert",
-            "deploy-budget",
-            "deploy-bulk-anomaly-alerts",
-            "deploy-bulk-budgets",
-            "resource-graph-query",
-            "suppress-advisor-recommendations"
-          ]
-        }
-      }
-    },
-    {
-      "metadata": {
-        "name": "azure-quotas",
-        "spec": {
-          "tools": [
-            "vm-quota-usage",
-            "non-compute-quotas",
-            "db-service-quotas"
-          ]
-        }
       }
     }
   ],
