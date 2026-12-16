@@ -1,60 +1,31 @@
 // ============================================================================
 // Query: Azure OpenAI Model Cost Comparison
 // Description:
-//   Compares token-meter volume, effective cost, list cost, and discount percentage by model.
-//   Non-token meters are excluded. An unknown token scale leaves token counts and rates null.
+//   Compares token volume, effective cost, list cost, and discount percentage by model.
 //   Useful for AI model cost efficiency analysis and rate optimization.
 // Author: FinOps Toolkit Team
 // Parameters:
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents one Azure OpenAI model with cost per 1K tokens.
+//   Each row represents one Azure OpenAI model or SKU description with cost per 1K tokens.
 // Usage:
 //   Use this query to compare model economics and identify where model or commitment changes may reduce AI spend.
-// Last Updated: 2026-12-15
+// Last Updated: 2026-05-26
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where ServiceName =~ "Azure AI Services" or ServiceName has "OpenAI"
-| extend Meter = case(
-    isnotempty(tostring(column_ifexists("SkuMeter", ""))), tostring(column_ifexists("SkuMeter", "")),
-    isnotempty(tostring(column_ifexists("x_SkuMeterName", ""))), tostring(column_ifexists("x_SkuMeterName", "")),
-    x_SkuMeterSubcategory !has "OpenAI" and x_SkuMeterSubcategory has "Tokens", x_SkuMeterSubcategory,
-    extract(@"(?i)^.+?\s+-\s+(.+)\s+-\s+[^-]+$", 1, x_SkuDescription))
-| where x_SkuDescription has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or Meter has "OpenAI"
-    or (ServiceName =~ "Azure AI Services" and Meter matches regex @"(?i)(^|[^a-z0-9])(?:gpt|o[134](?:-|\s|$)|text-embedding|dall-e|whisper)")
-| extend IsTokenMeter =
-    (Meter has "Tokens" or Meter has "Token" or ConsumedUnit in~ ("Token", "Tokens") or PricingUnit in~ ("Token", "Tokens"))
-    and iff(isnotempty(ConsumedUnit), ConsumedUnit in~ ("Unit", "Units", "Token", "Tokens"), isempty(PricingUnit) or PricingUnit in~ ("Unit", "Units", "Token", "Tokens"))
-| where IsTokenMeter
-| extend UnitScale = case(
-    ConsumedUnit in~ ("Token", "Tokens"), 1.0,
-    isempty(ConsumedUnit) and PricingUnit in~ ("Token", "Tokens"), 1.0,
-    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*m(?:illion)?([^a-z0-9]|$)", 1000000.0,
-    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*k(?:thousand)?([^a-z0-9]|$)", 1000.0,
-    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*m\s+tokens?([^a-z0-9]|$)", 1000000.0,
-    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*k\s+tokens?([^a-z0-9]|$)", 1000.0,
-    x_PricingUnitDescription in~ ("1", "1 Token", "1 Tokens", "Token", "Tokens"), 1.0,
-    real(null))
-| extend TokenQuantity = iff(isnull(UnitScale) or isnull(ConsumedQuantity), real(null), ConsumedQuantity * UnitScale)
-| extend ModelFromMeter = replace_regex(extract(@"(?i)^\s*(.+?)\s+(?:shortco|longco|inp|opt|input|output|out|cd|cached|wr|std|gl|global|regional|data\s*zone|batch|(?:[0-9]+(?:\.[0-9]+)?[km]?)\s+tokens?|tokens?)(?:\s|$)", 1, Meter), @"(?i)^(?:azure\s+)?openai\s+", "")
-| extend Model = case(
-    isnotempty(ModelFromMeter), trim(@"\s+", ModelFromMeter),
-    isnotempty(Meter) and Meter !has "OpenAI", trim(@"\s+", Meter),
-    isnotempty(x_SkuMeterSubcategory) and x_SkuMeterSubcategory !has "OpenAI", x_SkuMeterSubcategory,
-    isnotempty(x_SkuDescription) and x_SkuDescription !has "OpenAI", x_SkuDescription,
-    isnotempty(tostring(column_ifexists("SkuId", ""))), strcat("Unknown (SKU ", tostring(column_ifexists("SkuId", "")), ")"),
-    "Unknown")
+| where x_SkuMeterSubcategory has "OpenAI"
+| extend Model = x_SkuDescription
 | summarize
-    TokenCount = iff(countif(isnull(TokenQuantity)) > 0, real(null), sum(TokenQuantity)),
+    TokenCount = sum(ConsumedQuantity),
     EffectiveCost = sum(EffectiveCost),
     ListCost = sum(ListCost)
     by BillingCurrency, Model
-| extend CostPer1KTokens = iff(isnull(TokenCount) or TokenCount == 0, real(null), EffectiveCost / TokenCount * 1000)
-| extend ListPer1KTokens = iff(isnull(TokenCount) or TokenCount == 0, real(null), ListCost / TokenCount * 1000)
+| extend CostPer1KTokens = iff(TokenCount == 0, 0.0, EffectiveCost / TokenCount * 1000)
+| extend ListPer1KTokens = iff(TokenCount == 0, 0.0, ListCost / TokenCount * 1000)
 | extend DiscountPercent = iff(ListCost == 0, 0.0, (ListCost - EffectiveCost) / ListCost * 100)
-| order by EffectiveCost desc, BillingCurrency asc
+| order by EffectiveCost desc

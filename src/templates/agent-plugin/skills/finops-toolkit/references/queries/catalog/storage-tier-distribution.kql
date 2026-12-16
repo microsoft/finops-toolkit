@@ -32,11 +32,6 @@ let bucketedCosts =
         x_SkuMeterSubcategory has_any ('Cool', 'Cold', 'Archive'), 'Infrequent',
         'Unclassified')
     | extend CapacityUnit = extract(@'(?i)^\s*([KMGTP]i?B)(?:\s*[-/]\s*|\s+)months?\s*$', 1, ConsumedUnit)
-    | extend CapacityUnit = case(
-        ServiceName in~ ('Storage Accounts', 'Azure Blob Storage', 'Blob Storage') and CapacityUnit =~ 'GB', 'GiB',
-        ServiceName in~ ('Storage Accounts', 'Azure Blob Storage', 'Blob Storage') and CapacityUnit =~ 'TB', 'TiB',
-        ServiceName in~ ('Storage Accounts', 'Azure Blob Storage', 'Blob Storage') and CapacityUnit =~ 'PB', 'PiB',
-        CapacityUnit)
     | extend GBMonths = todouble(ConsumedQuantity) * case(
         CapacityUnit =~ 'KB', 0.000001,
         CapacityUnit =~ 'MB', 0.001,
