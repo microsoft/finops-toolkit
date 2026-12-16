@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4672584644550118430"
+      "templateHash": "4845934217056288955"
     }
   },
   "parameters": {
@@ -24,7 +24,7 @@
         "Hub"
       ],
       "metadata": {
-        "description": "Required. Cost data source profile. Native uses Azure Cost Management; Hub uses an existing FinOps hub."
+        "description": "Required. Cost data source profile. Native uses Microsoft Cost Management; Hub uses an existing FinOps hub."
       }
     },
     "finopsHubClusterUri": {
@@ -45,7 +45,7 @@
       "type": "string",
       "defaultValue": "eastus2",
       "metadata": {
-        "description": "Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions"
+        "description": "Optional. Region available to the target subscription for Azure SRE Agent. Default = eastus2. See https://learn.microsoft.com/azure/sre-agent/supported-regions"
       }
     },
     "targetResourceGroups": {
@@ -238,8 +238,8 @@
   },
   "variables": {
     "$fxv#0": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip",
-      "sha256": "c3a5a7a01d6adfce99ae5306bd68ce86d736b0c87781e0aec2ec5a4d60753e59"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b.zip",
+      "sha256": "172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -980,7 +980,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3474095335239437090"
+              "templateHash": "4310134851430016375"
             }
           },
           "parameters": {
@@ -1050,7 +1050,7 @@
             }
           },
           "variables": {
-            "$fxv#0": "#!/bin/bash\r\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\r\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\r\nset -euo pipefail\r\n\r\necho \"Agent: $agentName ($resourceGroupName)\"\r\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\r\n\r\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\r\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\r\n  exit 1\r\nfi\r\n\r\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\r\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\r\n  exit 1\r\nfi\r\n\r\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\r\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\r\npython3 -m zipfile -e recipe.zip recipe\r\n\r\ncase \"${costSourceMode,,}\" in\r\n  native) extras_file=\"recipe/extras-native.json\" ;;\r\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\r\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\r\nesac\r\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\r\n\r\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\r\n",
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"${costSourceMode,,}\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
             "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
@@ -1211,7 +1211,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3474095335239437090"
+              "templateHash": "4310134851430016375"
             }
           },
           "parameters": {
@@ -1281,7 +1281,7 @@
             }
           },
           "variables": {
-            "$fxv#0": "#!/bin/bash\r\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\r\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\r\nset -euo pipefail\r\n\r\necho \"Agent: $agentName ($resourceGroupName)\"\r\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\r\n\r\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\r\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\r\n  exit 1\r\nfi\r\n\r\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\r\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\r\n  exit 1\r\nfi\r\n\r\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\r\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\r\npython3 -m zipfile -e recipe.zip recipe\r\n\r\ncase \"${costSourceMode,,}\" in\r\n  native) extras_file=\"recipe/extras-native.json\" ;;\r\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\r\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\r\nesac\r\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\r\n\r\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\r\n",
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"${costSourceMode,,}\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
             "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
@@ -1445,7 +1445,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3474095335239437090"
+              "templateHash": "4310134851430016375"
             }
           },
           "parameters": {
@@ -1515,7 +1515,7 @@
             }
           },
           "variables": {
-            "$fxv#0": "#!/bin/bash\r\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\r\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\r\nset -euo pipefail\r\n\r\necho \"Agent: $agentName ($resourceGroupName)\"\r\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\r\n\r\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\r\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\r\n  exit 1\r\nfi\r\n\r\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\r\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\r\n  exit 1\r\nfi\r\n\r\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\r\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\r\npython3 -m zipfile -e recipe.zip recipe\r\n\r\ncase \"${costSourceMode,,}\" in\r\n  native) extras_file=\"recipe/extras-native.json\" ;;\r\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\r\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\r\nesac\r\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\r\n\r\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\r\n",
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"${costSourceMode,,}\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
             "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
