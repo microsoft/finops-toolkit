@@ -1,5 +1,3 @@
-// modules/agent-extensions.bicep
-//
 // Two input layers:
 //   (1) Toggle params (enable*) + their conditional inputs synthesize one
 //       built-in entry each (e.g. builtInConnectors).
