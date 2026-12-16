@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "15428676362816638991"
+      "templateHash": "8150900583575868095"
     }
   },
   "parameters": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-98c613a68f7a.zip",
-      "sha256": "98c613a68f7a27bfe1641fd92144c1163641e7636138fc76c5d7e83abaa5400f"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-35a880e4d494.zip",
+      "sha256": "35a880e4d4943376ff02a2e077ce46513b94bf561161f875c4db3c7177808e18"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -251,8 +251,8 @@
     "hubDnsLabels": "[format('{0}{1}', variables('hubClusterName'), variables('hubClusterRegion'))]",
     "validHubDns": "[empty(filter(range(0, length(variables('hubDnsLabels'))), lambda('i', not(contains(variables('hubDnsCharacters'), substring(variables('hubDnsLabels'), lambdaVariables('i'), 1))))))]",
     "expectedHubUri": "[format('https://{0}.{1}.kusto.windows.net/Hub', variables('hubClusterName'), variables('hubClusterRegion'))]",
-    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(and(and(and(not(empty(variables('hubClusterName'))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')))]",
-    "hubConnectors": "[if(not(equals(parameters('costSourceMode'), 'Hub')), parameters('connectors'), if(empty(filter(parameters('connectors'), lambda('connector', equals(toLower(lambdaVariables('connector').name), 'finops-hub-kusto')))), concat(createArray(createObject('name', 'finops-hub-kusto', 'properties', createObject('dataConnectorType', 'Kusto', 'dataSource', variables('hubUri'), 'identity', 'system'))), parameters('connectors')), fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')))]",
+    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(and(and(and(and(not(empty(variables('hubResourceGroupName'))), not(empty(variables('hubClusterName')))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')))]",
+    "validatedConnectors": "[if(empty(filter(parameters('connectors'), lambda('connector', equals(toLower(lambdaVariables('connector').name), 'finops-hub-kusto')))), parameters('connectors'), fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.'))]",
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
     "finOpsToolkitVersion": "[trim(variables('$fxv#0'))]",
@@ -765,7 +765,7 @@
             "value": "[parameters('agentName')]"
           },
           "connectors": {
-            "value": "[variables('hubConnectors')]"
+            "value": "[variables('validatedConnectors')]"
           },
           "enableAppInsightsConnector": {
             "value": "[parameters('enableAppInsightsConnector')]"
@@ -938,6 +938,7 @@
         }
       },
       "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name)))]",
         "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]"
       ]
     },
@@ -978,7 +979,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "9474363395116068798"
+              "templateHash": "3186933071621393823"
             }
           },
           "parameters": {
@@ -1023,6 +1024,13 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1117,6 +1125,10 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },
@@ -1175,6 +1187,9 @@
           },
           "costSourceMode": {
             "value": "[parameters('costSourceMode')]"
+          },
+          "finopsHubClusterUri": {
+            "value": "[variables('hubUri')]"
           }
         },
         "template": {
@@ -1184,7 +1199,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "9474363395116068798"
+              "templateHash": "3186933071621393823"
             }
           },
           "parameters": {
@@ -1229,6 +1244,13 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1323,6 +1345,10 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },
@@ -1350,8 +1376,7 @@
       },
       "dependsOn": [
         "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
-        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), variables('hubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]"
       ]
     }
   ],

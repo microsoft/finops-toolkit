@@ -109,8 +109,8 @@ arm_put_subresource() {
 # Body: { properties: { dataConnectorType, dataSource, extendedProperties, ... } }
 # ---------------------------------------------------------------------------
 arm_put_connector() {
-  local name="$1" body_json="$2"
-  local url="${ARM_BASE}/connectors/${name}?api-version=${API_VERSION}"
+  local name="$1" body_json="$2" api_version="${3:-$API_VERSION}"
+  local url="${ARM_BASE}/connectors/${name}?api-version=${api_version}"
   local tmp
   tmp=$(mktemp)
   printf '%s' "$body_json" > "$tmp"
@@ -264,6 +264,11 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
   if [[ "$profile_conflict" == true ]]; then
     echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
     exit 1
+  fi
+  if [[ "$costSourceMode" == Hub ]]; then
+    hub_connector=$(jq -nc --arg uri "${finopsHubClusterUri:?Hub mode requires a configured database URI}" \
+      '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
+    arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
   fi
 fi
 

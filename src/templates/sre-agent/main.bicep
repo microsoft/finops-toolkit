@@ -136,21 +136,12 @@ var validHubDns = empty(filter(range(0, length(hubDnsLabels)), i => !contains(hu
 var expectedHubUri = 'https://${hubClusterName}.${hubClusterRegion}.kusto.windows.net/Hub'
 var hubUri = costSourceMode != 'Hub'
   ? ''
-  : !empty(hubClusterName) && !empty(hubClusterRegion) && validHubDns && toLower(finopsHubClusterUri) == toLower(expectedHubUri)
+  : !empty(hubResourceGroupName) && !empty(hubClusterName) && !empty(hubClusterRegion) && validHubDns && toLower(finopsHubClusterUri) == toLower(expectedHubUri)
       ? expectedHubUri
       : fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')
-var hubConnectors = costSourceMode != 'Hub'
+var validatedConnectors = empty(filter(connectors, connector => toLower(connector.name) == 'finops-hub-kusto'))
   ? connectors
-  : empty(filter(connectors, connector => toLower(connector.name) == 'finops-hub-kusto'))
-      ? concat([{
-          name: 'finops-hub-kusto'
-          properties: {
-            dataConnectorType: 'Kusto'
-            dataSource: hubUri
-            identity: 'system'
-          }
-        }], connectors)
-      : fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')
+  : fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
@@ -204,7 +195,7 @@ module extensions 'bicep/agent-extensions.bicep' = {
   name: 'ext-${uniqueString(deployment().name)}'
   params: {
     agentName: agentName
-    connectors: hubConnectors
+    connectors: validatedConnectors
     enableAppInsightsConnector: enableAppInsightsConnector
     appInsightsResourceId: appInsightsResourceId
     appInsightsAppId: appInsightsAppId
@@ -224,6 +215,7 @@ module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub' && !
     clusterName: split(split(hubUri, '/')[2], '.')[0]
     principalId: core.outputs.agentPrincipalId
   }
+  dependsOn: [applyHub]
 }
 
 // Apply the selected static extras profile to the agent.
@@ -249,8 +241,9 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
+    finopsHubClusterUri: hubUri
   }
-  dependsOn: [ core, extensions, kustoAccess ]
+  dependsOn: [core, extensions]
 }
 
 output agentId string = core.outputs.agentId

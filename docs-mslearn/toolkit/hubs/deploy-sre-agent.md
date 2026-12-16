@@ -55,7 +55,7 @@ For command-line deployments, see the [Azure CLI deployment instructions](https:
 
 The deployment doesn't grant subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) scheduled automations are disabled by default so they don't fail without that access.
 
-Before enabling a Native schedule, grant the least-privilege roles required by its tools on each target subscription or billing scope. The Azure Resource Manager MCP connector uses the system-assigned identity (`agentPrincipalId`). For schedules that use custom Python tools, grant the roles needed by those tools to the user-assigned managed identity (`managedIdentityId`).
+Before enabling a Native schedule, grant the least-privilege roles required by its tools on each target subscription or billing scope. The Azure Resource Manager MCP connector uses the system-assigned identity (`agentPrincipalId`). For a custom Python tool, check the identity configured for its sandbox authentication before assigning roles.
 
 | Native schedules | Required read roles | Optional write roles |
 | --- | --- | --- |
