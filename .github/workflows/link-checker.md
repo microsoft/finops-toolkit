@@ -216,7 +216,6 @@ safe-outputs:
       - "Type: Documentation 📃"
       - "Skill: Documentation"
       - "Micro PR 🔬"
-      - "Status: Autopilot 🤖"
     draft: true
     max: 1
     allowed-files:

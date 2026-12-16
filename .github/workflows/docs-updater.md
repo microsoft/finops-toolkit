@@ -25,10 +25,9 @@ network:
   allowed:
     - defaults
     - github
-    - python
 
 tools:
-  bash: ["cat", "date", "find", "git", "grep", "head", "jq", "ls", "python3", "rg", "sed", "sort", "tail", "wc"]
+  bash: ["cat", "date", "find", "git", "grep", "head", "jq", "ls", "rg", "sed", "sort", "tail", "test", "wc"]
   edit:
   github:
     toolsets: [default]
@@ -40,7 +39,6 @@ safe-outputs:
     labels:
       - "Type: Documentation 📃"
       - "Skill: Documentation"
-      - "Status: Autopilot 🤖"
     draft: true
     max: 1
     allowed-files:
@@ -70,7 +68,7 @@ At the start of every run (before scanning commits or pull requests), you MUST l
    - Load `.claude/skills/microsoft-writing-style-guide/references/scannable-content-and-procedures.md` when reviewing or updating headings, lists, tables, or step-by-step procedures.
    - Load `.claude/skills/microsoft-writing-style-guide/references/numbers-acronyms-capitalization.md` to verify sentence-style capitalization and acronym usage.
    - Search `.claude/skills/microsoft-writing-style-guide/references/term-index.tsv` (for example with `rg -i '^<term>\t' .claude/skills/microsoft-writing-style-guide/references/term-index.tsv`) and read the routed `references/a-z-term-list-*.md` section whenever you encounter a questionable term, spelling, or interaction verb.
-4. Run `python3 .claude/skills/microsoft-writing-style-guide/scripts/validate.py` to confirm skill integrity in the workspace.
+4. Verify that the skill and its references are present and readable without requiring Python: run `test -s .claude/skills/microsoft-writing-style-guide/SKILL.md`, `test -s .claude/skills/microsoft-writing-style-guide/references/checklists.md`, and `test -s .claude/skills/microsoft-writing-style-guide/references/term-index.tsv`.
 
 ## Step 2: Scan Recent Activity (Last 7 Days)
 
@@ -107,6 +105,9 @@ For each file that requires an update:
 2. Enforce FinOps Toolkit repository conventions:
    - **Microsoft Learn `ms.date` rule:** Whenever you modify the body content (anything outside YAML frontmatter) of any file under `docs-mslearn/**/*.md`, update its `ms.date` frontmatter field to today's date in `MM/DD/YYYY` format (`date -u +%m/%d/%Y`). Do not update `ms.date` for frontmatter-only edits.
    - Do not modify files outside `docs/**/*.md`, `docs-mslearn/**/*.md`, `docs-wiki/**/*.md`, and `README.md`.
+3. Validate the edits before creating a pull request:
+   - Run `git diff --check` and verify changed local Markdown links and anchors against their targets. Do not open a pull request with a failing check caused by your edits.
+   - Run applicable repository tests when available. For documentation-only edits, note when no existing automated tests apply; if a code change or a new regression test is warranted, flag it for maintainers rather than editing files outside the allowlist.
 
 ## Step 5: Create Draft Pull Request or Call Noop
 
@@ -116,7 +117,8 @@ For each file that requires an update:
     1. **Summary of documentation updates** and the merged PRs/commits (`#PR_NUMBER`) that triggered them.
     2. **Files modified** and what changed in each file (including `ms.date` updates for `docs-mslearn/` files).
     3. **Microsoft Writing Style Guide skill verification:** List the exact skill files consulted (for example `.claude/skills/microsoft-writing-style-guide/SKILL.md`, `references/checklists.md`, `references/scannable-content-and-procedures.md`, `references/term-index.tsv`, etc.) and summarize the key style rules or term lookups applied.
-    4. **Human review notes** for any complex technical behavior that maintainers should verify.
+    4. **Validation:** List the exact checks and tests run and their results. If no automated tests apply or a regression test is needed outside the documentation allowlist, state that explicitly.
+    5. **Human review notes** for any complex technical behavior that maintainers should verify.
 - **If no documentation updates are needed** (no recent user-facing code drift or all recent changes are already documented):
   - Do not make speculative or cosmetic-only edits just to open a PR.
   - Call `noop` with a clear summary stating:

@@ -54,8 +54,10 @@ steps:
     run: |
       mkdir -p /tmp/gh-aw/agent
 
+      python3 .github/aw/tests/test_repo_assist.py
+
       gh issue list -R microsoft/finops-toolkit --state open --limit 100 \
-        --json number,title,labels,createdAt,updatedAt,author,comments \
+        --json number,title,labels,issueType,createdAt,updatedAt,author,comments \
         > /tmp/gh-aw/agent/open-issues.json
 
       gh pr list -R microsoft/finops-toolkit --state open --limit 100 \
@@ -76,9 +78,9 @@ steps:
       bugs = []
       for issue in issues_sorted:
           label_names = [l.get('name', '') for l in issue.get('labels', [])]
-          has_type = any(name.startswith('Type: ') for name in label_names)
+          issue_type = (issue.get('issueType') or {}).get('name')
           has_tool = any(name.startswith('Tool: ') for name in label_names)
-          needs_triage = 'Needs: Triage 🔍' in label_names or not has_type or not has_tool
+          needs_triage = 'Needs: Triage 🔍' in label_names or not issue_type or not has_tool
           comments = issue.get('comments', [])
           has_maintainer_comment = any(
               c.get('authorAssociation') in ('OWNER', 'MEMBER', 'COLLABORATOR')
@@ -88,6 +90,7 @@ steps:
               'number': issue['number'],
               'title': issue['title'],
               'labels': label_names,
+              'issueType': issue_type,
               'createdAt': issue.get('createdAt'),
               'updatedAt': issue.get('updatedAt'),
               'author': (issue.get('author') or {}).get('login'),
@@ -96,7 +99,7 @@ steps:
           }
           if needs_triage and len(untriaged) < 15:
               untriaged.append(summary)
-          if 'Type: Bug 🐛' in label_names and len(bugs) < 15:
+          if issue_type == 'Bug' and len(bugs) < 15:
               bugs.append(summary)
 
       assistant_prs = [
@@ -127,10 +130,6 @@ safe-outputs:
     target: "*"
     max: 15
     allowed:
-      - "Type: Bug 🐛"
-      - "Type: Feature 💎"
-      - "Type: Documentation 📃"
-      - "Type: Cleanup"
       - "Needs: Information"
       - "Needs: Attention 👋"
       - "Needs: Documentation 📝"
@@ -165,6 +164,10 @@ safe-outputs:
       - "Tool: WACOA"
       - "Tool: Web app"
       - "Tool: Workbooks"
+  set-issue-type:
+    target: "*"
+    max: 5
+    allowed: [Bug, Feature, Task]
   remove-labels:
     target: "*"
     max: 5
@@ -181,7 +184,6 @@ safe-outputs:
     base-branch: "dev"
     labels:
       - "Micro PR 🔬"
-      - "Status: Autopilot 🤖"
     max: 2
     allowed-files:
       - "src/**"
@@ -237,12 +239,12 @@ You are the automated repository assistant for `${{ github.repository }}`. Twice
 
 Inspect the oldest unprocessed items in `untriagedQueue`:
 
-1. Read the full issue using `gh issue view <number> --json number,title,body,labels,comments,authorAssociation`.
+1. Read the full issue using `gh issue view <number> --json number,title,body,labels,issueType,comments`.
 2. Skip the issue if `cache-memory` shows it was already triaged at its current `updatedAt` timestamp and a maintainer or this workflow has already responded.
-3. Classify the issue using only existing allowlisted labels:
-   - Apply one `Type: *` label (`Type: Bug 🐛`, `Type: Feature 💎`, `Type: Documentation 📃`, or `Type: Cleanup`) when missing.
+3. Classify the issue using GitHub issue types and existing allowlisted labels:
+   - When the issue type is missing, use `set-issue-type` to apply `Bug`, `Feature`, or `Task` with high confidence. Treat documentation and cleanup requests as `Task`; use `Skill: Documentation` when applicable. Never replace an existing issue type or add `Type: *` labels.
    - Apply the matching `Tool: *` label (and optional `Skill: *` label) based on the affected FinOps Toolkit component.
-   - Remove `Needs: Triage 🔍` via `remove-labels` once both `Type: *` and `Tool: *` labels are determined with high confidence.
+   - Remove `Needs: Triage 🔍` via `remove-labels` once the GitHub issue type and `Tool: *` label are determined with high confidence.
 4. Search for duplicate issues (`gh issue list --state all --search "<keywords>" --limit 20`) and check `docs-mslearn/toolkit/changelog.md` to see if the issue was already fixed in a newer release.
 5. Post a concise, helpful comment via `add-comment` (prefixed with `🤖 [AI]`) **only** when you have substantive value to add:
    - Pointing to an existing fix, documentation page, or duplicate issue.
