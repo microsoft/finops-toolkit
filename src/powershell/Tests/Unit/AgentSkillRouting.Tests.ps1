@@ -96,9 +96,44 @@ Describe 'Agent skill routing' {
                 if ($skill.metadata.name -eq 'finops-toolkit') {
                     $canonical = Join-Path $script:PluginSkillRoot 'finops-toolkit/SKILL.md'
                     $skill.skillContent | Should -BeExactly (Get-Content -LiteralPath $canonical -Raw)
+                    $referenceRoot = Join-Path $script:PluginSkillRoot 'finops-toolkit/references'
+                    $expected = @(Get-ChildItem -LiteralPath $referenceRoot -File -Recurse | ForEach-Object {
+                        'references/' + [IO.Path]::GetRelativePath($referenceRoot, $_.FullName).Replace('\', '/')
+                    } | Sort-Object)
+                    ($skill.additionalFiles.filePath | Sort-Object) | Should -Be $expected
                     $skill.additionalFiles.filePath | Should -Contain 'references/queries/INDEX.md'
                 }
             }
+            foreach ($task in $recipe.scheduledTasks) {
+                $task.spec.prompt | Should -Not -Match 'ExecutePythonCode|execute_python'
+            }
+            if ($Profile -eq 'hub') {
+                $aiTask = $recipe.scheduledTasks | Where-Object { $_.metadata.name -eq 'AIWorkloadCostAnalysis' }
+                $aiTask.spec.prompt | Should -Match 'startofmonth\(now\(\), -1\)'
+                $aiTask.spec.prompt | Should -Match 'startofmonth\(now\(\), -2\)'
+                $aiTask.spec.prompt | Should -Not -Match 'startofmonth\(ago\((30|60)d\)\)'
+            }
+        }
+
+        It 'Rejects unsupported skills rather than creating an empty payload' {
+            $destination = Join-Path $TestDrive 'unsupported-sre-agent'
+            Copy-Item -LiteralPath $sreBundle -Destination $destination -Recurse
+            $recipe = Join-Path $destination 'extras-native.json'
+            $data = Get-Content -LiteralPath $recipe -Raw | ConvertFrom-Json -AsHashtable
+            $data.skills[0].metadata.name = 'unrecognized-skill'
+            $data | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
+            { & (Join-Path $script:RepoRoot 'src/scripts/Build-SreAgentSkills.ps1') -DestDir $destination } |
+                Should -Throw '*Unsupported SRE Agent skill*'
+        }
+
+        It 'Rejects linked toolkit reference files' {
+            $destination = Join-Path $TestDrive 'linked-sre-agent'
+            Copy-Item -LiteralPath $sreBundle -Destination $destination -Recurse
+            Mock Get-ChildItem {
+                [pscustomobject]@{ LinkType = 'SymbolicLink'; Name = 'fake.kql'; FullName = $LiteralPath }
+            } -ParameterFilter { $LiteralPath -like '*agent-plugin*finops-toolkit*references' -and $Recurse }
+            { & (Join-Path $script:RepoRoot 'src/scripts/Build-SreAgentSkills.ps1') -DestDir $destination } |
+                Should -Throw '*must be a regular file*'
         }
     }
 }

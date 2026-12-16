@@ -168,6 +168,7 @@ Describe 'Agent plugin components' {
             $skill.LinkType | Should -BeNullOrEmpty
             $alias = $standalone | Where-Object Name -eq $skill.Name
             $target = if ($alias.LinkType) { $alias.LinkTarget } else { (Get-Content -LiteralPath $alias.FullName -Raw).Trim() }
+            $target = $target.Replace('\', '/')
             $target | Should -Be "../agent-plugin/skills/$($skill.Name)"
 
             # Simulate the plain checkout that Git uses when symlinks are disabled.
