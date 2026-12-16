@@ -23,6 +23,9 @@
     .PARAMETER ZipPBI
     Optional. Validates the saved PBIX files and packages them into PowerBI-demo.zip. Equivalent to Package-PowerBI. Default = false.
 
+    .PARAMETER UploadArchives
+    Optional. Uploads pinned release archives to the existing GitHub release for this version. Run after the release is published. Default = false.
+
     .PARAMETER Preview
     Optional. Indicates that the template(s) should be saved as a preview only. Does not package other files. Default = false.
 
@@ -52,7 +55,8 @@ param(
     [switch]$CopyFiles,
     [switch]$OpenPBI,
     [switch]$ZipPBI,
-    [switch]$Preview
+    [switch]$Preview,
+    [switch]$UploadArchives
 )
 
 # Use the debug flag from common parameters to determine whether to run in debug mode
@@ -266,7 +270,7 @@ if ($CopyFiles -or $Build -or $Preview -or -not ($OpenPBI -or $ZipPBI))
     $templates = Copy-TemplateFiles
 
     # Rebuild release archives (the ZIP cleanup above removes them) and keep pins current
-    & "$PSScriptRoot/Build-Archives.ps1" -Template $Template -OutDir $relDir | ForEach-Object { Write-Host "✅ $($_.Name)" }
+    & "$PSScriptRoot/Build-Archives.ps1" -Template $Template -OutDir $relDir -Upload:$UploadArchives | ForEach-Object { Write-Host "✅ $($_.Name)" }
     Write-Host "✅ $($templates.Count) template$(if ($templates.Count -ne 1) { 's' })"
     Write-Host "ℹ️ Deployment files updated... Please commit the changes manually..."
 

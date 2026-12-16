@@ -7,10 +7,14 @@ Some templates download an archive at deploy time. Example: the SRE agent templa
 1. A template declares archives in `.build.config`.
 2. `src/scripts/Build-Archives.ps1` builds each archive from repo files.
 3. The script writes the versioned release-asset URI and the SHA-256 into a pin file in the template.
-4. The release workflow (`.github/workflows/release-archives.yml`) rebuilds the archive, verifies the pin, and uploads the zip to the release.
+4. After the release is published, `Package-Toolkit -UploadArchives` uploads the same zip to the release.
 5. A Pester test (`BuildArchives.Tests.ps1`) fails when a pin file differs from the built archive.
 
 `Build-Toolkit` and `Package-Toolkit` call `Build-Archives` for you. Run it alone with `./Build-Archives`. Add `-Check` to verify without writing.
+
+## Upload
+
+After you publish the release, run `./Package-Toolkit -UploadArchives` (or `./Build-Archives -Upload`). It verifies the build, then runs `gh release upload` for each archive. Requires the `gh` CLI.
 
 ## Declare an archive
 
@@ -52,4 +56,4 @@ Same inputs always give the same bytes, on any OS:
 
 1. Edit the source files.
 2. Run `./Build-Archives` and commit the updated pin file.
-3. CI fails with a stale pin if you skip step 2.
+3. The Pester test fails with a stale pin if you skip step 2.

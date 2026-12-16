@@ -29,6 +29,9 @@
     .PARAMETER Check
     Optional. Does not write the pin file. Fails when the pinned URI or hash differs from the built archive.
 
+    .PARAMETER Upload
+    Optional. Uploads built archives to the GitHub release for the current version tag (requires gh and an existing release). Verifies pins first.
+
     .PARAMETER OutDir
     Optional. Output folder for archives. Default = /release.
 
@@ -46,6 +49,7 @@
 param(
     [string]$Template = '*',
     [switch]$Check,
+    [switch]$Upload,
     [string]$OutDir = "$PSScriptRoot/../../release",
     [string]$TemplatesDir = "$PSScriptRoot/../templates"
 )
@@ -182,4 +186,13 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
 }
 
 if ($failed) { throw 'One or more pinned archive files are stale.' }
+if ($Upload)
+{
+    foreach ($r in $results)
+    {
+        gh release upload $tag $r.Path --clobber --repo microsoft/finops-toolkit
+        if ($LASTEXITCODE) { throw "Upload of $($r.Name) failed." }
+        Write-Host "✅ Uploaded $($r.Name) to $tag"
+    }
+}
 return $results
