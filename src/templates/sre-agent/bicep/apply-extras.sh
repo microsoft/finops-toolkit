@@ -879,20 +879,26 @@ if [[ "$tp_has" == "true" ]]; then
       exit 1
     fi
     tp_get_code=$(printf '%s\n' "$tp_resp" | tail -1)
+    tp_bootstrap=false
     case "$tp_get_code" in
       200)
         tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
-        if [[ -z "$tp_etag" ]]; then
+        if [[ -n "$tp_etag" ]]; then
+          tp_condition="If-Match: ${tp_etag}"
+        elif jq -e '(.properties // .) | .permissions == {allow: [], ask: [], deny: []}' "$tp_file" >/dev/null; then
+          # A new agent can return an empty policy with HTTP 200 and no ETag.
+          tp_bootstrap=true
+          tp_condition="If-None-Match: *"
+        else
           rm -f "$tp_file"
           echo "FAILED — Global settings did not return an ETag. Existing tool permissions were not changed." >&2
           exit 1
         fi
-        tp_condition="If-Match: ${tp_etag}"
         ;;
-      404) tp_condition="If-None-Match: *"; printf '%s\n' '{}' > "$tp_file" ;;
+      404) tp_bootstrap=true; tp_condition="If-None-Match: *"; printf '%s\n' '{}' > "$tp_file" ;;
       *) rm -f "$tp_file"; echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2; exit 1 ;;
     esac
-    if ! tp_body=$(jq -ce --arg code "$tp_get_code" --slurpfile current "$tp_file" '
+    if ! tp_body=$(jq -ce --argjson bootstrap "$tp_bootstrap" --slurpfile current "$tp_file" '
       .toolPermissions as $recipe
       | ($current[0].properties // $current[0]) as $settings
       | ($settings.permissions // {}) as $existing
@@ -901,7 +907,7 @@ if [[ "$tp_has" == "true" ]]; then
       | $settings + {permissions: ($existing + {
           deny: $deny,
           ask: $ask,
-          allow: (if $code == "404" then ($recipe.allow // []) else ($existing.allow // []) end | unique | . - $deny - $ask)
+          allow: (if $bootstrap then ($recipe.allow // []) else ($existing.allow // []) end | unique | . - $deny - $ask)
         })}
     ' "$FILE"); then
       rm -f "$tp_file"
