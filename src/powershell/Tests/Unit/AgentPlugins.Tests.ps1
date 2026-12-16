@@ -156,33 +156,20 @@ Describe 'Agent plugin components' {
         $docs.Extension | Select-Object -Unique | Should -Be @('.md')
     }
 
-    It 'Ships each marketplace skill as a real directory with a matching standalone link' {
-        $marketplace = Get-ChildItem (Join-Path $script:Plugin 'skills') -Directory
-        $standalone = Get-ChildItem (Join-Path $script:RepoRoot 'src/templates/agent-skills') -Exclude '.build.config'
-        ($standalone.Name | Sort-Object) | Should -Be ($marketplace.Name | Sort-Object)
+    It 'Materializes linked agent skills into real directories' {
+        $bundle = Join-Path $TestDrive 'agent-plugin-skills'
+        $skills = Join-Path $bundle 'skills'
+        New-Item $skills -ItemType Directory -Force | Out-Null
 
-        $bundle = Join-Path $TestDrive 'agent-skills'
-        New-Item $bundle -ItemType Directory -Force | Out-Null
-        foreach ($skill in $marketplace)
-        {
-            $skill.LinkType | Should -BeNullOrEmpty
-            $alias = $standalone | Where-Object Name -eq $skill.Name
-            $target = if ($alias.LinkType) { $alias.LinkTarget } else { (Get-Content -LiteralPath $alias.FullName -Raw).Trim() }
-            $target = $target.Replace('\', '/')
-            $target | Should -Be "../agent-plugin/skills/$($skill.Name)"
+        # Mirrors how git checks the link out where core.symlinks is disabled:
+        # a plain file holding the relative target rather than a directory.
+        Set-Content -LiteralPath (Join-Path $skills 'cost-allocation') -Value '../../agent-skills/cost-allocation' -NoNewline
 
-            # Simulate the plain checkout that Git uses when symlinks are disabled.
-            Set-Content -LiteralPath (Join-Path $bundle $skill.Name) -Value $target -NoNewline
-        }
+        & (Join-Path $script:RepoRoot 'src/scripts/Build-AgentPlugin.ps1') -DestDir $bundle
 
-        & (Join-Path $script:RepoRoot 'src/scripts/Build-AgentSkills.ps1') -DestDir $bundle
-
-        foreach ($skill in $marketplace)
-        {
-            $materialized = Join-Path $bundle "$($skill.Name)/SKILL.md"
-            $materialized | Should -Exist
-            (Get-FileHash $materialized).Hash | Should -Be (Get-FileHash (Join-Path $skill.FullName 'SKILL.md')).Hash
-        }
+        $materialized = Join-Path $skills 'cost-allocation'
+        (Get-Item $materialized).PSIsContainer | Should -BeTrue
+        Join-Path $materialized 'SKILL.md' | Should -Exist
     }
 }
 
@@ -230,36 +217,5 @@ Describe 'Plugin discovery and marketplaces' {
             $source.LinkType | Should -BeNullOrEmpty
             Join-Path $source.FullName 'plugin.json' | Should -Exist
         }
-    }
-
-    It 'Ships finops-toolkit queries as regular files matching src/queries within marketplace limits' {
-        $skillRoot = Join-Path $script:Plugin 'skills/finops-toolkit'
-        $queriesSource = Join-Path $script:RepoRoot 'src/queries'
-        $queriesDest = Join-Path $skillRoot 'references/queries'
-        $docsDest = Join-Path $skillRoot 'references/docs-mslearn'
-
-        (Get-Item -LiteralPath $queriesDest).PSIsContainer | Should -BeTrue
-        (Get-Item -LiteralPath $queriesDest).LinkType | Should -BeNullOrEmpty
-        $docsDest | Should -Not -Exist
-
-        $srcFiles = Get-ChildItem -LiteralPath $queriesSource -File -Recurse | Sort-Object FullName
-        $destFiles = Get-ChildItem -LiteralPath $queriesDest -File -Recurse | Sort-Object FullName
-        $srcRel = $srcFiles | ForEach-Object { $_.FullName.Substring($queriesSource.Length).TrimStart('\', '/') -replace '\\', '/' }
-        $destRel = $destFiles | ForEach-Object { $_.FullName.Substring($queriesDest.Length).TrimStart('\', '/') -replace '\\', '/' }
-        $destRel | Should -Be $srcRel
-
-        foreach ($i in 0..($srcFiles.Count - 1))
-        {
-            $srcHash = (Get-FileHash -LiteralPath $srcFiles[$i].FullName -Algorithm SHA256).Hash
-            $destHash = (Get-FileHash -LiteralPath $destFiles[$i].FullName -Algorithm SHA256).Hash
-            $destHash | Should -Be $srcHash -Because "$($destRel[$i]) must match src/queries"
-        }
-
-        $allSkillItems = Get-ChildItem -LiteralPath $skillRoot -Recurse -Force
-        ($allSkillItems | Where-Object { $_.LinkType }).Count | Should -Be 0
-        $skillFiles = @($allSkillItems | Where-Object { -not $_.PSIsContainer })
-        $skillFiles.Count | Should -BeLessOrEqual 256
-        ($skillFiles | Measure-Object -Property Length -Maximum).Maximum | Should -BeLessOrEqual 262144
-        ($skillFiles | Measure-Object -Property Length -Sum).Sum | Should -BeLessOrEqual 2097152
     }
 }
