@@ -9,16 +9,14 @@
 #      commonPrompts) — uses `az rest` with management-plane token.
 #      Works in Cloud Shell and CI/CD pipelines.
 #
-#   2. Data-plane only (hooks, httpTriggers, repos, knowledge upload)
+#   2. Data-plane only (httpTriggers, repos, knowledge upload)
 #      — requires token for audience https://azuresre.dev.
-#      Falls back gracefully: if data-plane token is unavailable,
-#      prints what was skipped so you can finish from a compliant machine.
+#      If items are skipped because no token is available, setup fails.
 #
 # Auth:
 #   ARM calls         → `az login` (control-plane token, always available)
 #   data-plane calls  → token with audience https://azuresre.dev
 #                       (`az account get-access-token --resource ...`)
-#                       Optional — script continues if unavailable
 #
 # Repo auth (GitHub / ADO):
 #   GitHub — two paths, the script picks based on what env vars are set:
@@ -32,7 +30,7 @@
 # Usage:
 #   ./apply-extras.sh <subscription-id> <resource-group> <agent-name> [extras-file-or-config-dir]
 #
-# If the 4th argument is a directory (agent config dir), extras are auto-assembled from it.
+# The 4th argument is a preassembled extras JSON file.
 
 set -euo pipefail
 
@@ -41,24 +39,18 @@ RG="${2:?resource-group required}"
 AGENT="${3:?agent-name required}"
 FILE="${4:-extras.parameters.json}"
 FORCE=""
-ACTIVATE_HUB_HEALTH="${activateHubHealthCheck:-false}"
+ACTIVATE_HUB_HEALTH=false
 for arg in "$@"; do
   if [[ "$arg" == "--force" ]]; then FORCE="true"; fi
   if [[ "$arg" == "--activate-hub-health" ]]; then ACTIVATE_HUB_HEALTH=true; fi
 done
+[[ "${activateHubHealthCheck:-false}" != true ]] || ACTIVATE_HUB_HEALTH=true
 
-# Auto-assemble if a config directory was passed instead of a file
-if [[ -d "$FILE" ]]; then
-  CONFIG_DIR="$FILE"
-  ASSEMBLE_TMP="$(mktemp -d)/assembled"
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  bash "${SCRIPT_DIR}/assemble-agent.sh" "$CONFIG_DIR" --output "$ASSEMBLE_TMP"
-  FILE="${ASSEMBLE_TMP}.extras.json"
-fi
-
-[[ -f "$FILE" ]] || { echo "extras file not found: $FILE (pass a config dir or pre-assembled extras.json)" >&2; exit 1; }
+[[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
 command -v curl  >/dev/null || { echo "curl is required"  >&2; exit 1; }
+jq -e '(.skills // [] | length) == 0' "$FILE" >/dev/null ||
+  { echo "Inline skill content is not supported. Install skills from their marketplaces." >&2; exit 1; }
 
 API_VERSION="2025-05-01-preview"
 ARM_BASE="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.App/agents/${AGENT}"
@@ -76,17 +68,20 @@ echo "Agent endpoint: ${AGENT_ENDPOINT}"
 [[ -n "$AGENT_UAMI" ]] && echo "Agent UAMI:     ${AGENT_UAMI##*/}"
 
 # ---------------------------------------------------------------------------
-# Probe data-plane token availability (optional — ARM path is preferred).
-# If unavailable, ARM items still deploy; data-plane-only items are skipped.
+# The deployment script identity can take time to obtain a data-plane token.
 # ---------------------------------------------------------------------------
 DP_TOKEN_AVAILABLE=false
 DP_SKIPPED_ITEMS=()
-if az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv > /dev/null 2>&1; then
-  DP_TOKEN_AVAILABLE=true
-  echo "Data-plane:     token available"
-else
-  echo "Data-plane:     token unavailable (hooks, repos, httpTriggers will be skipped)"
-  echo "                To apply later: az login --scope \"https://azuresre.dev/.default\" && re-run"
+for attempt in $(seq 1 12); do
+  if az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv > /dev/null 2>&1; then
+    DP_TOKEN_AVAILABLE=true
+    echo "Data-plane:     token available"
+    break
+  fi
+  [[ "$attempt" -eq 12 ]] || sleep 5
+done
+if [[ "$DP_TOKEN_AVAILABLE" != true ]]; then
+  echo "Data-plane:     token unavailable; setup will fail if any profile items are skipped." >&2
 fi
 
 # ---------------------------------------------------------------------------
@@ -119,20 +114,21 @@ arm_put_subresource() {
 # Body: { properties: { dataConnectorType, dataSource, extendedProperties, ... } }
 # ---------------------------------------------------------------------------
 arm_put_connector() {
-  local name="$1" body_json="$2"
-  local url="${ARM_BASE}/connectors/${name}?api-version=${API_VERSION}"
+  local name="$1" body_json="$2" api_version="${3:-$API_VERSION}"
+  local url="${ARM_BASE}/connectors/${name}?api-version=${api_version}"
   local tmp
   tmp=$(mktemp)
   printf '%s' "$body_json" > "$tmp"
   echo "  ARM PUT connectors/${name}"
-  local result
-  result=$(az rest -m PUT --url "$url" --body "@${tmp}" \
-       --headers "Content-Type=application/json" -o json 2>&1) && {
-    echo "    ok"
-  } || {
-    echo "    FAILED — $(echo "$result" | grep -o '"message":"[^"]*"' | head -1 | cut -d'"' -f4)"
-  }
+  local status=0
+  az rest -m PUT --url "$url" --body "@${tmp}" \
+       --headers "Content-Type=application/json" --output none >/dev/null 2>&1 || status=$?
   rm -f "$tmp"
+  if [[ "$status" -ne 0 ]]; then
+    echo "    FAILED to configure connector ${name} (Azure CLI exit code ${status})." >&2
+    return "$status"
+  fi
+  echo "    ok"
 }
 
 # ---------------------------------------------------------------------------
@@ -245,23 +241,133 @@ dataplane_json() {
   printf '%s\n' "$result" | sed '$d'
 }
 
-HEALTH_PENDING_TAG="finops-toolkit-hub-health-pending"
-HUB_HEALTH_PENDING=$(jq -r --arg tag "$HEALTH_PENDING_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
-set_health_pending() {
-  local health_tags tag_file
-  health_tags=$(jq -c --arg tag "$HEALTH_PENDING_TAG" --arg pending "$HUB_HEALTH_PENDING" '
-    (.tags // {}) | if $pending == "true" then .[$tag] = "true" else del(.[$tag]) end' <<< "$AGENT_JSON")
-  tag_file=$(mktemp)
-  jq -n --argjson tags "$health_tags" '{tags:$tags}' > "$tag_file"
-  if ! az rest -m PATCH --url "${ARM_BASE}?api-version=${API_VERSION}" \
-    --headers "Content-Type=application/json" --body "@${tag_file}" --output none; then
-    rm -f "$tag_file"
-    echo "FAILED — Could not record the pending Hub health schedule." >&2
-    return 1
-  fi
-  rm -f "$tag_file"
-  AGENT_JSON=$(jq -c --argjson tags "$health_tags" '.tags = $tags' <<< "$AGENT_JSON")
+profile_conflict() {
+  echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
+  exit 1
 }
+
+# Match the template's canonical /Hub database path and case-insensitive DNS host.
+canonical_hub_uri() {
+  local uri="$1" authority host port path path_lower
+  [[ "$uri" =~ ^[Hh][Tt][Tt][Pp][Ss]://([^/?#]+)(/[^?#]*)$ ]] || return 1
+  authority="${BASH_REMATCH[1]}"
+  path="${BASH_REMATCH[2]}"
+  [[ "$authority" =~ ^([A-Za-z0-9.-]+)(:([0-9]+))?$ ]] || return 1
+  host=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')
+  port="${BASH_REMATCH[3]:-}"
+  host="${host%.}"
+  path="${path%/}"
+  path_lower=$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')
+  [[ -n "$host" && "$host" != *..* && "$host" != .* && "$host" != *. && "$path_lower" == "/hub" ]] || return 1
+  if [[ -n "$port" && "$port" != 443 ]]; then host="${host}:${port}"; fi
+  printf 'https://%s/Hub' "$host"
+}
+
+connector_cluster_uri() {
+  jq -r '.properties | .dataSource // .extendedProperties.clusterUri // .extendedProperties.databaseUri // .endpoint // empty'
+}
+
+PROFILE_TAG="finops-toolkit-cost-source"
+CLUSTER_TAG="finops-toolkit-hub-cluster"
+HEALTH_TAG="finops-toolkit-hub-health-pending"
+INSTALLED_PROFILE=""
+INSTALLED_CLUSTER=""
+REQUESTED_CLUSTER=""
+HUB_HEALTH_PENDING=$(jq -r --arg tag "$HEALTH_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+set_profile_tags() {
+  local profile_tags tag_file mode="${1:-profile}"
+  profile_tags=$(jq -c --arg mode "$mode" --arg profile "${costSourceMode:-}" --arg profile_tag "$PROFILE_TAG" \
+    --arg cluster_tag "$CLUSTER_TAG" --arg cluster "$REQUESTED_CLUSTER" \
+    --arg health_tag "$HEALTH_TAG" --arg pending "$HUB_HEALTH_PENDING" \
+    '(.tags // {}) | if $mode == "profile" and $profile != "" then .[$profile_tag] = $profile else . end |
+      if $mode == "profile" and $profile == "Hub" and $cluster != "" then .[$cluster_tag] = $cluster else . end |
+      if $pending == "true" then .[$health_tag] = "true" else del(.[$health_tag]) end' <<< "$AGENT_JSON")
+  if [[ "$profile_tags" != "$(jq -c '.tags // {}' <<< "$AGENT_JSON")" ]]; then
+    tag_file=$(mktemp)
+    jq -n --argjson tags "$profile_tags" '{tags:$tags}' > "$tag_file"
+    if ! az rest -m PATCH --url "${ARM_BASE}?api-version=${API_VERSION}" --headers "Content-Type=application/json" \
+      --body "@${tag_file}" --output none; then
+      rm -f "$tag_file"
+      echo "FAILED — Could not record FinOps state on the agent." >&2
+      return 1
+    fi
+    rm -f "$tag_file"
+    AGENT_JSON=$(jq -c --argjson tags "$profile_tags" '.tags = $tags' <<< "$AGENT_JSON")
+  fi
+}
+if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
+  # Profile-specific schedules and access aren't removed by incremental deployments.
+  connectors=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=2026-07-01" -o json)
+  jq -e 'if (.value | type) != "array" or (.nextLink // "") != "" then
+    error("Could not verify the full list of existing connectors.") else true end' <<< "$connectors" >/dev/null
+  INSTALLED_PROFILE=$(jq -r --arg tag "$PROFILE_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+  INSTALLED_CLUSTER=$(jq -r --arg tag "$CLUSTER_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+  if [[ -n "$INSTALLED_PROFILE" ]]; then
+    case "$(printf '%s' "$INSTALLED_PROFILE" | tr '[:upper:]' '[:lower:]')" in
+      native) INSTALLED_PROFILE="Native" ;;
+      hub) INSTALLED_PROFILE="Hub" ;;
+      *) echo "FAILED — Invalid ${PROFILE_TAG} agent tag: ${INSTALLED_PROFILE}." >&2; exit 1 ;;
+    esac
+  fi
+  kusto_connector=$(jq -c '[.value[] | select((.name | ascii_downcase) == "finops-hub-kusto")][0] // null' <<< "$connectors")
+  if [[ -z "$INSTALLED_PROFILE" ]]; then
+    if [[ "$kusto_connector" != null ]] || jq -e 'any(.value[]; (.name | ascii_downcase) == "finops-hubs-teams")' <<< "$connectors" >/dev/null; then
+      INSTALLED_PROFILE="Hub"
+    elif jq -e 'any(.value[]; (.name | ascii_downcase) == "cost-management-teams")' <<< "$connectors" >/dev/null; then
+      INSTALLED_PROFILE="Native"
+    elif [[ "$costSourceMode" == Hub ]] && jq -e 'any(.value[]; (.properties.dataConnectorType // "" | ascii_downcase) == "teams")' <<< "$connectors" >/dev/null; then
+      echo "FAILED — Cannot determine the installed profile from an arbitrary Teams connector. Verify the existing profile and set ${PROFILE_TAG} before redeploying." >&2
+      exit 1
+    fi
+  fi
+  if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+    existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
+    if jq -e 'if (.value | type) != "array" or (.nextLink // "") != "" then
+      error("Could not verify the full list of existing scheduled tasks.") else
+      any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") end' <<< "$existing_tasks" >/dev/null; then
+      INSTALLED_PROFILE="Hub"
+    fi
+  fi
+  if [[ -n "$INSTALLED_PROFILE" && "$INSTALLED_PROFILE" != "$costSourceMode" ]]; then
+    profile_conflict
+  fi
+  if [[ -n "$INSTALLED_CLUSTER" && "$costSourceMode" != Hub ]]; then
+    profile_conflict
+  fi
+  if [[ "$costSourceMode" == Hub ]]; then
+    REQUESTED_CLUSTER="${finopsHubClusterUri:?Hub mode requires a configured database URI}"
+    if ! canonical_requested=$(canonical_hub_uri "$REQUESTED_CLUSTER"); then
+      echo "FAILED — Invalid FinOps hub database URI: ${REQUESTED_CLUSTER}." >&2
+      exit 1
+    fi
+    if [[ -z "$INSTALLED_CLUSTER" && "$kusto_connector" != null ]]; then
+      INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$kusto_connector")
+      if [[ -z "$INSTALLED_CLUSTER" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+        existing_kusto=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/connectors/finops-hub-kusto")
+        INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$existing_kusto")
+      fi
+      if [[ -z "$INSTALLED_CLUSTER" ]]; then
+        echo "FAILED — Cannot verify the installed Hub cluster. ARM hides the connector URI; restore data-plane access or set ${CLUSTER_TAG} to the verified URI before redeploying." >&2
+        exit 1
+      fi
+    fi
+    if [[ -n "$INSTALLED_CLUSTER" ]]; then
+      if ! canonical_installed=$(canonical_hub_uri "$INSTALLED_CLUSTER"); then
+        echo "FAILED — Invalid installed FinOps hub database URI: ${INSTALLED_CLUSTER}." >&2
+        exit 1
+      fi
+      if [[ "$canonical_installed" != "$canonical_requested" ]]; then
+        echo "FAILED — This agent is already configured for a different FinOps hub cluster. Deploy a new agent or restore the original cluster URI; existing database grants are not removed." >&2
+        exit 1
+      fi
+    fi
+    if [[ "$ACTIVATE_HUB_HEALTH" != true ]]; then
+      hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
+        '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
+      arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
+    fi
+  fi
+fi
 
 if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
   if [[ "${costSourceMode:-}" != Hub || "$DP_TOKEN_AVAILABLE" != true ]]; then
@@ -272,30 +378,19 @@ if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
     existing_health=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck")
     health_status=$(jq -r '.properties.status // .spec.status // .status // empty' <<< "$existing_health")
     if [[ "$health_status" == Paused ]]; then
-      health_body=$(jq -c '{
-        name:"HubsHealthCheck",
-        type:"ScheduledTask",
-        tags:(.tags // []),
-        properties:(.properties + {status:"Active"})
-      }' <<< "$existing_health")
+      health_props=$(jq -c '.properties + {status:"Active"}' <<< "$existing_health")
+      health_tags=$(jq -c '.tags // []' <<< "$existing_health")
+      health_body=$(jq -nc --argjson tags "$health_tags" --argjson props "$health_props" \
+        '{name:"HubsHealthCheck",type:"ScheduledTask",tags:$tags,properties:$props}')
       dataplane_json PUT "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck" "$health_body" >/dev/null
-      echo "  activated scheduledtasks/HubsHealthCheck"
     elif [[ "$health_status" != Active ]]; then
       echo "FAILED — Could not verify the pending Hub health schedule status." >&2
       exit 1
     fi
     HUB_HEALTH_PENDING=false
-    set_health_pending
+    set_profile_tags pending
   fi
   exit 0
-fi
-
-if [[ "${costSourceMode:-}" == Hub ]]; then
-  hub_connector=$(jq -nc --arg uri "${finopsHubClusterUri:?Hub mode requires a configured database URI}" \
-    '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
-  echo "  ARM PUT connectors/finops-hub-kusto"
-  az rest -m PUT --url "${ARM_BASE}/connectors/finops-hub-kusto?api-version=2026-07-01" \
-    --body "$hub_connector" --headers "Content-Type=application/json" --output none
 fi
 
 custom_instructions=$(jq -c '.customInstructions | select(type == "string") | {instructions: .}' "$FILE")
@@ -318,7 +413,8 @@ test_plugin_installation() {
     length == 1 and (.[0].spec |
       .autoUpdate == false and (.sourceCommit | type == "string" and length > 0) and
       ($commit == "" or .sourceCommit == $commit) and
-      ([.importedSkills[] | .sourceSkillName // .skillName] | sort) == ($wanted.expectedSkills | sort))
+      ([.importedSkills[] | .sourceSkillName // .skillName] | unique) as $actual |
+      all($wanted.expectedSkills[]; . as $skill | $actual | index($skill) != null))
   ' >/dev/null
 }
 
@@ -357,8 +453,9 @@ install_plugin() {
     install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
     actual=$(dataplane_json GET "${install_url}/skills")
     printf '%s\n%s\n' "$spec" "$actual" | jq -es '
-      (.[0].expectedSkills | sort) == ([.[1].skills[] | if type == "string" then . else .name end] | sort)
-    ' >/dev/null || { echo "Plugin $name would import unexpected skills" >&2; return 1; }
+      (.[1].skills | map(if type == "string" then . else .name end) | unique) as $actual |
+      all(.[0].expectedSkills[]; . as $skill | $actual | index($skill) != null)
+    ' >/dev/null || { echo "Plugin $name does not expose the required skills" >&2; return 1; }
     install_url="${install_url}/install"
     body='{"autoUpdate":false}'
   fi
@@ -394,7 +491,7 @@ install_plugin() {
 }
 
 # ---------------------------------------------------------------------------
-# Helper: PUT to v2 extendedAgent dataplane (skills/subagents/hooks/commonprompts/etc.).
+# Helper: PUT to v2 extendedAgent dataplane (skills/subagents/commonprompts/etc.).
 # Body shape (from Agent.Web/ApiResources/ApiRequestEnvelope.cs):
 #   { name, type, tags, properties: <spec> }
 # Routes (from Agent.Web/Controllers/v2/ExtendedAgentApiController.cs):
@@ -402,51 +499,35 @@ install_plugin() {
 # ---------------------------------------------------------------------------
 dataplane_put_extended() {
   local kind="$1" name="$2" type="$3" tags_json="$4" props_json="$5"
-  local TOKEN body url
+  local TOKEN body_file props_file tags_file url
   TOKEN=$(_dp_token)
-  body=$(jq -nc --arg n "$name" --arg t "$type" --argjson tags "$tags_json" --argjson props "$props_json" \
-    '{name:$n, type:$t, tags:$tags, properties:$props}')
+  props_file=$(mktemp)
+  tags_file=$(mktemp)
+  body_file=$(mktemp)
+  printf '%s' "$props_json" > "$props_file"
+  printf '%s' "$tags_json" > "$tags_file"
+  jq -nc --arg n "$name" --arg t "$type" \
+    --slurpfile tags "$tags_file" --slurpfile props "$props_file" \
+    '{name:$n, type:$t, tags:$tags[0], properties:$props[0]}' > "$body_file"
   url="${AGENT_ENDPOINT}/api/v2/extendedAgent/${kind}/$(printf %s "$name" | jq -sRr @uri)"
-  # Try PUT first. If the resource exists and the API doesn't update immutable
-  # fields (e.g. hook type), fall back to DELETE + PUT.
-  local put_result existing_type desired_type
+  local put_result
   put_result=$(curl -sS -w "\n%{http_code}" -X PUT "$url" \
        -H "Authorization: Bearer ${TOKEN}" \
        -H "Content-Type: application/json" \
-       --data "$body" 2>&1)
+       --data-binary "@${body_file}" 2>&1)
   local http_code
   http_code=$(echo "$put_result" | tail -1)
   if [[ "$http_code" =~ ^2 ]]; then
-    # PUT succeeded — verify the update actually took effect for hooks
-    if [[ "$kind" == "hooks" ]]; then
-      desired_type=$(echo "$props_json" | jq -r '.hook.type // empty')
-      if [[ -n "$desired_type" ]]; then
-        existing_type=$(curl -sS "$url" -H "Authorization: Bearer ${TOKEN}" 2>/dev/null \
-          | jq -r '.properties.hook.type // empty')
-        if [[ -n "$existing_type" && "$existing_type" != "$desired_type" ]]; then
-          echo "  ${kind}/${name}: type mismatch (want=${desired_type}, got=${existing_type}) — recreating"
-          curl -sS -X DELETE "$url" -H "Authorization: Bearer ${TOKEN}" >/dev/null 2>&1
-          TOKEN=$(_dp_token)
-          if curl -sS -f -X PUT "$url" \
-               -H "Authorization: Bearer ${TOKEN}" \
-               -H "Content-Type: application/json" \
-               --data "$body" >/dev/null 2>&1; then
-            echo "  ok ${kind}/${name} (recreated as ${desired_type})"
-          else
-            echo "  FAILED — recreate ${kind}/${name}"
-          fi
-          return
-        fi
-      fi
-    fi
     echo "  ok ${kind}/${name}"
+    rm -f "$body_file" "$props_file" "$tags_file"
   else
     echo "  FAILED — PUT ${kind}/${name} (HTTP ${http_code})" >&2
+    rm -f "$body_file" "$props_file" "$tags_file"
     return 1
   fi
 }
 
-# Generic processor for hooks / commonPrompts / pluginConfigs entries.
+# Generic processor for commonPrompts and pluginConfigs entries.
 # Each entry: { name, type, tags?, properties }
 _process_extended() {
   local jq_key="$1" kind="$2"
@@ -577,9 +658,8 @@ if [[ "$count" -gt 0 ]]; then
       task_status=""
       case "$task_code" in
         200)
-          task_json=$(printf '%s\n' "$existing_task" | sed '$d')
-          if ! task_status=$(jq -er '
-            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)' <<< "$task_json"); then
+          if ! task_status=$(printf '%s\n' "$existing_task" | sed '$d' | jq -er '
+            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
             echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
             exit 1
           fi
@@ -588,7 +668,7 @@ if [[ "$count" -gt 0 ]]; then
         *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
       esac
       # Normalize field names
-      props=$(jq -c --arg status "$task_status" '{
+      props=$(jq -c --arg n "$name" --arg status "$task_status" '{
         name: (.name // ""),
         description: (.description // ""),
         cronExpression: (.schedule // .cronExpression // ""),
@@ -598,9 +678,9 @@ if [[ "$count" -gt 0 ]]; then
         status: (if $status != "" then $status else "Paused" end)
       }' <<< "$spec")
       dataplane_put_extended "scheduledtasks" "$name" "ScheduledTask" "[]" "$props"
-      if [[ "$task_code" == 404 && "${costSourceMode:-}" == Hub && "$name" == HubsHealthCheck ]]; then
+      if [[ "$task_code" == 404 && "${costSourceMode:-}" == Hub && "$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" == hubshealthcheck ]]; then
         HUB_HEALTH_PENDING=true
-        set_health_pending
+        set_profile_tags pending
       fi
     done
   else
@@ -848,20 +928,6 @@ if [[ "$count" -gt 0 ]]; then
   fi
 fi
 
-# 4d. hooks — data-plane only (no ARM sub-resource)
-count=$(jq '(.hooks // []) | length' "$FILE")
-if [[ "$count" -gt 0 ]]; then
-  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
-    _process_extended "hooks" "hooks"
-  else
-    echo "hooks: ${count} — ⚠ skipped (no data-plane token)"
-    for i in $(seq 0 $((count - 1))); do
-      hname=$(jq -r --argjson i "$i" '.hooks[$i].name' "$FILE")
-      DP_SKIPPED_ITEMS+=("hook/${hname}")
-    done
-  fi
-fi
-
 # 4e. commonPrompts — data-plane PUT
 count=$(jq '(.commonPrompts // []) | length' "$FILE")
 if [[ "$count" -gt 0 ]]; then
@@ -890,7 +956,7 @@ fi
 # 4f-2. toolPermissions — data-plane PUT /api/v2/agent/settings/global
 # Body: { permissions: { allow: [...], ask: [...], deny: [...] } }
 # Requires If-Match header (optimistic concurrency) — GET first to get etag.
-# Fresh settings require create-only headers; existing settings require their ETag.
+# If no global-settings document exists yet, create it conditionally.
 tp_has=$(jq 'has("toolPermissions") and (.toolPermissions | length > 0)' "$FILE")
 if [[ "$tp_has" == "true" ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
@@ -904,44 +970,53 @@ if [[ "$tp_has" == "true" ]]; then
       exit 1
     fi
     tp_get_code=$(printf '%s\n' "$tp_resp" | tail -1)
+    tp_bootstrap=false
     case "$tp_get_code" in
       200)
         tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
         if [[ -n "$tp_etag" ]]; then
           tp_headers=(-H "If-Match: ${tp_etag}")
         elif jq -e '(.properties // .) | .permissions == {allow: [], ask: [], deny: []}' "$tp_file" >/dev/null; then
+          # A new agent can return an empty policy with HTTP 200 and no ETag.
+          # The service requires If-Match and treats "*" as create-only.
+          tp_bootstrap=true
           tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *')
         else
           rm -f "$tp_file"
-          echo "FAILED — Global settings did not return an ETag. Tool permissions were not changed." >&2
+          echo "FAILED — Global settings did not return an ETag. Existing tool permissions were not changed." >&2
           exit 1
         fi
         ;;
-      404) tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *') ;;
-      *)
-        echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2
-        cat "$tp_file" >&2
-        rm -f "$tp_file"
-        exit 1
-        ;;
+      404) tp_bootstrap=true; tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *'); printf '%s\n' '{}' > "$tp_file" ;;
+      *) rm -f "$tp_file"; echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2; exit 1 ;;
     esac
+    if ! tp_body=$(jq -ce --argjson bootstrap "$tp_bootstrap" --slurpfile current "$tp_file" '
+      .toolPermissions as $recipe
+      | ($current[0].properties // $current[0]) as $settings
+      | ($settings.permissions // {}) as $existing
+      | (($existing.deny // []) + ($recipe.deny // []) | unique) as $deny
+      | (($existing.ask // []) + ($recipe.ask // []) | unique | . - $deny) as $ask
+      | $settings + {permissions: ($existing + {
+          deny: $deny,
+          ask: $ask,
+          allow: (if $bootstrap then ($recipe.allow // []) else ($existing.allow // []) end | unique | . - $deny - $ask)
+        })}
+    ' "$FILE"); then
+      rm -f "$tp_file"
+      echo "FAILED — Could not merge existing tool permissions." >&2
+      exit 1
+    fi
     rm -f "$tp_file"
-    # Build body
-    tp_body=$(jq -c '{permissions: .toolPermissions}' "$FILE")
-    if ! tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
+    tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
       -H "Authorization: Bearer ${TOKEN}" \
       -H "Content-Type: application/json" \
       "${tp_headers[@]}" \
-      --data "$tp_body" 2>&1); then
-      printf 'FAILED — PUT settings/global: %s\n' "$tp_result" >&2
-      exit 1
-    fi
+      --data "$tp_body" 2>&1)
     tp_code=$(echo "$tp_result" | tail -1)
     if [[ "$tp_code" =~ ^2 ]]; then
       echo "  ok toolPermissions"
     else
       echo "  FAILED — PUT settings/global (HTTP ${tp_code})" >&2
-      printf '%s\n' "$tp_result" | sed '$d' >&2
       exit 1
     fi
   else
@@ -1067,12 +1142,23 @@ if [[ "$count" -gt 0 ]]; then
         -H "Content-Type: application/json" \
         --data "$conn_body" 2>&1)
       conn_code=$(echo "$conn_result" | tail -1)
-      if [[ "$conn_code" =~ ^2 ]]; then
+      if [[ "$conn_code" == "409" && "${cv2_api,,}" == "teams" ]]; then
+        existing_conn=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=${API_VERSION}" -o json 2>/dev/null \
+          | jq -r '[.value[] | select(.properties.dataConnectorType == "Teams")][0].name // empty')
+        if [[ -n "$existing_conn" ]]; then
+          cv2_conn="$existing_conn"
+          conn_result=$(curl -sS -w "\n%{http_code}" \
+            "${AGENT_ENDPOINT}/api/v2/connectorV2/connections/${cv2_conn}" \
+            -H "Authorization: Bearer ${TOKEN}" 2>&1)
+          conn_code=$(echo "$conn_result" | tail -1)
+          echo "  ok connectorV2/connection/${cv2_conn} (reuse existing Teams connection)"
+        fi
+      elif [[ "$conn_code" =~ ^2 ]]; then
         echo "  ok connectorV2/connection/${cv2_conn}"
-      else
-        echo "  FAILED — PUT connection/${cv2_conn} (HTTP ${conn_code})"
-        echo "    $(echo "$conn_result" | sed '$d' | head -2)"
-        continue
+      fi
+      if [[ ! "$conn_code" =~ ^2 ]]; then
+        echo "  FAILED — PUT connection/${cv2_conn} (HTTP ${conn_code})" >&2
+        exit 1
       fi
 
       # Step 2: Grant the runtime identity invoke access to the connection
@@ -1083,9 +1169,8 @@ if [[ "$count" -gt 0 ]]; then
       if [[ "$policy_code" =~ ^2 ]]; then
         echo "  ok connectorV2/accessPolicy/${cv2_conn}-policy"
       else
-        echo "  FAILED — PUT accessPolicies/${cv2_conn}-policy (HTTP ${policy_code})"
-        echo "    $(echo "$policy_result" | sed '$d' | head -2)"
-        continue
+        echo "  FAILED — PUT accessPolicies/${cv2_conn}-policy (HTTP ${policy_code})" >&2
+        exit 1
       fi
 
       # Step 3: Create MCP server config (links connection to MCP tools)
@@ -1102,8 +1187,8 @@ if [[ "$count" -gt 0 ]]; then
       if [[ "$mcp_code" =~ ^2 ]]; then
         echo "  ok connectorV2/mcpserver/${cv2_conn}"
       else
-        echo "  FAILED — PUT mcpservers/${cv2_conn} (HTTP ${mcp_code})"
-        echo "    $(echo "$mcp_result" | sed '$d' | head -2)"
+        echo "  FAILED — PUT mcpservers/${cv2_conn} (HTTP ${mcp_code})" >&2
+        exit 1
       fi
 
       # Step 4: Report when the connection still needs OAuth consent
@@ -1207,33 +1292,6 @@ if [[ "$count" -gt 0 ]]; then
   fi
 fi
 
-# 4i-1. skills — data-plane PUT
-# Route: PUT /api/v2/extendedAgent/skills/{name}
-# Body: { name, type: "Skill", tags: [], properties: { name, description, tools, skillContent, additionalFiles } }
-count=$(jq '.skills // [] | length' "$FILE")
-if [[ "$count" -gt 0 ]]; then
-  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
-    echo "skills: ${count}"
-    for i in $(seq 0 $((count - 1))); do
-      name=$(jq -r --argjson i "$i" '.skills[$i].metadata.name' "$FILE")
-      desc=$(jq -r --argjson i "$i" '.skills[$i].metadata.description // ""' "$FILE")
-      skill_tools=$(jq -c --argjson i "$i" '.skills[$i].metadata.spec.tools // []' "$FILE")
-      skill_content=$(jq -r --argjson i "$i" '.skills[$i].skillContent // ""' "$FILE")
-      additional_files=$(jq -c --argjson i "$i" '.skills[$i].additionalFiles // []' "$FILE")
-      props=$(jq -nc --arg n "$name" --arg d "$desc" --argjson t "$skill_tools" \
-        --arg c "$skill_content" --argjson af "$additional_files" \
-        '{name:$n, description:$d, tools:$t, skillContent:$c, additionalFiles:$af}')
-      dataplane_put_extended "skills" "$name" "Skill" "[]" "$props"
-    done
-  else
-    echo "skills: ${count} — ⚠ skipped (no data-plane token)"
-    for i in $(seq 0 $((count - 1))); do
-      sname=$(jq -r --argjson i "$i" '.skills[$i].metadata.name' "$FILE")
-      DP_SKIPPED_ITEMS+=("skill/${sname}")
-    done
-  fi
-fi
-
 # 4i-2. subagents — data-plane PUT
 # Route: PUT /api/v2/extendedAgent/agents/{name}
 # Body: { name, type: "ExtendedAgent", tags: [], properties: { instructions, handoffDescription, tools, ... } }
@@ -1264,70 +1322,6 @@ if [[ "$(jq '.toolOverrides // [] | length' "$FILE")" -gt 0 ]]; then
   fi
 fi
 
-# 4i. Webhook bridge Logic App — auto-deploy if httpTriggers exist and enableWebhookBridge is set
-#     Solves the chicken-and-egg: trigger URL is only known after httpTrigger creation above.
-if [[ -n "$HTTP_TRIGGER_URL" ]]; then
-  # Check if agent.json has enableWebhookBridge=true
-  AGENT_JSON_DIR=$(dirname "$FILE")
-  # The FILE is extras.json — look for agent.json in the original config dir
-  # deploy.sh passes INPUT as an env var if available
-  WH_ENABLED=$(jq -r '.enableWebhookBridge // false' "$FILE")
-  AGENT_JSON_CANDIDATES=("${AGENT_JSON_DIR}/../agent.json" "${AGENT_JSON_DIR}/agent.json")
-  if [[ -n "${INPUT:-}" ]]; then
-    AGENT_JSON_CANDIDATES=("${INPUT}/agent.json" "${AGENT_JSON_CANDIDATES[@]}")
-  fi
-  for candidate in "${AGENT_JSON_CANDIDATES[@]}"; do
-    if [[ -f "$candidate" ]]; then
-      if [[ "$(jq -r '.toggles.enableWebhookBridge // false' "$candidate" 2>/dev/null)" == "true" ]]; then
-        WH_ENABLED="true"
-      fi
-      break
-    fi
-  done
-
-  if [[ "$WH_ENABLED" == "true" ]]; then
-    # Check if Logic App already exists
-    if ! EXISTING_LA=$(az resource list -g "$RG" --resource-type Microsoft.Logic/workflows --query "[?name=='${AGENT}-webhook-bridge'].name" -o tsv); then
-      echo "Could not check whether the webhook bridge exists." >&2
-      exit 1
-    fi
-    if [[ -n "$EXISTING_LA" ]]; then
-      WH_LA_NAME="$EXISTING_LA"
-      echo
-      echo "webhook-bridge: already exists"
-    else
-      echo
-      echo "── Deploying webhook bridge Logic App ──"
-      echo "  Trigger URL: ${HTTP_TRIGGER_URL}"
-      SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-      if ! LA_RESULT=$(az deployment group create \
-        --resource-group "$RG" \
-        --template-file "${SCRIPT_PATH}/logic-app-bridge.bicep" \
-        --parameters agentName="$AGENT" location="$(az group show -n "$RG" --query location -o tsv)" triggerUrl="$HTTP_TRIGGER_URL" \
-        --output json 2>&1); then
-        echo "Webhook bridge deployment command failed." >&2
-        printf '%s\n' "$LA_RESULT" >&2
-        exit 1
-      fi
-      LA_STATE=$(echo "$LA_RESULT" | jq -r '.properties.provisioningState // "?"' 2>/dev/null)
-      if [[ "$LA_STATE" == "Succeeded" ]]; then
-        WH_LA_NAME=$(echo "$LA_RESULT" | jq -r '.properties.outputs.logicAppName.value // empty')
-        if [[ -z "${WH_LA_NAME//[[:space:]]/}" ]]; then
-          echo "Webhook bridge deployment returned no Logic App name." >&2
-          exit 1
-        fi
-        echo "  ✅ Webhook bridge deployed"
-      else
-        echo "  ❌ Webhook bridge deployment failed"
-        echo "$LA_RESULT" | head -10
-        exit 1
-      fi
-    fi
-    echo "  Logic App: ${WH_LA_NAME}"
-    echo "  Retrieve the secret callback URL privately (do not run in CI logs):"
-    echo "    az rest --method POST --url \"/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.Logic/workflows/${WH_LA_NAME}/triggers/incoming_webhook/listCallbackUrl?api-version=2019-05-01\" --query value -o tsv"
-  fi
-fi
 
 # ---------------------------------------------------------------------------
 # 5. Post-deploy auth wiring (data-plane). All optional — driven by env vars
@@ -1557,9 +1551,7 @@ fi  # end DP_TOKEN_AVAILABLE block
 if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
   echo ""
   echo "══════════════════════════════════════════════════════════════"
-  echo "  ⚠ ${#DP_SKIPPED_ITEMS[@]} item(s) skipped (no data-plane token)"
-  echo "  These require audience https://azuresre.dev which is not"
-  echo "  available in this environment (Cloud Shell MSI)."
+  echo "  Setup failed: ${#DP_SKIPPED_ITEMS[@]} item(s) require an Azure SRE Agent data-plane token." >&2
   echo ""
   echo "  To apply the remaining items:"
   echo "    1. From a compliant machine: az login && re-run this script"
@@ -1567,9 +1559,14 @@ if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
   echo ""
   echo "  Skipped:"
   for item in "${DP_SKIPPED_ITEMS[@]}"; do
-    echo "    - ${item}"
+    echo "    - ${item}" >&2
   done
   echo "══════════════════════════════════════════════════════════════"
+  exit 1
+fi
+
+if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
+  set_profile_tags
 fi
 
 echo ""
