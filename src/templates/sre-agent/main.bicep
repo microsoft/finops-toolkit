@@ -33,10 +33,10 @@ param finopsHubResourceGroupName string = ''
 @description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
 param location string = 'eastus2'
 
-@description('Required. Resource groups the agent is granted access to (read or act, depending on accessLevel).')
+@description('Optional. Resource groups the agent can read. The template does not grant write access to these groups.')
 param targetResourceGroups array = []
 
-@description('Optional. Low = read-only investigation. High = can take actions on target RGs.')
+@description('Optional. Low restricts agent capabilities. High permits actions if an administrator has independently granted the required Azure permissions.')
 @allowed(['High', 'Low'])
 param accessLevel string = 'Low'
 
@@ -57,7 +57,7 @@ param defaultModelName string = 'Automatic'
 @description('Optional. Azure resource tags applied to the agent.')
 param tags object = {}
 
-@description('Optional. Resource ID of an existing UAMI. If provided, skips creating a new one.')
+@description('Optional. Resource ID of an existing UAMI. Configure its target resource group and deployment group permissions separately.')
 param existingManagedIdentityId string = ''
 
 @description('Optional. Skip deployer and runtime role assignments and Hub database grants when access is preconfigured. The setup identity still needs its deployment-time roles.')
@@ -126,6 +126,31 @@ var agentResourceGroupName = resourceGroup().name
 var hubResourceGroupName = costSourceMode == 'Hub' && (empty(finopsHubResourceGroupName) || toLower(finopsHubResourceGroupName) == toLower(agentResourceGroupName))
   ? fail('For the Hub profile, specify a FinOps hub resource group different from the agent resource group.')
   : finopsHubResourceGroupName
+var hubUriParts = split(toLower(finopsHubClusterUri), '/')
+var hubHostParts = split(hubUriParts[?2] ?? '', '.')
+var hubClusterName = hubHostParts[0]
+var hubClusterRegion = hubHostParts[?1] ?? ''
+var hubDnsCharacters = 'abcdefghijklmnopqrstuvwxyz0123456789-'
+var hubDnsLabels = '${hubClusterName}${hubClusterRegion}'
+var validHubDns = empty(filter(range(0, length(hubDnsLabels)), i => !contains(hubDnsCharacters, substring(hubDnsLabels, i, 1))))
+var expectedHubUri = 'https://${hubClusterName}.${hubClusterRegion}.kusto.windows.net/Hub'
+var hubUri = costSourceMode != 'Hub'
+  ? ''
+  : !empty(hubClusterName) && !empty(hubClusterRegion) && validHubDns && toLower(finopsHubClusterUri) == toLower(expectedHubUri)
+      ? expectedHubUri
+      : fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')
+var hubConnectors = costSourceMode != 'Hub'
+  ? connectors
+  : empty(filter(connectors, connector => toLower(connector.name) == 'finops-hub-kusto'))
+      ? concat([{
+          name: 'finops-hub-kusto'
+          properties: {
+            dataConnectorType: 'Kusto'
+            dataSource: hubUri
+            identity: 'system'
+          }
+        }], connectors)
+      : fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
@@ -175,20 +200,11 @@ module core 'bicep/agent-core.bicep' = {
   }
 }
 
-var finopsHubConnector = {
-  name: 'finops-hub-kusto'
-  properties: {
-    dataConnectorType: 'Kusto'
-    dataSource: finopsHubClusterUri
-    identity: 'system'
-  }
-}
-
 module extensions 'bicep/agent-extensions.bicep' = {
   name: 'ext-${uniqueString(deployment().name)}'
   params: {
     agentName: agentName
-    connectors: concat(costSourceMode == 'Hub' ? [finopsHubConnector] : [], connectors)
+    connectors: hubConnectors
     enableAppInsightsConnector: enableAppInsightsConnector
     appInsightsResourceId: appInsightsResourceId
     appInsightsAppId: appInsightsAppId
@@ -205,7 +221,7 @@ module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub' && !
   name: 'kusto-${uniqueString(deployment().name)}'
   scope: resourceGroup(subscriptionId, hubResourceGroupName)
   params: {
-    clusterName: split(split(finopsHubClusterUri, '/')[2], '.')[0]
+    clusterName: split(split(hubUri, '/')[2], '.')[0]
     principalId: core.outputs.agentPrincipalId
   }
 }

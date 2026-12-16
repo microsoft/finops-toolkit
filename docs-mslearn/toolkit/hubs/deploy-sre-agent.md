@@ -34,13 +34,17 @@ The template specifies the recipe archive and checksum. The deployment verifies 
 
 For **FinOps hubs**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. It doesn't grant access to other databases on the cluster.
 
+On redeployment, existing scheduled tasks retain their active or paused state, and existing tool approval and denial rules are preserved. Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
+
+If you redeploy a Hub agent from an older preview, remove the legacy `azure-mcp-server` connector if it was installed by that preview. The current profile uses its configured Kusto connection instead.
+
 For command-line deployments, see the [Azure CLI deployment instructions](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#deploy-with-the-azure-cli).
 
 ## Verify the deployment
 
 1. Open [Azure SRE Agent](https://sre.azure.com/) and select the new agent.
 2. Confirm the expected connectors, tools, skills, subagents, and schedules.
-3. Confirm that scheduled automations are paused. The **Hubs** profile enables only `HubsHealthCheck` by default.
+3. Confirm that scheduled automations are paused. On a new deployment, **FinOps hubs** enables only `HubsHealthCheck` by default.
 4. Complete Microsoft Teams OAuth authorization in **Builder** > **Connectors** > **Microsoft Teams**. An OAuth or `Error` status before authorization is expected and doesn't indicate a deployment failure.
 5. Run a read-only query on demand:
 
@@ -68,7 +72,7 @@ az role assignment delete --ids <applyRoleAssignmentIds>
 az identity delete --ids <applyIdentityId>
 ```
 
-Re-running the deployment recreates the identity and role assignments automatically if you reapply a profile later.
+Rerunning the deployment recreates the identity and role assignments automatically if you reapply a profile later.
 
 ## Related content
 
