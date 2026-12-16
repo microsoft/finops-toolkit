@@ -1,4 +1,5 @@
 import re
+import subprocess
 import textwrap
 import unittest
 from pathlib import Path
@@ -98,6 +99,42 @@ class LinkCheckerExtractionTests(unittest.TestCase):
                     self.assertIn(f'      - "{directory}/*.md"', workflow)
                     self.assertIn(f'      - "{directory}/**/*.md"', workflow)
                 self.assertIn('      exclude: ["/README.md"]', workflow)
+
+    def test_curl_failure_after_redirect_is_broken(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        harness = r"""
+            url="https://test.invalid/path"
+            curl() {
+              printf '%s' "$MOCK_STATUS"
+              return "$MOCK_EXIT"
+            }
+            """
+        harness = textwrap.dedent(harness)
+        extract = source.split("        # Test the link with curl\n", 1)[1]
+        block = textwrap.dedent(extract.split("        if [[ \"$HTTP_CODE\"", 1)[0])
+        classification = textwrap.dedent(
+            '        if [[ "$HTTP_CODE" =~ ^[23][0-9]{2}$ ]]; then\n'
+            '          echo working\n'
+            '        else\n'
+            '          echo broken\n'
+            '        fi'
+        )
+        self.assertIn(classification.strip().splitlines()[0], textwrap.dedent(extract))
+        for status, exit_code, expected in [
+            ("302", "6", "000:broken"),
+            ("301", "35", "000:broken"),
+            ("302000", "0", "000:broken"),
+            ("200", "0", "200:working"),
+            ("302", "0", "302:working"),
+            ("404", "0", "404:broken"),
+        ]:
+            with self.subTest(status=status, exit_code=exit_code):
+                command = harness + "\n" + block + '\nprintf "%s:" "$HTTP_CODE"\n' + classification
+                result = subprocess.run(
+                    ["bash", "-c", command], check=True, capture_output=True, text=True,
+                    env={"MOCK_STATUS": status, "MOCK_EXIT": exit_code},
+                )
+                self.assertEqual(result.stdout.strip(), expected)
 
 
 if __name__ == "__main__":

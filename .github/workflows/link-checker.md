@@ -214,9 +214,15 @@ steps:
         fi
         
         # Test the link with curl
-        HTTP_CODE=$(curl -L -s -o /dev/null -w "%{http_code}" --max-time 10 "$url" 2>/dev/null || echo "000")
+        if HTTP_CODE=$(curl -L -s -o /dev/null -w "%{http_code}" --max-time 10 "$url" 2>/dev/null); then
+          if [[ ! "$HTTP_CODE" =~ ^[0-9]{3}$ ]]; then
+            HTTP_CODE="000"
+          fi
+        else
+          HTTP_CODE="000"
+        fi
         
-        if [[ "$HTTP_CODE" =~ ^2 ]] || [[ "$HTTP_CODE" =~ ^3 ]]; then
+        if [[ "$HTTP_CODE" =~ ^[23][0-9]{2}$ ]]; then
           WORKING_COUNT=$((WORKING_COUNT + 1))
           echo "✅ $url (HTTP $HTTP_CODE)" >> /tmp/gh-aw/agent/link-check-results.md
         else
