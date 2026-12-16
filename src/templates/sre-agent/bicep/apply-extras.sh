@@ -59,7 +59,7 @@ ARM_BASE="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${RG}
 # as the connector identity).
 AGENT_JSON=$(az rest -m GET --url "${ARM_BASE}?api-version=${API_VERSION}" -o json 2>/dev/null || echo "{}")
 AGENT_ENDPOINT=$(echo "$AGENT_JSON" | jq -r '.properties.agentEndpoint // empty')
-AGENT_UAMI=$(echo "$AGENT_JSON" | jq -r '.identity.userAssignedIdentities | keys[0] // empty')
+AGENT_UAMI=$(echo "$AGENT_JSON" | jq -r '(.identity.userAssignedIdentities // {}) | keys[0] // empty')
 if [[ -z "$AGENT_ENDPOINT" || "$AGENT_ENDPOINT" == "null" ]]; then
   echo "Could not resolve agent endpoint. Is ${AGENT} provisioned in ${RG}?" >&2
   exit 1
