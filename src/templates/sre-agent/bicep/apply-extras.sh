@@ -380,7 +380,9 @@ if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
     if [[ "$health_status" == Paused ]]; then
       health_props=$(jq -c '.properties + {status:"Active"}' <<< "$existing_health")
       health_tags=$(jq -c '.tags // []' <<< "$existing_health")
-      dataplane_put_extended "scheduledtasks" "HubsHealthCheck" "ScheduledTask" "$health_tags" "$health_props"
+      health_body=$(jq -nc --argjson tags "$health_tags" --argjson props "$health_props" \
+        '{name:"HubsHealthCheck",type:"ScheduledTask",tags:$tags,properties:$props}')
+      dataplane_json PUT "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck" "$health_body" >/dev/null
     elif [[ "$health_status" != Active ]]; then
       echo "FAILED — Could not verify the pending Hub health schedule status." >&2
       exit 1
