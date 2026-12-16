@@ -1,0 +1,25 @@
+name: Agentic workflow tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/aw/**'
+      - '.github/workflows/*.md'
+      - '.github/workflows/*.lock.yml'
+      - '.github/workflows/ai-moderator-fork.yml'
+      - '.github/workflows/agentic-workflows-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run workflow helper regression tests
+        run: python3 -m unittest discover -s .github/aw/tests
