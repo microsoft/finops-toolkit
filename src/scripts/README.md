@@ -715,6 +715,15 @@ Examples:
 
 <br>
 
+## 🗜️ Build-Archives
+
+[Build-Archives.ps1](./Build-Archives.ps1) builds deterministic release archives declared in template `.build.config` files and pins their URI and SHA-256. See [Release archives](../../docs-wiki/Release-archives.md).
+
+| Parameter | Description |
+| --------- | ----------- |
+| `‑Template` | Optional. Template name. Default = \* (all). |
+| `‑Check` | Optional. Fails when a pin file differs from the built archive. |
+
 ## 📦 Package-Toolkit
 
 [Package-Toolkit.ps1](./Package-Toolkit.ps1) packages all toolkit templates as ZIP files for release.

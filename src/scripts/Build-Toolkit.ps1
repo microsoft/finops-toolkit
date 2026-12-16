@@ -68,6 +68,10 @@ else
 }
 Write-Host ''
 
+# Build release archives and pin their URI + hash (before templates so pins are embedded)
+Write-Verbose "Building release archives..."
+& "$PSScriptRoot/Build-Archives.ps1" -Template $Template -OutDir $outDir | Out-Null
+
 # Generate Bicep Registry modules
 Write-Verbose "Searching for Bicep Registry modules..."
 $bicepModules = Get-ChildItem "$PSScriptRoot/../bicep-registry/$($Template -replace '(subscription|resourceGroup|managementGroup|tenant)-', '')*" -Directory -ErrorAction SilentlyContinue `
