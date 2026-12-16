@@ -67,8 +67,10 @@ let costs = materialize(Costs()
     MissingCurrencies = countif(isempty(BillingCurrency)));
 costs
 | extend ReportingCurrencyScope = 'HubWide'
-| extend TotalSavingsOpportunity = todouble(opportunity.savings)
-| extend RawCOINScore = iff(tobool(opportunity.available) and TotalCost > 0.0 and CostCurrencies == 1 and MissingCurrencies == 0,
+| extend ComparableCurrency = CostCurrencies == 1 and MissingCurrencies == 0
+| extend TotalSavingsOpportunity = iff(ComparableCurrency, todouble(opportunity.savings), real(null))
+| extend CurrencyStatus = case(CostCurrencies == 0, 'Unavailable: no billing currency', ComparableCurrency, 'Single billing currency', 'Unavailable: incomparable billing currencies')
+| extend RawCOINScore = iff(tobool(opportunity.available) and TotalCost > 0.0 and ComparableCurrency,
     (1.0 - TotalSavingsOpportunity / TotalCost) * 100.0, real(null))
 | extend COINScore = iff(isnull(RawCOINScore), real(null), max_of(0.0, RawCOINScore))
-| project ReportingCurrencyScope, TotalSavingsOpportunity = todouble(TotalSavingsOpportunity), TotalCost = todouble(TotalCost), COINScore
+| project ReportingCurrencyScope, CurrencyStatus, TotalSavingsOpportunity = todouble(TotalSavingsOpportunity), TotalCost = iff(ComparableCurrency, todouble(TotalCost), real(null)), COINScore
