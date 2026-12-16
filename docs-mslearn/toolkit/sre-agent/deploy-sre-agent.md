@@ -39,9 +39,11 @@ The template specifies the recipe archive and checksum. The deployment verifies 
 
 For **FinOps hubs**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. It doesn't grant access to other databases on the cluster.
 
-On redeployment, existing scheduled tasks retain their active or paused state. Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
+Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
 
 The recipe owns the agent configuration. Operators control what the agent can connect to and what it's allowed to do through permissions and connector security settings.
+
+The recipe configures scheduled tasks so they can run. Operators decide which schedules run by enabling or pausing them. The active or paused state of existing schedules is an operator setting, not a recipe default to reapply on redeployment.
 
 Redeployment reapplies the selected profile's tool settings. If you disable a tool that the profile enables, redeployment enables it again. Redeployment preserves existing Microsoft Teams connector settings, including approval requirements and destination restrictions. The recipe supplies defaults only when it creates those connector resources.
 
