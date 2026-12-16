@@ -39,7 +39,12 @@ RG="${2:?resource-group required}"
 AGENT="${3:?agent-name required}"
 FILE="${4:-extras.parameters.json}"
 FORCE=""
-for arg in "$@"; do [[ "$arg" == "--force" ]] && FORCE="true"; done
+ACTIVATE_HUB_HEALTH=false
+for arg in "$@"; do
+  if [[ "$arg" == "--force" ]]; then FORCE="true"; fi
+  if [[ "$arg" == "--activate-hub-health" ]]; then ACTIVATE_HUB_HEALTH=true; fi
+done
+[[ "${activateHubHealthCheck:-false}" != true ]] || ACTIVATE_HUB_HEALTH=true
 
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
@@ -236,40 +241,154 @@ dataplane_json() {
   printf '%s\n' "$result" | sed '$d'
 }
 
+profile_conflict() {
+  echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
+  exit 1
+}
+
+# Match the template's canonical /Hub database path and case-insensitive DNS host.
+canonical_hub_uri() {
+  local uri="$1" authority host port path path_lower
+  [[ "$uri" =~ ^[Hh][Tt][Tt][Pp][Ss]://([^/?#]+)(/[^?#]*)$ ]] || return 1
+  authority="${BASH_REMATCH[1]}"
+  path="${BASH_REMATCH[2]}"
+  [[ "$authority" =~ ^([A-Za-z0-9.-]+)(:([0-9]+))?$ ]] || return 1
+  host=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')
+  port="${BASH_REMATCH[3]:-}"
+  host="${host%.}"
+  path="${path%/}"
+  path_lower=$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')
+  [[ -n "$host" && "$host" != *..* && "$host" != .* && "$host" != *. && "$path_lower" == "/hub" ]] || return 1
+  if [[ -n "$port" && "$port" != 443 ]]; then host="${host}:${port}"; fi
+  printf 'https://%s/Hub' "$host"
+}
+
+connector_cluster_uri() {
+  jq -r '.properties | .dataSource // .extendedProperties.clusterUri // .extendedProperties.databaseUri // .endpoint // empty'
+}
+
+PROFILE_TAG="finops-toolkit-cost-source"
+CLUSTER_TAG="finops-toolkit-hub-cluster"
+HEALTH_TAG="finops-toolkit-hub-health-pending"
+INSTALLED_PROFILE=""
+INSTALLED_CLUSTER=""
+REQUESTED_CLUSTER=""
+HUB_HEALTH_PENDING=$(jq -r --arg tag "$HEALTH_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+set_profile_tags() {
+  local profile_tags tag_file mode="${1:-profile}"
+  profile_tags=$(jq -c --arg mode "$mode" --arg profile "${costSourceMode:-}" --arg profile_tag "$PROFILE_TAG" \
+    --arg cluster_tag "$CLUSTER_TAG" --arg cluster "$REQUESTED_CLUSTER" \
+    --arg health_tag "$HEALTH_TAG" --arg pending "$HUB_HEALTH_PENDING" \
+    '(.tags // {}) | if $mode == "profile" and $profile != "" then .[$profile_tag] = $profile else . end |
+      if $mode == "profile" and $profile == "Hub" and $cluster != "" then .[$cluster_tag] = $cluster else . end |
+      if $pending == "true" then .[$health_tag] = "true" else del(.[$health_tag]) end' <<< "$AGENT_JSON")
+  if [[ "$profile_tags" != "$(jq -c '.tags // {}' <<< "$AGENT_JSON")" ]]; then
+    tag_file=$(mktemp)
+    jq -n --argjson tags "$profile_tags" '{tags:$tags}' > "$tag_file"
+    if ! az rest -m PATCH --url "${ARM_BASE}?api-version=${API_VERSION}" --headers "Content-Type=application/json" \
+      --body "@${tag_file}" --output none; then
+      rm -f "$tag_file"
+      echo "FAILED — Could not record FinOps state on the agent." >&2
+      return 1
+    fi
+    rm -f "$tag_file"
+    AGENT_JSON=$(jq -c --argjson tags "$profile_tags" '.tags = $tags' <<< "$AGENT_JSON")
+  fi
+}
 if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
   # Profile-specific schedules and access aren't removed by incremental deployments.
   connectors=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=2026-07-01" -o json)
-  profile_conflict=$(jq -er --arg mode "$costSourceMode" '
-    if (.value | type) != "array" or (.nextLink // "") != "" then
-      error("Could not verify the full list of existing connectors.")
-    else
-      [.value[].name | ascii_downcase] |
-      if $mode == "Native" then
-        any(.[]; . == "finops-hub-kusto" or . == "finops-hubs-teams")
-      else
-        any(.[]; . == "cost-management-teams")
-      end | tostring
-    end
-  ' <<< "$connectors")
-  if [[ "$profile_conflict" == false && "$costSourceMode" == Native && "$DP_TOKEN_AVAILABLE" == true ]]; then
-    existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
-    profile_conflict=$(jq -er '
-      if (.value | type) != "array" or (.nextLink // "") != "" then
-        error("Could not verify the full list of existing scheduled tasks.")
-      else
-        any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") | tostring
-      end
-    ' <<< "$existing_tasks")
+  jq -e 'if (.value | type) != "array" or (.nextLink // "") != "" then
+    error("Could not verify the full list of existing connectors.") else true end' <<< "$connectors" >/dev/null
+  INSTALLED_PROFILE=$(jq -r --arg tag "$PROFILE_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+  INSTALLED_CLUSTER=$(jq -r --arg tag "$CLUSTER_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+  if [[ -n "$INSTALLED_PROFILE" ]]; then
+    case "$(printf '%s' "$INSTALLED_PROFILE" | tr '[:upper:]' '[:lower:]')" in
+      native) INSTALLED_PROFILE="Native" ;;
+      hub) INSTALLED_PROFILE="Hub" ;;
+      *) echo "FAILED — Invalid ${PROFILE_TAG} agent tag: ${INSTALLED_PROFILE}." >&2; exit 1 ;;
+    esac
   fi
-  if [[ "$profile_conflict" == true ]]; then
-    echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
-    exit 1
+  kusto_connector=$(jq -c '[.value[] | select((.name | ascii_downcase) == "finops-hub-kusto")][0] // null' <<< "$connectors")
+  if [[ -z "$INSTALLED_PROFILE" ]]; then
+    if [[ "$kusto_connector" != null ]] || jq -e 'any(.value[]; (.name | ascii_downcase) == "finops-hubs-teams")' <<< "$connectors" >/dev/null; then
+      INSTALLED_PROFILE="Hub"
+    elif jq -e 'any(.value[]; (.name | ascii_downcase) == "cost-management-teams")' <<< "$connectors" >/dev/null; then
+      INSTALLED_PROFILE="Native"
+    elif [[ "$costSourceMode" == Hub ]] && jq -e 'any(.value[]; (.properties.dataConnectorType // "" | ascii_downcase) == "teams")' <<< "$connectors" >/dev/null; then
+      echo "FAILED — Cannot determine the installed profile from an arbitrary Teams connector. Verify the existing profile and set ${PROFILE_TAG} before redeploying." >&2
+      exit 1
+    fi
+  fi
+  if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+    existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
+    if jq -e 'if (.value | type) != "array" or (.nextLink // "") != "" then
+      error("Could not verify the full list of existing scheduled tasks.") else
+      any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") end' <<< "$existing_tasks" >/dev/null; then
+      INSTALLED_PROFILE="Hub"
+    fi
+  fi
+  if [[ -n "$INSTALLED_PROFILE" && "$INSTALLED_PROFILE" != "$costSourceMode" ]]; then
+    profile_conflict
+  fi
+  if [[ -n "$INSTALLED_CLUSTER" && "$costSourceMode" != Hub ]]; then
+    profile_conflict
   fi
   if [[ "$costSourceMode" == Hub ]]; then
-    hub_connector=$(jq -nc --arg uri "${finopsHubClusterUri:?Hub mode requires a configured database URI}" \
-      '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
-    arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
+    REQUESTED_CLUSTER="${finopsHubClusterUri:?Hub mode requires a configured database URI}"
+    if ! canonical_requested=$(canonical_hub_uri "$REQUESTED_CLUSTER"); then
+      echo "FAILED — Invalid FinOps hub database URI: ${REQUESTED_CLUSTER}." >&2
+      exit 1
+    fi
+    if [[ -z "$INSTALLED_CLUSTER" && "$kusto_connector" != null ]]; then
+      INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$kusto_connector")
+      if [[ -z "$INSTALLED_CLUSTER" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+        existing_kusto=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/connectors/finops-hub-kusto")
+        INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$existing_kusto")
+      fi
+      if [[ -z "$INSTALLED_CLUSTER" ]]; then
+        echo "FAILED — Cannot verify the installed Hub cluster. ARM hides the connector URI; restore data-plane access or set ${CLUSTER_TAG} to the verified URI before redeploying." >&2
+        exit 1
+      fi
+    fi
+    if [[ -n "$INSTALLED_CLUSTER" ]]; then
+      if ! canonical_installed=$(canonical_hub_uri "$INSTALLED_CLUSTER"); then
+        echo "FAILED — Invalid installed FinOps hub database URI: ${INSTALLED_CLUSTER}." >&2
+        exit 1
+      fi
+      if [[ "$canonical_installed" != "$canonical_requested" ]]; then
+        echo "FAILED — This agent is already configured for a different FinOps hub cluster. Deploy a new agent or restore the original cluster URI; existing database grants are not removed." >&2
+        exit 1
+      fi
+    fi
+    if [[ "$ACTIVATE_HUB_HEALTH" != true ]]; then
+      hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
+        '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
+      arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
+    fi
   fi
+fi
+
+if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
+  if [[ "${costSourceMode:-}" != Hub || "$DP_TOKEN_AVAILABLE" != true ]]; then
+    echo "FAILED — Hub health activation requires the Hub profile and data-plane access." >&2
+    exit 1
+  fi
+  if [[ "$HUB_HEALTH_PENDING" == true ]]; then
+    existing_health=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck")
+    health_status=$(jq -r '.properties.status // .spec.status // .status // empty' <<< "$existing_health")
+    if [[ "$health_status" == Paused ]]; then
+      health_props=$(jq -c '.properties + {status:"Active"}' <<< "$existing_health")
+      health_tags=$(jq -c '.tags // []' <<< "$existing_health")
+      dataplane_put_extended "scheduledtasks" "HubsHealthCheck" "ScheduledTask" "$health_tags" "$health_props"
+    elif [[ "$health_status" != Active ]]; then
+      echo "FAILED — Could not verify the pending Hub health schedule status." >&2
+      exit 1
+    fi
+    HUB_HEALTH_PENDING=false
+    set_profile_tags pending
+  fi
+  exit 0
 fi
 
 custom_instructions=$(jq -c '.customInstructions | select(type == "string") | {instructions: .}' "$FILE")
@@ -552,11 +671,13 @@ if [[ "$count" -gt 0 ]]; then
         agentPrompt: (.prompt // .agentPrompt // ""),
         agent: (.handlingAgent // .agent // ""),
         agentMode: (.mode // .agentMode // "Review"),
-        status: (if $status != "" then $status
-                 elif (if has("enabled") then .enabled == true else $n == "HubsHealthCheck" end) then "Active"
-                 else "Paused" end)
+        status: (if $status != "" then $status else "Paused" end)
       }' <<< "$spec")
       dataplane_put_extended "scheduledtasks" "$name" "ScheduledTask" "[]" "$props"
+      if [[ "$task_code" == 404 && "${costSourceMode:-}" == Hub && "$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" == hubshealthcheck ]]; then
+        HUB_HEALTH_PENDING=true
+        set_profile_tags pending
+      fi
     done
   else
     echo "scheduledTasks: ${count} — ⚠ skipped (no data-plane token)"
@@ -1468,6 +1589,10 @@ if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
   done
   echo "══════════════════════════════════════════════════════════════"
   exit 1
+fi
+
+if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
+  set_profile_tags
 fi
 
 echo ""
