@@ -61,7 +61,7 @@ Both profiles are Low access and Review mode by default. The release ZIP is the 
 
 Neither profile installs hooks. The capacity and Hub specialists use their assigned tools instead of general-purpose Python or Azure CLI execution. If a Hub deployment or upgrade requires commands outside those tools, the specialist provides operator guidance rather than running the commands.
 
-Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace and `azure-cost-management` plus `azure-quotas` from `https://github.com/MicrosoftDocs/Agent-Skills`. The Hub profile also installs `finops-toolkit` from `https://github.com/microsoft/finops-toolkit`. The recipe contains marketplace URIs, not skill content. The agent downloads and installs skills from those marketplaces. Automatic updates are disabled.
+Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace and `azure-agent-skills` from `https://github.com/MicrosoftDocs/Agent-Skills`. The Hub profile also installs `microsoft-finops-toolkit` from `https://github.com/microsoft/finops-toolkit`. The recipe contains marketplace URIs, not skill content. The agent downloads and installs skills from those marketplaces. Automatic updates are disabled.
 
 Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/MicrosoftDocs/mcp) to search and fetch current documentation instead of indexing Microsoft Learn pages as knowledge sources. The connector doesn't require credentials. Reapplying a profile doesn't remove Microsoft Learn pages indexed by an earlier deployment.
 
@@ -69,7 +69,7 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 New scheduled automations are paused by default. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior. A new Hub deployment automatically activates `HubsHealthCheck` only after the connector, database grants, and other dependencies succeed. The activation step only applies to schedules marked pending by setup and leaves existing schedule states unchanged.
 
-On redeployment, existing schedules retain their active or paused state, and tool approval and denial rules are preserved. Deploy a new agent to change cost source profiles or Hub clusters. The setup script records the installed profile in the `finops-toolkit-cost-source` agent tag and the Hub database URI in `finops-toolkit-hub-cluster`. It checks these values before changing the Hub connector or granting database access. For older agents without tags, it checks existing connectors and the Hub health schedule. If ARM doesn't return the existing Kusto URI, the script reads it from the data plane; if it can't verify the URI, it stops instead of guessing. Cluster hosts and the canonical `/Hub` path are matched case-insensitively. Existing database grants aren't removed when a different cluster is selected. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
+On redeployment, existing schedules retain their active or paused state. Deploy a new agent to change cost source profiles or Hub clusters. Existing database grants aren't removed when a different cluster is selected. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
@@ -135,7 +135,7 @@ From the repository root, build the template and validate the generated profiles
 ```bash
 pwsh -File src/scripts/Build-Toolkit.ps1 sre-agent
 jq -e . release/sre-agent/createUiDefinition.json >/dev/null
-jq -e 'all(.skills[]; .skillContent | length > 0)' release/sre-agent/extras-{native,hub}.json >/dev/null
+jq -e . release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
 When changing the recipe, publish a versioned archive that contains both extras files and `apply-extras.sh`. Update `recipe-release.json` with the published archive URI and SHA-256, then rebuild the deployment template. Don't replace the bytes of an archive that an existing template already pins.

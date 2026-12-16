@@ -41,7 +41,11 @@ RG="${2:?resource-group required}"
 AGENT="${3:?agent-name required}"
 FILE="${4:-extras.parameters.json}"
 FORCE=""
-for arg in "$@"; do [[ "$arg" == "--force" ]] && FORCE="true"; done
+ACTIVATE_HUB_HEALTH="${activateHubHealthCheck:-false}"
+for arg in "$@"; do
+  if [[ "$arg" == "--force" ]]; then FORCE="true"; fi
+  if [[ "$arg" == "--activate-hub-health" ]]; then ACTIVATE_HUB_HEALTH=true; fi
+done
 
 # Auto-assemble if a config directory was passed instead of a file
 if [[ -d "$FILE" ]]; then
@@ -54,7 +58,6 @@ fi
 
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE (pass a config dir or pre-assembled extras.json)" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
-command -v tar   >/dev/null || { echo "tar is required"   >&2; exit 1; }
 command -v curl  >/dev/null || { echo "curl is required"  >&2; exit 1; }
 
 API_VERSION="2025-05-01-preview"
@@ -241,6 +244,59 @@ dataplane_json() {
   fi
   printf '%s\n' "$result" | sed '$d'
 }
+
+HEALTH_PENDING_TAG="finops-toolkit-hub-health-pending"
+HUB_HEALTH_PENDING=$(jq -r --arg tag "$HEALTH_PENDING_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
+set_health_pending() {
+  local health_tags tag_file
+  health_tags=$(jq -c --arg tag "$HEALTH_PENDING_TAG" --arg pending "$HUB_HEALTH_PENDING" '
+    (.tags // {}) | if $pending == "true" then .[$tag] = "true" else del(.[$tag]) end' <<< "$AGENT_JSON")
+  tag_file=$(mktemp)
+  jq -n --argjson tags "$health_tags" '{tags:$tags}' > "$tag_file"
+  if ! az rest -m PATCH --url "${ARM_BASE}?api-version=${API_VERSION}" \
+    --headers "Content-Type=application/json" --body "@${tag_file}" --output none; then
+    rm -f "$tag_file"
+    echo "FAILED — Could not record the pending Hub health schedule." >&2
+    return 1
+  fi
+  rm -f "$tag_file"
+  AGENT_JSON=$(jq -c --argjson tags "$health_tags" '.tags = $tags' <<< "$AGENT_JSON")
+}
+
+if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
+  if [[ "${costSourceMode:-}" != Hub || "$DP_TOKEN_AVAILABLE" != true ]]; then
+    echo "FAILED — Hub health activation requires the Hub profile and data-plane access." >&2
+    exit 1
+  fi
+  if [[ "$HUB_HEALTH_PENDING" == true ]]; then
+    existing_health=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck")
+    health_status=$(jq -r '.properties.status // .spec.status // .status // empty' <<< "$existing_health")
+    if [[ "$health_status" == Paused ]]; then
+      health_body=$(jq -c '{
+        name:"HubsHealthCheck",
+        type:"ScheduledTask",
+        tags:(.tags // []),
+        properties:(.properties + {status:"Active"})
+      }' <<< "$existing_health")
+      dataplane_json PUT "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck" "$health_body" >/dev/null
+      echo "  activated scheduledtasks/HubsHealthCheck"
+    elif [[ "$health_status" != Active ]]; then
+      echo "FAILED — Could not verify the pending Hub health schedule status." >&2
+      exit 1
+    fi
+    HUB_HEALTH_PENDING=false
+    set_health_pending
+  fi
+  exit 0
+fi
+
+if [[ "${costSourceMode:-}" == Hub ]]; then
+  hub_connector=$(jq -nc --arg uri "${finopsHubClusterUri:?Hub mode requires a configured database URI}" \
+    '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
+  echo "  ARM PUT connectors/finops-hub-kusto"
+  az rest -m PUT --url "${ARM_BASE}/connectors/finops-hub-kusto?api-version=2026-07-01" \
+    --body "$hub_connector" --headers "Content-Type=application/json" --output none
+fi
 
 custom_instructions=$(jq -c '.customInstructions | select(type == "string") | {instructions: .}' "$FILE")
 if [[ -n "$custom_instructions" ]]; then
@@ -513,17 +569,39 @@ if [[ "$count" -gt 0 ]]; then
     for i in $(seq 0 $((count - 1))); do
       name=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
       spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
+      task_name=$(printf '%s' "$name" | jq -sRr @uri)
+      existing_task=$(curl -sS -w "\n%{http_code}" \
+        "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}" \
+        -H "Authorization: Bearer $(_dp_token)")
+      task_code=$(printf '%s\n' "$existing_task" | tail -1)
+      task_status=""
+      case "$task_code" in
+        200)
+          task_json=$(printf '%s\n' "$existing_task" | sed '$d')
+          if ! task_status=$(jq -er '
+            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)' <<< "$task_json"); then
+            echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
+            exit 1
+          fi
+          ;;
+        404) ;;
+        *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
+      esac
       # Normalize field names
-      props=$(jq -c '{
+      props=$(jq -c --arg status "$task_status" '{
         name: (.name // ""),
         description: (.description // ""),
         cronExpression: (.schedule // .cronExpression // ""),
         agentPrompt: (.prompt // .agentPrompt // ""),
         agent: (.handlingAgent // .agent // ""),
         agentMode: (.mode // .agentMode // "Review"),
-        isEnabled: (.enabled // true)
+        status: (if $status != "" then $status else "Paused" end)
       }' <<< "$spec")
       dataplane_put_extended "scheduledtasks" "$name" "ScheduledTask" "[]" "$props"
+      if [[ "$task_code" == 404 && "${costSourceMode:-}" == Hub && "$name" == HubsHealthCheck ]]; then
+        HUB_HEALTH_PENDING=true
+        set_health_pending
+      fi
     done
   else
     echo "scheduledTasks: ${count} — ⚠ skipped (no data-plane token)"
@@ -812,33 +890,60 @@ fi
 # 4f-2. toolPermissions — data-plane PUT /api/v2/agent/settings/global
 # Body: { permissions: { allow: [...], ask: [...], deny: [...] } }
 # Requires If-Match header (optimistic concurrency) — GET first to get etag.
-# If no global-settings doc exists yet (bootstrap), use If-Match: *
+# Fresh settings require create-only headers; existing settings require their ETag.
 tp_has=$(jq 'has("toolPermissions") and (.toolPermissions | length > 0)' "$FILE")
 if [[ "$tp_has" == "true" ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
     echo "toolPermissions: configuring"
     TOKEN=$(_dp_token)
     # GET current to capture etag
-    tp_resp=$(curl -sS -D- -o /tmp/tp_body.json "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
-      -H "Authorization: Bearer ${TOKEN}" 2>/dev/null)
-    tp_etag=$(echo "$tp_resp" | grep -i '^etag:' | tr -d '\r' | awk '{print $2}' || true)
-    if [[ -z "$tp_etag" ]]; then
-      tp_etag="*"  # bootstrap: no doc exists yet
+    tp_file=$(mktemp)
+    if ! tp_resp=$(curl -sS -w "\n%{http_code}" -D- -o "$tp_file" \
+      "${AGENT_ENDPOINT}/api/v2/agent/settings/global" -H "Authorization: Bearer ${TOKEN}"); then
+      rm -f "$tp_file"
+      exit 1
     fi
+    tp_get_code=$(printf '%s\n' "$tp_resp" | tail -1)
+    case "$tp_get_code" in
+      200)
+        tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
+        if [[ -n "$tp_etag" ]]; then
+          tp_headers=(-H "If-Match: ${tp_etag}")
+        elif jq -e '(.properties // .) | .permissions == {allow: [], ask: [], deny: []}' "$tp_file" >/dev/null; then
+          tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *')
+        else
+          rm -f "$tp_file"
+          echo "FAILED — Global settings did not return an ETag. Tool permissions were not changed." >&2
+          exit 1
+        fi
+        ;;
+      404) tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *') ;;
+      *)
+        echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2
+        cat "$tp_file" >&2
+        rm -f "$tp_file"
+        exit 1
+        ;;
+    esac
+    rm -f "$tp_file"
     # Build body
     tp_body=$(jq -c '{permissions: .toolPermissions}' "$FILE")
-    tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
+    if ! tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
       -H "Authorization: Bearer ${TOKEN}" \
       -H "Content-Type: application/json" \
-      -H "If-Match: ${tp_etag}" \
-      --data "$tp_body" 2>&1)
+      "${tp_headers[@]}" \
+      --data "$tp_body" 2>&1); then
+      printf 'FAILED — PUT settings/global: %s\n' "$tp_result" >&2
+      exit 1
+    fi
     tp_code=$(echo "$tp_result" | tail -1)
     if [[ "$tp_code" =~ ^2 ]]; then
       echo "  ok toolPermissions"
     else
-      echo "  FAILED — PUT settings/global (HTTP ${tp_code})"
+      echo "  FAILED — PUT settings/global (HTTP ${tp_code})" >&2
+      printf '%s\n' "$tp_result" | sed '$d' >&2
+      exit 1
     fi
-    rm -f /tmp/tp_body.json
   else
     echo "toolPermissions — ⚠ skipped (no data-plane token)"
     DP_SKIPPED_ITEMS+=("toolPermissions")
