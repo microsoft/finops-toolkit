@@ -8,12 +8,12 @@ Describe 'Retry backoff jitter' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Computed backoff' {
@@ -65,7 +65,7 @@ Describe 'Retry backoff jitter' {
             @{ Scenario = 'disabled waits'; Delay = '30'; Status = 429; Budget = 0; ExpectedCalls = 1; ExpectedWaits = 0; Warning = '*retry requires 30 seconds*No early retry*' }
             @{ Scenario = 'service unavailable'; Delay = '3600'; Status = 503; Budget = 120; ExpectedCalls = 1; ExpectedWaits = 0; Warning = '*retry requires 3600 seconds*No early retry*' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Delay = $Delay; Status = $Status; Budget = $Budget; ExpectedCalls = $ExpectedCalls; ExpectedWaits = $ExpectedWaits; Warning = $Warning } {
+            InModuleScope FinOpsExplorer -Parameters @{ Delay = $Delay; Status = $Status; Budget = $Budget; ExpectedCalls = $ExpectedCalls; ExpectedWaits = $ExpectedWaits; Warning = $Warning } {
                 param($Delay, $Status, $Budget, $ExpectedCalls, $ExpectedWaits, $Warning)
                 Reset-CostMgmtThrottle
                 $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]$Status)
@@ -115,7 +115,7 @@ $Fixture.Calls++
             @{ Scenario = 'invalid delays use computed backoff'; Status = 429; Headers = @{ 'Retry-After' = 'invalid'; 'x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after' = '-1' }; ExpectedDelay = 10 }
             @{ Scenario = 'service-unavailable standard delay'; Status = 503; Headers = @{ 'Retry-After' = '30' }; ExpectedDelay = 30 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Status = $Status; Headers = $Headers; ExpectedDelay = $ExpectedDelay } {
+            InModuleScope FinOpsExplorer -Parameters @{ Status = $Status; Headers = $Headers; ExpectedDelay = $ExpectedDelay } {
                 param($Status, $Headers, $ExpectedDelay)
                 Reset-CostMgmtThrottle
                 $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]$Status)
@@ -159,7 +159,7 @@ $Fixture.Calls++
         BeforeAll {
             # Builds a runspace pool whose Invoke-AzRestMethod replays Fixture.Status with Fixture.Headers,
             # so the retry helper runs unchanged against a synthetic service.
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $script:NewThrottleFixture = {
                     param([int]$Status, [string]$HeaderName, [string]$Delay)
                     $httpResponse = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]$Status)
@@ -180,18 +180,18 @@ $Fixture.Calls++
         }
 
         BeforeEach {
-            InModuleScope FinOpsMultitool { Reset-CostMgmtThrottle }
+            InModuleScope FinOpsExplorer { Reset-CostMgmtThrottle }
         }
 
         AfterEach {
-            InModuleScope FinOpsMultitool { Reset-CostMgmtThrottle }
+            InModuleScope FinOpsExplorer { Reset-CostMgmtThrottle }
         }
 
         It 'Skips later <Api> requests once the service asks for a long wait' -ForEach @(
             @{ Api = 'query'; HeaderName = 'x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after'; RequestPath = '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.CostManagement/query?api-version=2023-11-01' }
             @{ Api = 'forecast'; HeaderName = 'x-ms-ratelimit-microsoft.consumption-retry-after'; RequestPath = '/providers/Microsoft.Management/managementGroups/example/providers/Microsoft.CostManagement/forecast?api-version=2023-11-01' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Api = $Api; HeaderName = $HeaderName; RequestPath = $RequestPath } {
+            InModuleScope FinOpsExplorer -Parameters @{ Api = $Api; HeaderName = $HeaderName; RequestPath = $RequestPath } {
                 param($Api, $HeaderName, $RequestPath)
                 $service = & $script:NewThrottleFixture 429 $HeaderName '3600'
                 $previousPool = $script:RunspacePool
@@ -230,7 +230,7 @@ $Fixture.Calls++
         }
 
         It 'Keeps waiting for a delay it can wait out instead of opening a window' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $service = & $script:NewThrottleFixture 429 'x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after' '70'
                 $previousPool = $script:RunspacePool
                 Mock Get-JitteredDelay { $RetryAfterSeconds }
@@ -257,7 +257,7 @@ $Fixture.Calls++
             @{ Budget = 300 }
             @{ Budget = 30 }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Budget = $Budget } {
+            InModuleScope FinOpsExplorer -Parameters @{ Budget = $Budget } {
                 param($Budget)
                 $service = & $script:NewThrottleFixture 200 $null $null
                 $previousPool = $script:RunspacePool
@@ -281,7 +281,7 @@ $Fixture.Calls++
         }
 
         It 'Sends a request again once the window has ended' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 $service = & $script:NewThrottleFixture 200 $null $null
                 $previousPool = $script:RunspacePool
                 Mock Write-Warning { }
@@ -307,7 +307,7 @@ $Fixture.Calls++
             @{ RequestPath = '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.CostManagement/exports?api-version=2023-11-01'; Method = 'GET' }
             @{ RequestPath = '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.CostManagement/forecast?api-version=2023-11-01'; Method = 'POST' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ RequestPath = $RequestPath; Method = $Method } {
+            InModuleScope FinOpsExplorer -Parameters @{ RequestPath = $RequestPath; Method = $Method } {
                 param($RequestPath, $Method)
                 $service = & $script:NewThrottleFixture 200 $null $null
                 $previousPool = $script:RunspacePool
@@ -330,7 +330,7 @@ $Fixture.Calls++
         }
 
         It 'Extends an open window but never shortens it, and warns once' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
 
                 Register-CostMgmtThrottle -Key 'query' -Seconds 3600
@@ -344,7 +344,7 @@ $Fixture.Calls++
         }
 
         It 'Forgets every window when reset' {
-            InModuleScope FinOpsMultitool {
+            InModuleScope FinOpsExplorer {
                 Mock Write-Warning { }
                 Register-CostMgmtThrottle -Key 'query' -Seconds 3600
                 Register-CostMgmtThrottle -Key 'forecast' -Seconds 3600

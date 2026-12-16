@@ -12,6 +12,8 @@
 // Supported versions:
 // - MS EA 2023-05-01  -- See https://learn.microsoft.com/azure/cost-management-billing/dataset-schema/price-sheet-ea
 // - MS MCA 2023-05-01 -- See https://learn.microsoft.com/azure/cost-management-billing/dataset-schema/price-sheet-mca
+// - MS MCA 2024-08-01 -- See https://learn.microsoft.com/azure/cost-management-billing/dataset-schema/price-sheet-mca
+// - MS EA + MCA 2026-10-01 -- Price factors are not exposed in Prices
 //======================================================================================================================
 
 // Prices_transform_v1_2 function
@@ -21,12 +23,11 @@ Prices_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     let prices = materialize(
@@ -72,13 +73,24 @@ Prices_transform_v1_2()
     // Commitment discount eligibility per meter. Sourced from the CommitmentDiscountEligibility open-data table.
     // Prices_raw can land as multiple files, each run by a separate update policy call (#1625),
     // so eligibility can't be derived reliably from `prices` alone.
-    // MeterId is lowercased on both sides because `lookup` is case-sensitive.
     // riMeters and spMeters are fallbacks for meters missing from the open-data table.
     let riMeters = prices | where x_SkuPriceType == 'ReservedInstance' | distinct x_SkuMeterId;
     let spMeters = prices | where x_SkuPriceType == 'SavingsPlan' | distinct x_SkuMeterId;
-    let commitmentEligibility = CommitmentDiscountEligibility
-        | extend tmp_MeterId = tolower(MeterId)
-        | summarize take_any(x_CommitmentDiscountSpendEligibility), take_any(x_CommitmentDiscountUsageEligibility) by tmp_MeterId;
+    //
+    // The open-data tables are applied with `in~` on meter sets and an array index instead of `lookup`.
+    // A join on the full row set roughly doubles the memory the update policy needs, so large
+    // price sheet files fail to ingest on small clusters with "Engine under memory pressure" (#2475).
+    // The price sheet does not guarantee the casing of meter IDs, so the open-data sets are tested with the case-insensitive `in~`.
+    // CommitmentDiscountEligibility only holds the values 'Eligible' and 'Not Eligible'.
+    let spendEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountSpendEligibility == 'Eligible' | project MeterId);
+    let spendNotEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountSpendEligibility == 'Not Eligible' | project MeterId);
+    let usageEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountUsageEligibility == 'Eligible' | project MeterId);
+    let usageNotEligibleMeters = materialize(CommitmentDiscountEligibility | where x_CommitmentDiscountUsageEligibility == 'Not Eligible' | project MeterId);
+    // make_list() skips null values. The block size goes in as a string so the three lists stay aligned.
+    let pricingUnits = materialize(PricingUnits | summarize tmp_Keys = make_list(x_PricingUnitDescription), tmp_Sizes = make_list(tostring(x_PricingBlockSize)), tmp_Units = make_list(PricingUnit));
+    let pricingUnitKeys = toscalar(pricingUnits | project tmp_Keys);
+    let pricingUnitSizes = toscalar(pricingUnits | project tmp_Sizes);
+    let pricingUnitNames = toscalar(pricingUnits | project tmp_Units);
     //
     // Copy list/base/contracted prices from on-demand SKUs
     prices
@@ -106,28 +118,27 @@ Prices_transform_v1_2()
     // commitment (committed to an amount of money), matching the CommitmentDiscountCategory
     // value this transform assigns, so reservation meters set the usage column and savings plan
     // meters set the spend column.
-    // Reservation price rows are excluded from their own eligibility: the column describes what
-    // an on-demand charge could be covered by, not the commitment row itself.
     // Use the open-data answer when present. Otherwise fall back to the pricesheet-derived answer.
-    // TODO: Would a join be faster?
-    | extend tmp_MeterId = tolower(x_SkuMeterId)
-    | lookup kind=leftouter (commitmentEligibility) on tmp_MeterId
-    | extend x_CommitmentDiscountSpendEligibility = coalesce(
-        x_CommitmentDiscountSpendEligibility,
+    | extend x_CommitmentDiscountSpendEligibility = case(
+        x_SkuMeterId in~ (spendEligibleMeters), 'Eligible',
+        x_SkuMeterId in~ (spendNotEligibleMeters), 'Not Eligible',
         iff(x_SkuMeterId in (spMeters), 'Eligible', 'Not Eligible')
     )
-    | extend x_CommitmentDiscountUsageEligibility = coalesce(
-        iff(isnotempty(x_CommitmentDiscountUsageEligibility) and x_SkuPriceType != 'ReservedInstance', x_CommitmentDiscountUsageEligibility, ''),
-        iff(x_SkuMeterId in (riMeters) and x_SkuPriceType != 'ReservedInstance', 'Eligible', 'Not Eligible')
+    | extend x_CommitmentDiscountUsageEligibility = case(
+        x_SkuPriceType == 'ReservedInstance', 'Not Eligible',  // A reservation price row is the commitment itself, not a charge a reservation can cover
+        x_SkuMeterId in~ (usageEligibleMeters), 'Eligible',
+        x_SkuMeterId in~ (usageNotEligibleMeters), 'Not Eligible',
+        iff(x_SkuMeterId in (riMeters), 'Eligible', 'Not Eligible')
     )
-    | project-away tmp_MeterId
     //
     // TODO: Implement x_CommitmentDiscountNormalizedRatio
     | extend x_CommitmentDiscountNormalizedRatio = real(null)
     //
     // Add PricingUnit and x_PricingBlockSize
-    // TODO: Compare join vs. lookup perf -- | join kind=leftouter (PricingUnits) on x_PricingUnitDescription | project-away x_PricingUnitDescription1
-    | lookup kind=leftouter (PricingUnits) on x_PricingUnitDescription
+    | extend tmp_PricingUnitIndex = array_index_of(pricingUnitKeys, x_PricingUnitDescription)
+    | extend x_PricingBlockSize = iff(tmp_PricingUnitIndex >= 0, toreal(pricingUnitSizes[tmp_PricingUnitIndex]), real(null))
+    | extend PricingUnit = iff(tmp_PricingUnitIndex >= 0, tostring(pricingUnitNames[tmp_PricingUnitIndex]), '')
+    | project-away tmp_PricingUnitIndex
     //
     | extend x_EffectiveUnitPrice = iff(x_SkuPriceType == 'SavingsPlan', UnitPrice, real(null))  // Savings plan prices are for the effective price, not the contracted price
     | extend x_EffectiveUnitPriceDiscount = ContractedUnitPrice - x_EffectiveUnitPrice
@@ -209,6 +220,7 @@ Prices_transform_v1_2()
         x_SkuRegion,
         x_SkuServiceFamily,
         x_SkuOfferId,
+        x_SkuOrderName = ProductOrderName,
         x_SkuPartNumber,
         x_SkuTerm,
         x_SkuTier,
@@ -268,6 +280,7 @@ Prices_transform_v1_2()
     x_SkuRegion:                          string,    // Azure
     x_SkuServiceFamily:                   string,    // Azure
     x_SkuOfferId:                         string,    // Azure EA
+    x_SkuOrderName:                       string,    // Azure MCA 2024-08-01+
     x_SkuPartNumber:                      string,    // Azure EA
     x_SkuTerm:                            int,       // Azure
     x_SkuTier:                            real,      // Azure MCA
@@ -379,8 +392,7 @@ Costs_transform_v1_2()
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(ResourceType),                            'MissingResourceType,',              ''),
         iff(BilledCost > 0 and x_BilledUnitPrice == 0,                                                                              'MissingXBilledUnitPrice,',          ''),
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(x_ResourceType),                          'MissingXResourceType,',             ''),
-        iff(PricingCategory == 'Standard' and isnotempty(CommitmentDiscountId) and ChargeCategory == 'Usage',                       'PricingCategoryShouldBeCommitted,', ''),
-        iff(x_SkuTerm == '1Year' or x_SkuTerm == '3Years' or x_SkuTerm == '5Years',                                                 'SkuTermShouldBeAnInteger,',         '')
+        iff(PricingCategory == 'Standard' and isnotempty(CommitmentDiscountId) and ChargeCategory == 'Usage',                       'PricingCategoryShouldBeCommitted,', '')
     ))
     //
     // Backup original prices/costs before the merge
@@ -432,21 +444,30 @@ Costs_transform_v1_2()
         ConsumedQuantity
     )
     //
-    // Populate missing prices -- mapping to on-demand prices requires meter ID; offer ID is EA-only, so rows without one are recovered only when they are reservation usage (CommitmentDiscountCategory == 'Usage')
-    | extend tmp_MissingPrices = ProviderName == 'Microsoft'
+    // Populate missing costs -- the price-sheet lookup below needs a meter ID and offer ID to map to an on-demand
+    // price, but the cost fallback further down doesn't. Rows without either ID (e.g. third-party Marketplace/ISV
+    // purchases, which have no Microsoft retail list price by design) used to be excluded from this whole block and
+    // never reached the cost fallback, leaving ListCost/ContractedCost at 0 despite a real EffectiveCost -- which
+    // breaks downstream savings/ESR math (#2214, #2286). tmp_MissingCost is the broader set that flows through to
+    // the fallback case() blocks below; tmp_MissingPrices narrows that to rows the price-sheet join can actually
+    // resolve. Rows in tmp_MissingCost but not tmp_MissingPrices get an empty lookup key so they can't match the join
+    // (all Prices_final_v1_2 columns come back null) and fall through the case() blocks' existing null-safe branches straight to the EffectiveCost-based
+    // fallback -- the same outcome #2214's fix asks for, using logic that already exists for the join's no-match case.
+    | extend tmp_MissingCost = ProviderName == 'Microsoft'
         and (isempty(ListUnitPrice) or isempty(ContractedUnitPrice) or ListUnitPrice == 0 or ContractedUnitPrice == 0)
         and x_EffectiveUnitPrice != 0
         and not(CommitmentDiscountCategory == 'Spend' and CommitmentDiscountStatus == 'Unused')
+    | extend tmp_MissingPrices = tmp_MissingCost
         and isnotempty(x_SkuMeterId)
         and (isnotempty(x_SkuOfferId) or CommitmentDiscountCategory == 'Usage')
     | as allCosts
-    | where tmp_MissingPrices
-    | extend tmp_ReservationPriceLookupKey = tolower(strcat(x_BillingProfileId, substring(ChargePeriodStart, 0, 7), x_SkuMeterId, x_SkuOfferId))
+    | where tmp_MissingCost
+    | extend tmp_ReservationPriceLookupKey = iff(tmp_MissingPrices, tolower(strcat(x_BillingProfileId, substring(ChargePeriodStart, 0, 7), x_SkuMeterId, x_SkuOfferId)), '')
     | as costsWithMissingPrices
     | join kind=leftouter (
         Prices_final_v1_2
         | extend tmp_ReservationPriceLookupKey = tolower(strcat(x_BillingProfileId, substring(x_EffectivePeriodStart, 0, 7), x_SkuMeterId, x_SkuOfferId))
-        | where x_SkuPriceType == 'Consumption' and tmp_ReservationPriceLookupKey in ((costsWithMissingPrices | summarize by tmp_ReservationPriceLookupKey))
+        | where x_SkuPriceType == 'Consumption' and tmp_ReservationPriceLookupKey in ((costsWithMissingPrices | where tmp_MissingPrices | summarize by tmp_ReservationPriceLookupKey))
         // When duplicate price rows collapse under one lookup key, use the highest on-demand price as the savings baseline; min() can pick an anomalously low row and underreport savings
         | summarize ListUnitPrice = max(ListUnitPrice), ContractedUnitPrice = max(ContractedUnitPrice) by tmp_ReservationPriceLookupKey, x_PricingBlockSize, PricingUnit
     ) on tmp_ReservationPriceLookupKey
@@ -511,8 +532,16 @@ Costs_transform_v1_2()
         ListCost
     )
     // Merge the rest of the unmodified cost records and remove excess columns
-    | union (allCosts | where not(tmp_MissingPrices))
-    | project-away x_PricingBlockSize1, PricingUnit1, ListUnitPrice1, ContractedUnitPrice1, tmp_MissingPrices, tmp_ReservationPriceLookupKey, tmp_ReservationPriceLookupKey1
+    | union (allCosts | where not(tmp_MissingCost))
+    | project-away x_PricingBlockSize1, PricingUnit1, ListUnitPrice1, ContractedUnitPrice1, tmp_MissingCost, tmp_MissingPrices, tmp_ReservationPriceLookupKey, tmp_ReservationPriceLookupKey1
+    // MissingListCost was flagged before the repair above ran, so a repaired row still carries the flag and can't be
+    // told apart from a row the repair couldn't fix (#2214, #2286). Clear it once ListCost is known-good post-repair.
+    // MissingListCost keeps its trailing comma unless it's the last flag in the string (trim_end strips only the
+    // final comma of the whole value), so both forms need stripping; trim_end re-cleans a comma left dangling at
+    // the end if MissingListCost, was that last flag.
+    | extend x_SourceChanges = iff((isnotempty(ListCost) and ListCost != 0),
+        trim_end(',', replace_string(replace_string(x_SourceChanges, 'MissingListCost,', ''), 'MissingListCost', '')),
+        x_SourceChanges)
     //
     | extend SkuPriceDetails = parse_json(SkuPriceDetails)
     | extend Tags = parse_json(Tags)
@@ -1696,12 +1725,11 @@ Recommendations_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     Recommendations_raw
@@ -1758,7 +1786,8 @@ Recommendations_transform_v1_2()
             'SkuMeterId', MeterId,
             'SkuPriceDetails', SkuProperties,
             'SkuSize', coalesce(SKU, SkuName),
-            'SkuTerm', isoMonths(Term)
+            'SkuTerm', isoMonths(Term),
+            'SkuTermText', Term
         ),
         dynamic({})
     )
@@ -1847,12 +1876,11 @@ Transactions_transform_v1_2()
 {
     // NOTE: All open issues and questions are tracked @ https://github.com/microsoft/finops-toolkit/issues/1111
     let isoMonths = (duration: string) {
-        let number = toint(replace_regex(duration, @'[PMY]', ''));
+        let number = toint(extract(@'^P(\d+)[YM]$', 1, duration));
         toint(case(
-            duration == '', int(null),
-            duration endswith "Y", number * 12,
-            duration endswith "M", number,
-            -1
+            duration matches regex @'^P\d+Y$', number * 12,
+            duration matches regex @'^P\d+M$', number,
+            int(null)
         ))
     };
     Transactions_raw

@@ -8,12 +8,12 @@ Describe 'Mixed currency detection' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Advisor savings totals' {
@@ -25,7 +25,7 @@ Describe 'Mixed currency detection' {
             @{ Scan = 'Get-ReservationAdvice'; Case = 'mixed'; SecondCurrency = 'EUR'; Comparable = $false }
             @{ Scan = 'Get-ReservationAdvice'; Case = 'missing'; SecondCurrency = ''; Comparable = $false }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ Scan = $Scan; SecondCurrency = $SecondCurrency; Comparable = $Comparable } {
+            InModuleScope FinOpsExplorer -Parameters @{ Scan = $Scan; SecondCurrency = $SecondCurrency; Comparable = $Comparable } {
                 param($Scan, $SecondCurrency, $Comparable)
                 $fixtureCurrency = $SecondCurrency
                 Mock Search-AzGraphSafe {

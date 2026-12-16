@@ -3,7 +3,7 @@ title: How to create and update FinOps hubs
 description: This tutorial helps you create a new or update an existing FinOps hubs instance in Azure or Microsoft Fabric.
 author: flanakin
 ms.author: micflan
-ms.date: 08/19/2026
+ms.date: 12/11/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -132,6 +132,36 @@ Configuring Microsoft Fabric is a manual process and requires explicit steps bef
 
 <br>
 
+### Optional: Use Fabric on-demand billing
+
+Microsoft Fabric [on-demand billing](/fabric/enterprise/on-demand-billing) (preview) bills usage per capacity unit (CU) hour instead of for provisioned capacity. You can host the hub eventhouse on either:
+
+- An **F0** capacity, which has no provisioned CUs and bills all usage on demand.
+- A **hybrid** F2 or larger capacity with the **Real-Time Intelligence - Eventhouse** billing category set to run on demand.
+
+To learn more about the F0 capacity and on-demand billing, see the [On-Demand Billing for OneLake: Pay Only for What You Use](https://community.fabric.microsoft.com/t5/Fabric-Updates-Blog/On-Demand-Billing-for-OneLake-Pay-Only-for-What-You-Use/ba-p/5428932) announcement (preview) and [Set up on-demand billing (preview)](/fabric/enterprise/on-demand-billing-setup).
+
+When you deploy the FinOps hub template, select the Fabric capacity size that matches the hub's capacity:
+
+- For an F0 capacity, select **F0 (on-demand billing)** as the Fabric capacity size in the Azure portal, or use `-FabricCapacityUnits 0` with [Deploy-FinOpsHub](../powershell/hubs/Deploy-FinOpsHub.md).
+- For a hybrid capacity, select the capacity's SKU size as usual, for example, **F2**. Hybrid capacities don't need any other deployment changes.
+
+On-demand eventhouse usage, such as eventhouse uptime, is billed through the **Eventhouse OD On-Demand Usage CU** meter at a multiplier of the pay-as-you-go rate, and only while the eventhouse is active. A hub with nightly ingestion and a few dashboard users is often idle most of the day, so on-demand billing can cost less than an always-on F2 capacity. If the eventhouse is active most of the month, or you have reserved capacity pricing, a provisioned capacity is usually cheaper. To compare, see [Meters and multipliers](/fabric/enterprise/on-demand-billing-meters-multipliers).
+
+Before you use on-demand billing for a hub:
+
+- Request on-demand quota for **Real-Time Intelligence - Eventhouse** in the region of the hub's capacity. The default quota can be 0 CU hours. To learn more, see [On-demand billing quotas](/fabric/enterprise/fabric-on-demand-billing-quotas).
+- Set a spend limit. The spend limit isn't a hard cap, so also monitor usage. To learn more, see [Set up on-demand billing (preview)](/fabric/enterprise/on-demand-billing-setup) and [Monitor on-demand billing](/fabric/enterprise/on-demand-billing-monitor).
+- Use a paid capacity. Trial capacities don't support on-demand billing.
+- If you need workspace monitoring, use a hybrid capacity. Workspace monitoring isn't supported on F0 capacities.
+- If you publish Power BI reports to a workspace on this capacity, viewers need a Power BI Pro or Premium Per User (PPU) license. This applies to every capacity smaller than F64, including F0. To learn more, see [Microsoft Fabric licenses](/fabric/enterprise/licenses#per-user-or-individual-licenses).
+- Don't pause the capacity. Pausing the capacity stops data ingestion and queries for the hub.
+- Don't leave eventhouse Capacity Planner mode or a default minimum capacity turned on. They keep the eventhouse active around the clock, which removes the savings of on-demand billing.
+
+If the capacity's subscription is in a scope you export, the hub's own on-demand eventhouse usage shows up in your FOCUS data.
+
+<br>
+
 ## Deploy the FinOps hub template
 
 The core engine for FinOps hubs is deployed via an Azure Resource Manager deployment template. The template is available in [bicep](/azure/azure-resource-manager/bicep/overview). The template includes a storage account, Azure Data Factory, Azure Data Explorer, and other supporting resources. To learn more about the template and least-privileged access requirements, refer to the [FinOps hub template details](template.md).
@@ -210,7 +240,10 @@ For other parameters, see [Deploy-FinOpsHub](../powershell/hubs/Deploy-FinOpsHub
 
 ## Optional: Configure Fabric access
 
-If you set up Microsoft Fabric as a primary data store, configure access for Data Factory and the Fabric eventhouse.
+If you set up Microsoft Fabric as a primary data store, configure access for Data Factory and the Fabric eventhouse. `Deploy-FinOpsHub -FabricQueryUri` grants the Data Factory access in step 2 for you; follow these steps if you deploy the template another way.
+
+> [!WARNING]
+> Fabric eventhouse ingestion pulls files from the storage account and might not be able to pass the storage firewall. With private or VNet networking, if data stays in storage, allow Fabric access.
 
 1. Get the Data Factory identity:
    1. From the Azure portal, open the FinOps hub resource group.
@@ -230,6 +263,19 @@ If you set up Microsoft Fabric as a primary data store, configure access for Dat
 
       .add database Hub admins ('aadapp=<adf-identity-id>')
       ```
+
+      > [!NOTE]
+      > Fabric errors and `.show database ... principals` list the identity by its application (client) ID, not the object ID from step 1. Both IDs refer to the same Data Factory identity.
+      >
+      > The `hubDataExplorer` linked service shows **Service principal** in the Data Factory UI, but it uses the Data Factory managed identity.
+
+3. Verify access. Run the following commands and confirm the Data Factory identity is listed as an admin on both databases:
+
+   ```kusto
+   .show database Ingestion principals
+
+   .show database Hub principals
+   ```
 
 <!--
 3. Create an identity for your Fabric workspace:
@@ -562,7 +608,7 @@ For more information, see [Configure Data Explorer dashboards](configure-dashboa
 3. Authorize each data source:
    - **Azure Data Explorer (Kusto)** &ndash; Use an account that has at least viewer access to the Hub and Ingestion databases.
    - **Azure Resource Graph** &ndash; Use an account that has direct access to any subscriptions you would like to report on.
-   - **(your storage account)** &ndash; Use a SAS token or an account that has Storage Blob Data Reader or greater access.
+   - **(your storage account)** &ndash; Use a SAS token or an account that has Storage Blob Data Reader or greater access. If Shared Key access is disabled on the storage account, use Microsoft Entra ID; SAS tokens and account keys stop working.
    - **<https://github.com/>...** &ndash; Anonymous access. This URL is used for FinOps toolkit open data files.
 
 For more information, see [Set up Power BI reports](../power-bi/setup.md).

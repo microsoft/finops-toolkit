@@ -9,7 +9,7 @@
     The New-FinOpsCostExport command creates a new Cost Management export for the specified scope.
 
     This command has been tested with the following API versions:
-    - 2025-03-01 (default)
+    - 2025-03-01 (default) - GA version for FocusCost and other datasets.
     - 2023-07-01-preview
     - 2023-08-01
 
@@ -29,7 +29,7 @@
     Optional. Compression used for exported files. Allowed values = "None", "GZip", "Snappy". Default = "None".
 
     .PARAMETER DatasetVersion
-    Optional. Schema version of the dataset to export. Default = "1.2-preview" (applies to FocusCost only).
+    Optional. Schema version of the dataset to export. Default = "1.2-preview" for FocusCost, "2026-10-01" for PriceSheet (requires FinOps hubs 16 or later), and the latest supported version for other datasets.
 
     .PARAMETER DatasetFilters
     Optional. Dictionary of key/value pairs to filter the dataset with. Only applies to ReservationRecommendations dataset in 2023-07-01-preview or newer. Valid filters are reservationScope (Shared or Single), resourceType (for example, VirtualMachines), lookBackPeriod (Last7Days, Last30Days, Last60Days).
@@ -71,10 +71,10 @@
     Optional. Indicates whether to overwrite previously exported data for the current month. Overwriting is recommended to keep storage size and costs down so this option is to disable overwriting. If creating an export for FinOps hubs, we recommend you specify the -DoNotOverwrite option to improve troubleshooting. Default = false.
 
     .PARAMETER SystemAssignedIdentity
-    Optional. Indicates that managed identity should be used to push data to the storage account. Managed identity is required in order to work with storage accounts behind a firewall but require access to grant permissions (for example, Owner). If specified, managed identity will be used; otherwise, managed identity will not be used and your export will not be able to push data to a storage account behind a firewall. Default = (empty).
+    Optional. Indicates that a system-assigned managed identity should be used to push data to the storage account. When set, the command also assigns the Storage Blob Data Contributor role to the identity on the storage container, which requires permission to assign roles on the storage account (for example, Owner, User Access Administrator, or Role Based Access Control Administrator). Managed identity is required for storage accounts behind a firewall and keeps scheduled runs independent of the permissions of the person who created the export. Without managed identity, every run checks the storage permissions of the person who created or last updated the export and fails with AccessToStorageAccountDenied once that access is removed or expires. When updating an export that already uses managed identity, the identity is kept even if this option isn't specified. To learn more, see [Use a managed identity for exports](../../hubs/configure-scopes.md#use-a-managed-identity-for-exports). Default = (empty).
 
     .PARAMETER Location
-    Optional. Indicates the Azure location to use for the managed identity used to push data to the storage account. Managed identity is required in order to work with storage accounts behind a firewall but require access to grant permissions (for example, Owner). If specified, managed identity will be used; otherwise, managed identity will not be used and your export will not be able to push data to a storage account behind a firewall. Default = (empty).
+    Optional. Indicates the Azure location to use for the managed identity used to push data to the storage account. Implies -SystemAssignedIdentity. Default = the location of the existing export when updating an export that has one; otherwise, "global" if -SystemAssignedIdentity is set; otherwise, (empty).
 
     .PARAMETER Execute
     Optional. Indicates that the export should be run immediately after created.
@@ -94,7 +94,8 @@
         -StartDate "2023-07-01" `
         -EndDate "2023-07-31"
 
-    Creates a new one time export called 'July2023OneTime from 2023-07-01 to 2023-07-31 with Dataset = Actual and execute it once.
+    ### Create one time export
+    Creates a new one time export called 'July2023OneTime' from **2023-07-01** to **2023-07-31** with Dataset = Actual and execute it once.
 
     .EXAMPLE
     New-FinopsCostExport -Name 'DailyMTD' `
@@ -104,7 +105,8 @@
         -EndDate "2024-12-31" `
         -Execute
 
-    Creates a new scheduled export called Daily-MTD with StartDate = DateTime.Now and EndDate = 2024-12-31. Export is run immediately after creation.
+    ### Create and run a daily export
+    Creates a new scheduled export called **Daily-MTD** with StartDate = DateTime.Now and EndDate = 2024-12-31. Export is run immediately after creation.
 
     .EXAMPLE
     New-FinopsCostExport -Name 'Monthly-Report' `
@@ -116,7 +118,8 @@
         -Monthly `
         -Execute
 
-    Creates a new monthly export called Monthly-Report with StartDate = 1 day from DateTime.Now and EndDate 2024-08-15. Export is run immediately after creation.
+    ### Create a monthly export
+    Creates a new monthly export called **Monthly-Report** with StartDate = 1 day from DateTime.Now and EndDate **2024-08-15**. Export is run immediately after creation.
 
     .EXAMPLE
     New-FinopsCostExport -Name 'Daily--MTD' `
@@ -127,7 +130,18 @@
         -Backfill 4 `
         -Execute
 
-    Creates a new daily export called Daily-MTD with StartDate = DateTime.Now and EndDate 5 years from StartDate. Additiionally, export cost data for the previous 4 months and save all results in costreports container of the specified storage account.
+    ### Create daily export and backfill four months
+    Creates a new daily export called **Daily-MTD** with StartDate = DateTime.Now and EndDate 5 years from StartDate. Additionally, export cost data for the previous four months and save all results in `costreports` container of the specified storage account.
+
+    .EXAMPLE
+    New-FinopsCostExport -Name 'DailyMTD' `
+        -Scope "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" `
+        -StorageAccountId "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx/resourceGroups/SharedStorage/providers/Microsoft.Storage/storageAccounts/ddsharedstorage" `
+        -SystemAssignedIdentity `
+        -Location "westeurope"
+
+    ### Create a daily export that uses a managed identity
+    Creates a new daily export called **DailyMTD** with a system-assigned managed identity and assigns the Storage Blob Data Contributor role to the identity on the `cost-management` container. Scheduled runs don't depend on the permissions of the person who created the export.
 
     .LINK
     https://aka.ms/ftk/New-FinOpsCostExport
@@ -184,10 +198,12 @@ function New-FinOpsCostExport
         [int]
         $CommitmentDiscountLookback = 30,
 
+        # .PARAMETERSET Create a new daily/monthly export
         [Parameter(ParameterSetName = "Scheduled")]
         [switch]
         $Monthly,
 
+        # .PARAMETERSET Create a new one-time export
         [Parameter(ParameterSetName = "OneTime")]
         [switch]
         $OneTime,
@@ -355,7 +371,7 @@ function New-FinOpsCostExport
                     }
                     elseif ($Dataset -eq "PriceSheet")
                     {
-                        $DatasetVersion = "2023-05-01"
+                        $DatasetVersion = "2026-10-01"
                     }
                     elseif ($Dataset -eq "ReservationDetails")
                     {
@@ -448,6 +464,20 @@ function New-FinOpsCostExport
             Write-Verbose "Creating a new export from $startdateString to $enddateString : $uri"
         }
 
+        # Keep the managed identity of an existing export, so updating the export doesn't
+        # silently move storage access back to the permissions of the person running this command
+        if ($export.IdentityType -like '*SystemAssigned*' -and -not $properties.identity)
+        {
+            Write-Verbose "Export $Name already uses a system-assigned managed identity. Keeping it."
+            $properties | Add-Member -Name identity -Value @{ type = "SystemAssigned" } -MemberType NoteProperty -Force
+            $properties | Add-Member -Name location -Value $(if ($export.Location) { $export.Location } else { 'global' }) -MemberType NoteProperty -Force
+        }
+        elseif ($properties.identity -and -not $Location -and $export.Location)
+        {
+            # Keep the location of the existing identity instead of defaulting to global
+            $properties | Add-Member -Name location -Value $export.Location -MemberType NoteProperty -Force
+        }
+
         # Create/update export
         if ($PSCmdlet.ShouldProcess($Name, 'Create cost export'))
         {
@@ -456,6 +486,24 @@ function New-FinOpsCostExport
             {
                 Write-Error "Unable to create export $Name in scope $Scope. Error: $($createResponse.Content.error.message) ($($createResponse.Content.error.code))" -ErrorAction Stop
                 return
+            }
+
+            # Grant the managed identity access to the destination container
+            if ($properties.identity)
+            {
+                $principalId = $createResponse.Content.identity.principalId
+                if ($principalId)
+                {
+                    $null = Grant-FinOpsCostExportStorageAccess `
+                        -PrincipalId $principalId `
+                        -StorageAccountId $StorageAccountId `
+                        -StorageContainer $StorageContainer `
+                        -CommandName 'New-FinOpsCostExport'
+                }
+                else
+                {
+                    Write-Warning ($script:LocalizedData.CostExport_Identity_NoPrincipalFormat -f $Name)
+                }
             }
 
             # Run now if requested

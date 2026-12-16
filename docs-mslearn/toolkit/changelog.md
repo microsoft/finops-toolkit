@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 11/23/2026
+ms.date: 12/14/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -33,10 +33,10 @@ The following section lists features and enhancements that are currently in deve
 
 _Released November 2026_
 
-### [FinOps multitool](multitool/finops-multitool-overview.md) v16
+### [FinOps Explorer](explorer/finops-explorer-overview.md) v16
 
 - **Added**
-  - Added the FinOps multitool, which scans an Azure environment for cost optimization, governance, and FinOps insights through a PowerShell 7 terminal UI ([#2155](https://github.com/microsoft/finops-toolkit/pull/2155)).
+  - Added FinOps Explorer, which scans an Azure environment for cost optimization, governance, and FinOps insights through a PowerShell 7 terminal UI ([#2155](https://github.com/microsoft/finops-toolkit/pull/2155)).
     - Included 30 read-only scan modules, with 26 available in the menu, covering orphaned resources, idle VMs, storage tier advice, Azure Hybrid Benefit, tag and policy inventory and recommendations, cost data, cost trend, cost by tag, resource costs, reservation advice, commitment utilization, estimated savings, budget status and history, anomaly alerts, Advisor recommendations, billing structure, and contract info.
     - Added a companion set of agent skills that carry the investigation routing, the queries, and the interpretation rules so AI agents can run the same analysis through Azure CLI or an Azure MCP server.
     - Added engine-side aggregation through the FinOps hub's Azure Data Explorer or Microsoft Fabric Kusto database for large environments, with a storage reader as a small-dataset fallback.
@@ -59,14 +59,26 @@ _Released November 2026_
 ### [FinOps hubs](hubs/finops-hubs-overview.md) v16
 
 - **Added**
+  - Added support for the Microsoft Customer Agreement (MCA) `2024-08-01` price sheet schema, which Cost Management now uses by default. The new `productOrderName` field populates `x_SkuOrderName`, matching the existing FOCUS cost details mapping; EA doesn't have a `2024-08-01` version ([#2311](https://github.com/microsoft/finops-toolkit/issues/2311)).
+  - Added support for the EA and MCA `2026-10-01` price sheet schemas, which add `priceFactors` and Flex Plan prices. Managed exports and the `New-FinOpsCostExport` default now use `2026-10-01` for price sheets, which requires FinOps hubs 16 or later; `priceFactors` is not added to the `Prices` schema to keep it compatible with FOCUS 1.2 ([#2311](https://github.com/microsoft/finops-toolkit/issues/2311)).
   - Added Azure Data Explorer disk and double encryption options for FinOps hub deployments ([#2196](https://github.com/microsoft/finops-toolkit/issues/2196)).
   - Added an opt-in `enableKeyVaultRbacAuthorization` parameter to switch the remote hub Key Vault from access policies to Azure RBAC, satisfying Cloud Adoption Framework / Enterprise-Scale landing zone guardrails that require RBAC-authorized key vaults; the Data Factory managed identity is granted an equivalent Key Vault Secrets User role assignment so secret access keeps working when enabled ([#1067](https://github.com/microsoft/finops-toolkit/issues/1067)).
+  - Added an opt-in `disableStorageSharedKeyAccess` parameter to disable Shared Key (storage account key) authentication on hub storage accounts. Power BI storage reports must then sign in with Microsoft Entra ID; SAS tokens and account keys stop working ([#2312](https://github.com/microsoft/finops-toolkit/issues/2312)).
+    - Data Factory authenticates with managed identity and RBAC, so data ingestion isn't affected.
+    - Defaults to false to avoid changing the authentication model on existing deployments.
   - Added optional guidance to scope FinOps hub data by team with row-level security, so each team sees only its own scopes in KQL queries, dashboards, and AI agents ([#2374](https://github.com/microsoft/finops-toolkit/pull/2374)).
   - Added the [instance size flexibility](open-data.md#instance-size-flexibility) open data to the Data Explorer database. The hub initialization pipeline loads it into a new `InstanceSizeFlexibility` table, and the `InstanceSizeFlexibility()` function exposes it in the Hub database.
+  - Added support for Microsoft Fabric F0 capacities with on-demand billing. Select **F0 (on-demand billing)** in the deployment UI or set `fabricCapacityUnits` to `0`. Data ingestion uses the same concurrency as an F2 capacity ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
 - **Changed**
+  - Updated the [InternalServiceError](help/errors.md#internalserviceerror) mitigation to use the Fabric eventhouse **Capacity Planner**, which replaced the minimum consumption sizes like Medium (18 CUs).
   - Documented that two exports of the same dataset and scope that cover the same month replace each other's data with no error. For guidance, see [Use one export per dataset and scope](hubs/configure-scopes.md#use-one-export-per-dataset-and-scope) ([#2383](https://github.com/microsoft/finops-toolkit/issues/2383)).
+  - Documented Microsoft Fabric on-demand billing (preview) with F0 and hybrid capacities for FinOps hubs, including cost considerations, prerequisites, Power BI licensing for viewers, and a warning that the InternalServiceError workaround is billed around the clock on on-demand capacities ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
   - Updated the FinOps hub cost estimate to ~$330/mo for a default Data Explorer hub (was $120/mo) in the deployment UI and docs, based on measured costs that include the managed VM, load balancer, storage, and public IP. Updated the Data Explorer SKU price estimates in the deployment UI dropdown to current Azure retail pricing ([#2229](https://github.com/microsoft/finops-toolkit/issues/2229)).
+  - Changed the Data Explorer dashboard's Cost summary, Savings summary, Savings breakdown by month, savings pie and trend, stacked cost + savings, and Effective Savings Rate tiles to derive their displayed List cost and Contracted cost operands from the same clamped, row-level savings basis as the results shown alongside them, so the on-screen equations (for example, "List − Contracted = Negotiated savings") always reconcile. This changes the Effective Savings Rate definition on the affected tiles from `(sum(ListCost) − sum(EffectiveCost)) / sum(ListCost)` to a derived List cost built from Effective cost plus the clamped Negotiated and Commitment savings sums. Total savings is now the sum of the clamped Negotiated and Commitment savings everywhere it is shown, commitment discount purchases are excluded from savings on every Summary and Rate optimization tile using the same `x_AmortizationClass != 'Principal'` filter, and the Effective Savings Rate shows blank instead of NaN when List cost is 0 ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
 - **Fixed**
+  - Fixed the `numberstring()` Data Explorer function returning an unabbreviated raw number for negative values. Negative numbers now abbreviate like positive ones (for example, -83.4M).
+  - Fixed FinOps hub triggers in New Zealand North running on UTC. The region now maps to New Zealand Standard Time ([#2442](https://github.com/microsoft/finops-toolkit/issues/2442)).
+  - Fixed the FinOps hub `scopesToMonitor` parameter to require an array of scope ID strings, so passing `settings.json` scope objects fails early with a clear validation error instead of a template `join` error ([#2443](https://github.com/microsoft/finops-toolkit/issues/2443)).
   - Fixed FOCUS 1.2 and 1.2-preview rows being flagged `LegacyFocusVersion` in `x_SourceChanges`. Only versions older than 1.2 are flagged now ([#2384](https://github.com/microsoft/finops-toolkit/issues/2384)).
     - FOCUS 1.0 rows (including `1.0r2` and 1.0 previews) are now flagged `LegacyFocusVersion` on newly ingested data. This is expected, since 1.0 is older than 1.2.
   - Fixed price transforms in FinOps hubs that created more rows than were ingested ([#1736](https://github.com/microsoft/finops-toolkit/issues/1736)).
@@ -76,10 +88,18 @@ _Released November 2026_
     - Eligibility now comes from the [Commitment discount eligibility](open-data.md#commitment-discount-eligibility) open data in a new `CommitmentDiscountEligibility` table.
     - If a meter is missing from the open data, the transform uses the pricesheet-derived value.
     - Fabric users who rerun the versioned script on an existing eventhouse must first run `IngestionSetup_HubInfra.kql` to create the new table.
+  - Fixed high memory use in the price transform, which made large price sheet files fail to ingest on small Data Explorer clusters and Fabric eventhouses with "Engine under memory pressure" ([#2475](https://github.com/microsoft/finops-toolkit/issues/2475)).
+    - The price transform no longer joins the commitment discount eligibility and pricing units open data to every price row.
+    - Measured on a 6 GB eventhouse node: a file with 487,000 price rows now ingests and failed before, and a file with 185,000 rows needs about 30% less memory.
+    - Files with more rows are not measured and can still be too large for a small node.
   - Fixed services that share a resource type showing as one service ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
     - Backup charges on Recovery Services vaults now show as Azure Backup instead of Azure Site Recovery.
     - Functions and Logic Apps Standard charges on App Service sites now show as Functions and Logic Apps instead of Azure App Service.
     - Uses the new `x_SkuMeterCategory` column in [Services](open-data.md#services) open data. Already-ingested rows keep the old label until they're reingested.
+  - Fixed hub initialization reporting success when an open data load failed, which left open data tables like `PricingUnits` empty with nothing to load them later ([#2480](https://github.com/microsoft/finops-toolkit/issues/2480)).
+    - The `config_InitializeHub` pipeline run now fails with the new [HubInitializationFailed](help/errors.md#hubinitializationfailed) error when one of its Data Explorer commands fails.
+    - Saving the hub settings and the open data loads now retry, so a command that is throttled because another ingestion holds the capacity no longer ends initialization.
+    - If open data columns like `PricingUnit` are empty on an existing hub, re-run the `config_InitializeHub` pipeline, then reingest the affected data.
   - Fixed non-FOCUS actual cost exports failing to ingest into Data Explorer because the amortized cost update policy replaced the actual cost one ([#2177](https://github.com/microsoft/finops-toolkit/issues/2177)).
     - Reingest actual cost months that were exported before upgrading.
   - Fixed the Azure Resource Graph query pipeline only ingesting the first 1,000 rows of any query (for example, `Recommendations-Microsoft-AdvisorCost`). The pipeline now pages through all results, writing each page to its own Parquet file ([#2320](https://github.com/microsoft/finops-toolkit/issues/2320)).
@@ -90,6 +110,9 @@ _Released November 2026_
   - Fixed FinOps hub deployments failing when Data Factory has leftover triggers from older versions (for example, v0.7) with an invalid time zone. Deployment now only starts the triggers the hub creates ([#1995](https://github.com/microsoft/finops-toolkit/issues/1995)).
   - Fixed reservation recommendations missing `x_RecommendationDate` and `x_RecommendationDetails` after ingestion.
   - Fixed the `monthly-cost-change-percentage` query returning `inf` when the prior month's cost was zero, which can happen when a month is fully covered by commitment discounts. The change percentage is now empty when there's no prior month or the prior month's cost was zero ([#2323](https://github.com/microsoft/finops-toolkit/issues/2323)).
+  - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
+  - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
+    - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
 
 ### [Power BI reports](power-bi/reports.md) v16
 
@@ -103,6 +126,7 @@ _**Breaking change**_
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed slow KQL report visuals that use a promoted `tag_*` column. Tag keys are now matched with one regex per tag instead of normalizing every key on every row, so a visual pays only for the tags it uses. A single-tag visual uses about one-third of the previous CPU, and visuals that don't use tags are unchanged. Tag values that aren't strings, which Azure doesn't produce, now come back empty ([#2336](https://github.com/microsoft/finops-toolkit/issues/2336)).
   - Fixed the KQL reports failing to load when `Trim_spaces_from_tags` is enabled without `Handle_mixed_case_tags`, which generated a query that called `replace_string()` on an array ([#2336](https://github.com/microsoft/finops-toolkit/issues/2336)).
+  - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 
@@ -111,11 +135,27 @@ _**Breaking change**_
 - **Changed**
   - Clarified in the Azure Hybrid Benefit workbook tile text that each VM counts as at least 8 cores, so the total can exceed the sum of vCPUs ([#2067](https://github.com/microsoft/finops-toolkit/issues/2067)).
 
+### [Optimization engine](optimization-engine/overview.md) v16
+
+- **Fixed**
+  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the v15 release instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
+
 ### [PowerShell module](powershell/powershell-commands.md) v16
 
 - **Added**
   - Added a `-MeterCategory` parameter to [Get-FinOpsService](powershell/data/get-finopsservice.md) to split resource types shared by multiple services, like Azure Backup and Azure Site Recovery ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
   - Added a `-EnableKeyVaultRbacAuthorization` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that moves the hub Key Vault from access policies to Azure RBAC. Requires hub template version 16.0 or later ([#1067](https://github.com/microsoft/finops-toolkit/issues/1067)).
+  - Added a `-DisableStorageSharedKeyAccess` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that disables Shared Key authentication on hub storage accounts. Power BI storage reports must then sign in with Microsoft Entra ID; SAS tokens and account keys stop working. Requires hub template version 16.0 or later ([#2312](https://github.com/microsoft/finops-toolkit/issues/2312)).
+  - Added support for Microsoft Fabric F0 capacities to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md). Set `-FabricCapacityUnits 0` for an F0 capacity with on-demand billing. Requires hub template version 16.0 or later ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
+  - Added the [Enable-FinOpsCostExportIdentity](powershell/cost/enable-finopscostexportidentity.md) command to switch existing Cost Management exports to a system-assigned managed identity in place and assign the Storage Blob Data Contributor role on the destination container.
+  - Added `Location`, `IdentityType`, and `PrincipalId` properties to [Get-FinOpsCostExport](powershell/cost/get-finopscostexport.md) to show which exports use a managed identity.
+- **Changed**
+  - Changed the `-HubName` and `-Scope` parameters of [Add-FinOpsHubScope](powershell/hubs/add-finopshubscope.md) to required. Scripts that omit them now prompt or fail.
+  - Generated the PowerShell command reference pages from command help with `Build-Documentation`.
+  - Updated [New-FinOpsCostExport](powershell/cost/new-finopscostexport.md) to assign the Storage Blob Data Contributor role to the export's managed identity when `-SystemAssignedIdentity` or `-Location` is set, and to keep the managed identity of an existing export when it's updated.
+
+- **Fixed**
+  - Fixed Fabric eventhouse deployments leaving the Data Factory identity without access to the Ingestion and Hub databases. [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) `-FabricQueryUri` now grants the admin role automatically, and warns that Fabric ingestion might not pass the storage firewall in VNet or private modes. Approach informed by [Zahir Hussain Shah](https://github.com/zhshah/Azure-FinOps-Automation-Deployment-Utility) (MIT) ([#2061](https://github.com/microsoft/finops-toolkit/issues/2061)).
 
 ### [Open data](open-data.md) v16
 

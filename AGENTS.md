@@ -199,7 +199,7 @@ Changes reach `dev` only through squash-merge PRs; merges to `main` are blocked.
 - **`src/scripts/Update-Version.ps1`** — This script has multiple independent version-update blocks (PowerShell, Bicep, plugin.json, survey IDs, etc.). When both sides add new blocks, keep both — they operate on different file sets and do not conflict logically.
 - **`docs-mslearn/toolkit/changelog.md`** — Both sides may add entries under the same version heading. Keep entries from both sides in logical order (plugin entries, then component entries).
 
-**AI agents must ask for explicit approval** before executing any git write operation (`commit`, `push`, `merge`, `rebase`). Read-only git commands (`status`, `log`, `diff`, `branch --list`, `worktree list`) do not require approval.
+**AI agents must ask for explicit approval** before executing any git write operation (`commit`, `push`, `merge`, `rebase`). Read-only git commands (`status`, `log`, `diff`, `branch --list`, `worktree list`) do not require approval. Running `/pr-sweep` or `/pr-loop` grants commit, push, and `dev` sync on your own, non-fork PR branches. `/pr-loop --autopilot` adds the `Status: 🤖 Autopilot` label only when every step 5 gate in `.claude/commands/pr-loop.md` passes. Agents never merge.
 
 ### File Organization
 

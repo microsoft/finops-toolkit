@@ -1,14 +1,14 @@
 {
   "Reservation": {
-    "AI + Machine Learning": 84,
-    "Analytics": 132,
-    "Compute": 64566,
+    "AI + Machine Learning": 86,
+    "Analytics": 136,
+    "Compute": 68793,
     "Data": 51,
-    "Databases": 5518,
+    "Databases": 5732,
     "Developer Tools": 2,
     "Management and Governance": 1,
-    "Security": 1,
-    "Storage": 1683
+    "Security": 2,
+    "Storage": 1758
   },
   "Consumption": {
     "AI + Machine Learning": 0,
@@ -18,10 +18,10 @@
     "Azure Security": 0,
     "Azure Stack": 0,
     "Blockchain": 0,
-    "Compute": 70224,
+    "Compute": 74735,
     "Containers": 210,
     "Data": 0,
-    "Databases": 18649,
+    "Databases": 18954,
     "Developer Tools": 0,
     "Gaming": 0,
     "Integration": 0,

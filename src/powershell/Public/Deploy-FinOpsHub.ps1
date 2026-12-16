@@ -6,9 +6,9 @@
     Deploys a FinOps hub instance.
 
     .DESCRIPTION
-    The Deploy-FinOpsHub command either creates a new or updates an existing FinOps hub instance by deploying an Azure Resource Manager deployment template. The FinOps hub template is downloaded from GitHub.
+    The Deploy-FinOpsHub command either creates a new or updates an existing FinOps hub instance by deploying an Azure Resource Manager deployment template. The FinOps hub template is downloaded from GitHub. To learn more about the template, see the [FinOps hub template](../../hubs/template.md).
 
-    Deploy-FinOpsHub calls Initialize-FinOpsHubDeployment before deploying the template.
+    Deploy-FinOpsHub calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md) before deploying the template.
 
     .PARAMETER Name
     Required. Name of the hub. Used to ensure unique resource names.
@@ -37,6 +37,9 @@
     .PARAMETER EnableKeyVaultRbacAuthorization
     Optional. Switch the Key Vault from access policies to Azure RBAC authorization. Required for CAF/Enterprise-Scale landing zone compliance. Switching an existing vault from access policies to RBAC removes all access policies immediately; any access granted outside the template must be recreated as role assignments. Default = false.
 
+    .PARAMETER DisableStorageSharedKeyAccess
+    Optional. Disable Shared Key (storage account key) authentication on hub storage accounts. When enabled, only Microsoft Entra ID and managed identity authentication are allowed. Data Factory already authenticates using managed identity and RBAC, so this does not affect data ingestion. Power BI storage reports must then sign in with Microsoft Entra ID (Storage Blob Data Reader); SAS tokens and account keys stop working. Do not enable this on a hub that receives data from other hubs (remote hub ingestion authenticates with the storage account key). The private-mode deployment script storage account always allows Shared Key access because deployment scripts require it. Default = false.
+
     .PARAMETER RemoteHubStorageUri
     Optional. Storage account to push data to for ingestion into a remote hub.
 
@@ -56,10 +59,10 @@
     Optional. Number of nodes to use in the cluster. Allowed values: 1 for the Basic SKU tier and 2-1000 for Standard. Default: 1 for dev/test SKUs, 2 for standard SKUs.
 
     .PARAMETER FabricQueryUri
-    Optional. Microsoft Fabric eventhouse query URI. Default: "" (do not use).
+    Optional. Microsoft Fabric eventhouse query URI. Also grants the Data Factory identity admin on the Ingestion and Hub databases. Default: "" (do not use).
 
     .PARAMETER FabricCapacityUnits
-    Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., Trial = 1, F2 = 2, F64 = 64). Allowed values: 1-2048. Default: 2.
+    Optional. Number of capacity units for the Microsoft Fabric capacity. This is the number in your Fabric SKU (e.g., F0 = 0, Trial = 1, F2 = 2, F64 = 64). Use 0 for an F0 capacity with on-demand billing. Allowed values: 0-2048. Default: 2.
 
     .PARAMETER Tags
     Optional. Tags to apply to all resources. We will also add the cm-resource-parent tag for improved cost roll-ups in Cost Management.
@@ -68,7 +71,7 @@
     Optional. Tags to apply to resources based on their resource type. Resource type specific tags will be merged with tags for all resources.
 
     .PARAMETER ScopesToMonitor
-    Optional. Array of scope IDs to monitor and ingest cost for. Used with managed exports to automatically create Cost Management exports. Scope ID formats:
+    Optional. Array of scope ID strings to monitor and ingest cost for. Used with managed exports to automatically create Cost Management exports. Scope ID formats:
     - EA billing account: /providers/Microsoft.Billing/billingAccounts/{enrollment-number}
     - MCA billing profile: /providers/Microsoft.Billing/billingAccounts/{billing-account-id}/billingProfiles/{billing-profile-id}
     - Subscription: /subscriptions/{subscription-id}
@@ -97,14 +100,35 @@
     Optional. Address space for the workload. A /26 is required for the workload. Default: "10.20.30.0/26".
 
     .EXAMPLE
-    Deploy-FinOpsHub -Name MyHub -ResourceGroupName MyNewResourceGroup -Location westus -DataExplorerName MyFinOpsHubCluster
+    Deploy-FinOpsHub `
+        -Name MyHub `
+        -ResourceGroupName MyNewResourceGroup `
+        -Location westus `
+        -DataExplorerName MyFinOpsHubCluster
 
+    ### Deploy latest version
     Deploys a FinOps hub instance named MyHub to the MyNewResourceGroup resource group with a new MyFinOpsHubCluster Data Explorer cluster. If the resource group does not exist, it will be created. If the hub already exists, it will be updated to the latest version.
 
     .EXAMPLE
-    Deploy-FinOpsHub -Name MyHub -ResourceGroupName MyExistingResourceGroup -Location westus -Version 0.1.1
+    Deploy-FinOpsHub `
+        -Name MyHub `
+        -ResourceGroupName MyExistingResourceGroup `
+        -Location westus `
+        -Version 0.1.1
 
+    ### Deploy specific version
     Deploys a FinOps hub instance named MyHub to the MyExistingResourceGroup resource group using version 0.1.1 of the template. This version is required for Microsoft Online Services Agreement (MOSA) subscriptions since FOCUS exports aren't available from Cost Management. If the resource group does not exist, it will be created. If the hub already exists, it will be updated to version 0.1.1.
+
+    .EXAMPLE
+    Deploy-FinOpsHub `
+        -Name MyRemoteHub `
+        -ResourceGroupName MyRemoteHubResourceGroup `
+        -Location westus `
+        -RemoteHubStorageUri "https://centralfinopshub123.dfs.core.windows.net/" `
+        -RemoteHubStorageKey "abc123...xyz789=="
+
+    ### Deploy with remote hub configuration
+    Deploys a FinOps hub instance named MyRemoteHub configured to send data to a remote (central) hub. The remote hub storage URI and key enable cross-tenant data collection scenarios where a central tenant aggregates cost data from multiple tenants. The RemoteHubStorageUri should be copied from the central hub's storage account Settings > Endpoints > Data Lake storage, and the RemoteHubStorageKey should be copied from Security + networking > Access keys. Remote hubs require template version 0.4 or later.
 
     .LINK
     https://aka.ms/ftk/Deploy-FinOpsHub
@@ -153,6 +177,10 @@ function Deploy-FinOpsHub
         $EnableKeyVaultRbacAuthorization,
 
         [Parameter()]
+        [switch]
+        $DisableStorageSharedKeyAccess,
+
+        [Parameter()]
         [string]
         $RemoteHubStorageUri,
 
@@ -183,7 +211,7 @@ function Deploy-FinOpsHub
         $FabricQueryUri,
 
         [Parameter()]
-        [ValidateRange(1, 2048)]
+        [ValidateRange(0, 2048)]
         [int]
         $FabricCapacityUnits = 2,
 
@@ -267,6 +295,11 @@ function Deploy-FinOpsHub
 
         # Resolve network mode. -NetworkMode wins; -DisablePublicAccess (deprecated) maps to 'vnet'.
         $effectiveNetworkMode = if ($NetworkMode) { $NetworkMode } elseif ($DisablePublicAccess) { 'vnet' } else { 'public' }
+
+        if ($FabricQueryUri -and $effectiveNetworkMode -ne 'public')
+        {
+            Write-Warning 'Fabric eventhouse ingestion pulls files from storage and might not be able to pass the storage firewall. If data stays in storage, allow Fabric access. See https://github.com/microsoft/finops-toolkit/issues/2061.'
+        }
         if (-not $NetworkMode -and $DisablePublicAccess) { Write-Warning "-DisablePublicAccess is deprecated; use -NetworkMode 'vnet' or -NetworkMode 'private'." }
 
         # Accept a "v" prefix (for example, v14 or v14.0); releases are matched without it
@@ -281,10 +314,22 @@ function Deploy-FinOpsHub
             throw "NAT Gateway / private network mode requires hub template version 15.0 or later. Current version: $Version"
         }
 
+        # Disabling Shared Key access requires hub template version 16.0 or later
+        if ($DisableStorageSharedKeyAccess -and $Version -ne 'latest' -and $templateVersion -lt '16.0')
+        {
+            throw "-DisableStorageSharedKeyAccess requires hub template version 16.0 or later. Current version: $Version"
+        }
+
         # Key Vault RBAC authorization requires hub template version 16.0 or later
         if ($EnableKeyVaultRbacAuthorization -and $Version -ne 'latest' -and $templateVersion -lt '16.0')
         {
             throw "-EnableKeyVaultRbacAuthorization requires hub template version 16.0 or later. Current version: $Version"
+        }
+
+        # Fabric F0 capacity requires hub template version 16.0 or later
+        if ($FabricCapacityUnits -eq 0 -and $Version -ne 'latest' -and $templateVersion -lt '16.0')
+        {
+            throw "-FabricCapacityUnits 0 (F0) requires hub template version 16.0 or later. Current version: $Version"
         }
 
         # Download template
@@ -361,6 +406,13 @@ function Deploy-FinOpsHub
                 $parameterSplat.TemplateParameterObject.Add('enableKeyVaultRbacAuthorization', $true)
             }
 
+            # Only pass disableStorageSharedKeyAccess when requested so default deployments stay compatible
+            # with published templates that predate the parameter.
+            if ($DisableStorageSharedKeyAccess -and ($Version -eq 'latest' -or $templateVersion -ge '16.0'))
+            {
+                $parameterSplat.TemplateParameterObject.Add('disableStorageSharedKeyAccess', $true)
+            }
+
             # Only pass enableNatGateway when private mode is requested. This keeps public/vnet
             # deployments compatible with template versions that predate the parameter.
             if ($effectiveNetworkMode -eq 'private' -and ($Version -eq 'latest' -or $templateVersion -ge '15.0'))
@@ -383,7 +435,27 @@ function Deploy-FinOpsHub
         if (Test-ShouldProcess $PSCmdlet $ResourceGroupName 'DeployFinOpsHub')
         {
             Write-Verbose -Message ($LocalizedData.Hub_Deploy_Deploy -f $bicepFile.FullName, $resourceGroupObject.ResourceGroupName)
-            return New-AzResourceGroupDeployment @parameterSplat -ResourceGroupName $resourceGroupObject.ResourceGroupName
+            $deployment = New-AzResourceGroupDeployment @parameterSplat -ResourceGroupName $resourceGroupObject.ResourceGroupName
+
+            if ($FabricQueryUri -and $deployment.Outputs -and $deployment.Outputs.dataFactoryName)
+            {
+                # The grant is best-effort: a lookup failure must not fail a deployment that already succeeded
+                try
+                {
+                    $adf = Get-AzDataFactoryV2 -ResourceGroupName $resourceGroupObject.ResourceGroupName -Name $deployment.Outputs.dataFactoryName.Value -ErrorAction Stop
+                    if (-not $adf.Identity)
+                    {
+                        throw 'The Data Factory has no managed identity.'
+                    }
+                    Grant-FinOpsHubFabricAccess -QueryUri $FabricQueryUri -PrincipalId $adf.Identity.PrincipalId -TenantId $adf.Identity.TenantId -WhatIf:$WhatIfPreference
+                }
+                catch
+                {
+                    Write-Warning "Could not grant the Data Factory identity access to the Fabric eventhouse. Run the .add database command manually (see https://aka.ms/finops/hubs/deploy#optional-configure-fabric-access). $($_.Exception.Message)"
+                }
+            }
+
+            return $deployment
         }
     }
     catch

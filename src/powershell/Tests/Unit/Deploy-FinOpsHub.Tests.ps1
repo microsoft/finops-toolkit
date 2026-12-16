@@ -113,6 +113,22 @@ InModuleScope 'FinOpsToolkit' {
                 # Assert
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 1
             }
+            It 'Should warn and still return the deployment when the Data Factory lookup fails' {
+                # Arrange
+                Mock -CommandName 'Get-AzResourceGroup' -MockWith { return $rgName }
+                Mock -CommandName 'New-AzResourceGroupDeployment' -MockWith { return [pscustomobject]@{ Outputs = @{ dataFactoryName = [pscustomobject]@{ Value = 'adf' } } } }
+                Mock -CommandName 'Test-ShouldProcess' -MockWith { return $Action -eq 'DeployFinOpsHub' }
+                Mock -CommandName 'Get-AzDataFactoryV2' -MockWith { throw 'lookup failed' }
+                Mock -CommandName 'Grant-FinOpsHubFabricAccess'
+
+                # Act
+                $result = Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricQueryUri 'https://x.kusto.fabric.microsoft.com' -WarningVariable warn -WarningAction SilentlyContinue
+
+                # Assert
+                $result | Should -Not -BeNullOrEmpty
+                $warn | Should -Not -BeNullOrEmpty
+                Should -Invoke -CommandName 'Grant-FinOpsHubFabricAccess' -Times 0
+            }
             It 'Should add tags to the deployment' -Skip {
             }
             It 'Should deploy' -Skip {
@@ -324,6 +340,26 @@ InModuleScope 'FinOpsToolkit' {
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 0
             }
 
+            It 'Should pass fabricCapacityUnits 0 (F0) on version <Version>' -TestCases @(
+                @{ Version = 'latest' }
+                @{ Version = '16.0' }
+            ) {
+                param($Version)
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricCapacityUnits 0 -Version $Version } | Should -Not -Throw
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {
+                    $TemplateParameterObject.fabricCapacityUnits -eq 0
+                } -Times 1
+            }
+
+            It 'Should throw a friendly error when -FabricCapacityUnits 0 targets version <Version>' -TestCases @(
+                @{ Version = '15.0' }
+                @{ Version = '14' }
+            ) {
+                param($Version)
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -FabricCapacityUnits 0 -Version $Version } | Should -Throw -ExpectedMessage '*F0*16.0*'
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -Times 0
+            }
+
             It 'Should not pass enableKeyVaultRbacAuthorization when the switch is not set' {
                 { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -Version 'latest' } | Should -Not -Throw
                 Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {
@@ -461,6 +497,36 @@ InModuleScope 'FinOpsToolkit' {
                         -and $TemplateParameterObject.dataExplorerRawRetentionInDays -eq 30 `
                         -and $TemplateParameterObject.dataExplorerFinalRetentionInMonths -eq 60
                 } -Times 1
+            }
+        }
+
+        Context 'Storage shared key access' {
+            BeforeAll {
+                Mock -CommandName 'Get-AzResourceGroup' -MockWith { return @{ ResourceGroupName = $rgName } }
+                Mock -CommandName 'New-AzResourceGroup'
+                Mock -CommandName 'Save-FinOpsHubTemplate'
+                Mock -CommandName 'Initialize-FinOpsHubDeployment'
+                $templateFile = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath 'FinOps/finops-hub-v1.0.0/main.bicep'
+                Mock -CommandName 'Get-ChildItem' -MockWith { return @{ FullName = $templateFile } }
+                Mock -CommandName 'New-AzResourceGroupDeployment'
+            }
+
+            It 'Should omit disableStorageSharedKeyAccess by default' {
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -Version 'latest' } | Should -Not -Throw
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {
+                    -not $TemplateParameterObject.ContainsKey('disableStorageSharedKeyAccess')
+                } -Times 1
+            }
+
+            It 'Should pass disableStorageSharedKeyAccess when -DisableStorageSharedKeyAccess is specified' {
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -DisableStorageSharedKeyAccess -Version 'latest' } | Should -Not -Throw
+                Should -Invoke -CommandName 'New-AzResourceGroupDeployment' -ParameterFilter {
+                    $TemplateParameterObject.disableStorageSharedKeyAccess -eq $true
+                } -Times 1
+            }
+
+            It 'Should throw when -DisableStorageSharedKeyAccess targets a version older than 16.0' {
+                { Deploy-FinOpsHub -Name $hubName -ResourceGroup $rgName -Location $location -DisableStorageSharedKeyAccess -Version '15.0' } | Should -Throw '*requires hub template version 16.0*'
             }
         }
     }

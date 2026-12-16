@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     # Two full traversals per price type (fetch + verification) measured 44 minutes on
     # run 31710007476. The headroom absorbs Retry-After backoff on a throttled run.
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       # Fail before the ~44-minute fetch rather than after it, so an invalid input
       # combination costs seconds instead of most of an hour.

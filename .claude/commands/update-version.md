@@ -67,6 +67,8 @@ Then run the following in parallel as background tasks:
    pwsh -Command "./src/scripts/Update-Version.ps1 -Major -Label dev"
    ```
 
+   Then run `pwsh -Command "./src/scripts/Get-Version.ps1"` and confirm the major is **{next major}**. If dev was left at a prerelease of the released major (e.g., `16.0.0-dev.0` after releasing v16), `-Major` only drops the prerelease and the major is unchanged: run the bump again until it matches.
+
 2. **Add changelog placeholder** — In `docs-mslearn/toolkit/changelog.md`:
 
    a. Find the `## Unreleased` section and extract any `###` tool sections present there. Then clear the Unreleased section so only the heading and description line remain (no tool sections).

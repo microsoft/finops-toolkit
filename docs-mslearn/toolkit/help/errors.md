@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 10/28/2026
+ms.date: 12/11/2026
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -51,6 +51,31 @@ This error generally means the account you are connected with does not have acce
 **Mitigation**: Confirm you are using the correct account in the correct Microsoft Entra ID tenant.
 
 If this is an EA enrollment scenario, see [403](#403).
+
+<br>
+
+## AccessToStorageAccountDenied
+
+<sup>Severity: Critical</sup>
+
+Cost Management reports this error in the export run history when an export can't write to its storage account. Scheduled runs fail and no new files reach the storage container, so the FinOps hub stops getting new data for that export.
+
+The most common cause is an export without a managed identity. Such an export uses the storage permissions of the person who created or last updated it, and Cost Management checks those permissions on every run. When that person's access is removed or expires, runs fail. With access from an eligible Privileged Identity Management (PIM) role, runs succeed only while the role is active, so failures can look random.
+
+Other causes are a storage firewall that blocks Cost Management, or a managed identity that lost its role assignment on the storage account.
+
+**Mitigation**:
+
+1. Check whether the export uses a managed identity. The `PrincipalId` property is empty for exports that don't.
+
+   ```powershell
+   Get-FinOpsCostExport -Scope "{scope-id}" | Select-Object Name, IdentityType, PrincipalId
+   ```
+
+2. Switch the export to a system-assigned managed identity with [Enable-FinOpsCostExportIdentity](../powershell/cost/enable-finopscostexportidentity.md). The command updates the export in place and assigns the **Storage Blob Data Contributor** role on the destination container. To learn more, see [Use a managed identity for exports](../hubs/configure-scopes.md#use-a-managed-identity-for-exports).
+3. If the export already uses a managed identity, confirm that the identity has the **Storage Blob Data Contributor** role on the destination container or storage account.
+4. If the storage account has a firewall, confirm that **Allow Azure services on the trusted services list to access this storage account** is enabled. To learn more, see [Configure exports for storage accounts with a firewall](/azure/cost-management-billing/costs/tutorial-improved-exports#configure-exports-for-storage-accounts-with-a-firewall).
+5. Run the export again with [Start-FinOpsCostExport](../powershell/cost/start-finopscostexport.md) to backfill the days that failed.
 
 <br>
 
@@ -509,6 +534,22 @@ For more details and debugging steps, see [Validate your FinOps hub deployment](
 
 <br>
 
+## HubInitializationFailed
+
+<sup>Severity: Critical</sup>
+
+Hub initialization failed because a Data Explorer command in the `config_InitializeHub` pipeline run failed. Hub settings or open data tables might be missing. Until they're loaded, columns that come from open data, like `PricingUnit`, stay empty on ingested data.
+
+**Mitigation**: Open the failed pipeline run in Data Factory and check the failed activity for the error. Then do the following:
+
+1. Re-run the `config_InitializeHub` pipeline. If the error is a throttling error (429), re-run it when no data is being ingested.
+2. Confirm the open data tables are loaded. For example, run `PricingUnits | where isnotempty(PricingUnit) | count` in the `Ingestion` database. The count should be greater than zero.
+3. Reingest the data that was ingested while the tables were empty. Those rows keep their empty columns until they're reingested.
+
+If you continue to see this error, please report an issue at <https://aka.ms/ftk/ideas>.
+
+<br>
+
 ## IngestionFilesNotFound
 
 <sup>Severity: Critical</sup>
@@ -529,7 +570,16 @@ The exact reason for this error is unknown. If you experience it, please file a 
 
 <!-- cSpell:ignore eventhouse -->
 
-**Mitigation**: As a workaround, change the minimum consumption for the Fabric eventhouse to **Medium (18 CUs)**, wait 30 minutes, and rerun the **ingestion_ExecuteETL** pipeline for that dataset and month. To learn more minimum consumption, see [Minimum consumption](/fabric/real-time-intelligence/manage-monitor-eventhouse#enable-minimum-consumption) in the eventhouse overview.
+**Mitigation**: As a workaround, raise the minimum capacity for the Fabric eventhouse:
+
+1. From the eventhouse ribbon, select **Capacity Planner** and make sure **Capacity Planner mode** is enabled.
+2. In **Default minimum capacity**, enter **16** CUs, and then select **Done**.
+3. Wait 30 minutes for the change to take effect, and then rerun the **ingestion_ExecuteETL** pipeline for that dataset and month.
+
+Capacity Planner replaces the earlier minimum consumption setting, which used sizes like **Medium (18 CUs)**. Fabric maps Medium to 16 CUs in Capacity Planner. You're charged for the full minimum capacity even when the workload doesn't need it, so lower the value after ingestion succeeds. If **Capacity Planner mode** wasn't enabled before, turn it off again. That mode keeps the eventhouse active and holds at least 2 CUs even with no default set, so lowering the default alone doesn't stop the always-on cost. If the value exceeds your Fabric capacity, the pane shows a warning. If you configured a weekly schedule, scheduled blocks override the default, so make sure any block that covers the wait and the ingestion run is also set to at least 16 CUs. To learn more, see [Set the default minimum capacity](/fabric/real-time-intelligence/eventhouse-smart-capacity-control#set-the-default-minimum-capacity).
+
+> [!WARNING]
+> On an F0 capacity, or a hybrid capacity that runs **Real-Time Intelligence - Eventhouse** on demand, the minimum capacity is billed around the clock at the on-demand rate. A 16-CU minimum can cost many times more than an F2 capacity. After the rerun succeeds, turn off Capacity Planner mode or reset the minimum capacity to the previous value. To learn more, see [Fabric on-demand billing](/fabric/enterprise/on-demand-billing).
 
 <br>
 

@@ -8,8 +8,8 @@ Describe 'Parquet package acquisition' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         # A script block rather than a New-* function: the analyzer would demand
         # ShouldProcess support on a state-changing verb for a test fixture.
@@ -21,7 +21,7 @@ Describe 'Parquet package acquisition' {
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     Context 'Private data directories' {
@@ -84,7 +84,7 @@ function Get-FixtureStat {
 
         It 'Uses application data without a shared-temp fallback' {
             $base = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData, [Environment+SpecialFolderOption]::DoNotVerify)
-            Get-FinOpsParquetCachePath | Should -Be (Join-Path $base 'FinOpsMultitool/parquet')
+            Get-FinOpsParquetCachePath | Should -Be (Join-Path $base 'FinOpsToolkit/Explorer/parquet')
             (Get-Command Get-FinOpsParquetCachePath).Definition | Should -Not -Match 'GetTempPath'
         }
 
@@ -148,7 +148,7 @@ function Get-FixtureStat {
         }
 
         It 'Makes the raw download directory private before downloading and removes it on failure' {
-            InModuleScope FinOpsMultitool -Parameters @{ FixtureRoot = (Join-Path $TestDrive 'download-root') } {
+            InModuleScope FinOpsExplorer -Parameters @{ FixtureRoot = (Join-Path $TestDrive 'download-root') } {
                 param($FixtureRoot)
                 $cachePath = Join-Path $FixtureRoot 'parquet'
                 $probe = @{ Path = $null; Private = $false }
@@ -286,7 +286,7 @@ function Get-FixtureStat {
             @{ Failure = 'verifier preparation fails' }
             @{ Failure = 'cleanup fails' }
         ) {
-            InModuleScope FinOpsMultitool -Parameters @{ FixturePath = (Join-Path $TestDrive ('unavailable-' + $Failure.Replace(' ', '-'))); Failure = $Failure } {
+            InModuleScope FinOpsExplorer -Parameters @{ FixturePath = (Join-Path $TestDrive ('unavailable-' + $Failure.Replace(' ', '-'))); Failure = $Failure } {
                 param($FixturePath, $Failure)
                 $cacheRoot = New-FinOpsPrivateDirectory -Path $FixturePath -RequireNew
                 $fixtureFailure = $Failure
@@ -316,7 +316,7 @@ function Get-FixtureStat {
         }
 
         It 'Reuses matching cached payloads only after package verification' {
-            InModuleScope FinOpsMultitool -Parameters @{ FixturePath = (Join-Path $TestDrive 'verified-cache') } {
+            InModuleScope FinOpsExplorer -Parameters @{ FixturePath = (Join-Path $TestDrive 'verified-cache') } {
                 param($FixturePath)
                 $cacheRoot = New-FinOpsPrivateDirectory -Path $FixturePath -RequireNew
                 $source = Join-Path $cacheRoot 'fixture-source'
@@ -348,7 +348,7 @@ function Get-FixtureStat {
         }
 
         It 'Discards incomplete restore state before retrying package acquisition' {
-            InModuleScope FinOpsMultitool -Parameters @{ FixturePath = (Join-Path $TestDrive 'partial-cache') } {
+            InModuleScope FinOpsExplorer -Parameters @{ FixturePath = (Join-Path $TestDrive 'partial-cache') } {
                 param($FixturePath)
                 $cacheRoot = New-FinOpsPrivateDirectory -Path $FixturePath -RequireNew
                 $marker = Join-Path $cacheRoot 'restore/obj/unverified-state.txt'
@@ -385,7 +385,7 @@ function Get-FixtureStat {
             $algorithm = [Security.Cryptography.SHA512]::Create()
             try { $fixtureHash = [Convert]::ToBase64String($algorithm.ComputeHash([IO.File]::ReadAllBytes((Join-Path $packages 'fixture.nupkg')))) }
             finally { $algorithm.Dispose() }
-            Mock Get-FinOpsParquetPackageLock -ModuleName FinOpsMultitool { @{ Id = 'Fixture'; Version = '1.0.0'; Sha512 = $fixtureHash } }
+            Mock Get-FinOpsParquetPackageLock -ModuleName FinOpsExplorer { @{ Id = 'Fixture'; Version = '1.0.0'; Sha512 = $fixtureHash } }
             Copy-Item -LiteralPath $assembly -Destination (Join-Path $staged 'Parquet.dll')
 
             { Assert-ParquetPackagePayload -BasePath (Join-Path $root 'cache') -PackageDir $packages } | Should -Not -Throw
@@ -420,7 +420,7 @@ function Get-FixtureStat {
         }
 
         It 'Does not load a self-hashed cache without verified packages' {
-            InModuleScope FinOpsMultitool -Parameters @{ FixturePath = (Join-Path $TestDrive 'unverified-cache') } {
+            InModuleScope FinOpsExplorer -Parameters @{ FixturePath = (Join-Path $TestDrive 'unverified-cache') } {
                 param($FixturePath)
                 $cacheRoot = $FixturePath
                 $lib = Join-Path $cacheRoot 'lib'

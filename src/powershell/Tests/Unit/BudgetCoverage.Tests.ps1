@@ -8,8 +8,8 @@ Describe 'Budget coverage reporting' {
     # Scoped to this Describe: Initialize-Tests.ps1 already declares a root-level
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
-        $script:MultitoolModule = Join-Path $PSScriptRoot '../../Private/FinOpsMultitool/FinOpsMultitool.psm1'
-        Import-Module $script:MultitoolModule -Force
+        $script:ExplorerModule = Join-Path $PSScriptRoot '../../Private/FinOpsExplorer/FinOpsExplorer.psm1'
+        Import-Module $script:ExplorerModule -Force
 
         $script:SubA = '00000000-0000-0000-0000-00000000000a'
         $script:SubB = '00000000-0000-0000-0000-00000000000b'
@@ -28,14 +28,14 @@ Describe 'Budget coverage reporting' {
     }
 
     BeforeEach {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'Budget tests must provide a synthetic REST response.' }
-        Mock Invoke-AzRestMethod -ModuleName FinOpsMultitool { throw 'Budget tests must not send Azure requests.' }
-        Mock Invoke-RestMethod -ModuleName FinOpsMultitool { throw 'Budget tests must not send HTTP requests.' }
-        Mock Invoke-WebRequest -ModuleName FinOpsMultitool { throw 'Budget tests must not send HTTP requests.' }
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'Budget tests must provide a synthetic REST response.' }
+        Mock Invoke-AzRestMethod -ModuleName FinOpsExplorer { throw 'Budget tests must not send Azure requests.' }
+        Mock Invoke-RestMethod -ModuleName FinOpsExplorer { throw 'Budget tests must not send HTTP requests.' }
+        Mock Invoke-WebRequest -ModuleName FinOpsExplorer { throw 'Budget tests must not send HTTP requests.' }
     }
 
     AfterAll {
-        Remove-Module FinOpsMultitool -ErrorAction SilentlyContinue
+        Remove-Module FinOpsExplorer -ErrorAction SilentlyContinue
     }
 
     It 'Blocks an unconfigured <RequestCommand> call in the test fixture' -ForEach @(
@@ -44,7 +44,7 @@ Describe 'Budget coverage reporting' {
         @{ RequestCommand = 'Invoke-RestMethod'; RequestParameters = @{ Uri = 'https://example.invalid/fixture'; Method = 'GET' }; ExpectedError = '*must not send HTTP requests*' }
         @{ RequestCommand = 'Invoke-WebRequest'; RequestParameters = @{ Uri = 'https://example.invalid/fixture'; Method = 'GET' }; ExpectedError = '*must not send HTTP requests*' }
     ) {
-        InModuleScope FinOpsMultitool -Parameters @{ RequestCommand = $RequestCommand; RequestParameters = $RequestParameters; ExpectedError = $ExpectedError } {
+        InModuleScope FinOpsExplorer -Parameters @{ RequestCommand = $RequestCommand; RequestParameters = $RequestParameters; ExpectedError = $ExpectedError } {
             param($RequestCommand, $RequestParameters, $ExpectedError)
             $fixtureCommand = $RequestCommand
             $fixtureParameters = $RequestParameters
@@ -53,7 +53,7 @@ Describe 'Budget coverage reporting' {
     }
 
     It 'Does not count an unreadable subscription as having no budget' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match $script:SubA) { [PSCustomObject]@{ StatusCode = 200; Content = $script:OneBudget } }
             else { [PSCustomObject]@{ StatusCode = 403; Content = '{}' } }
         }
@@ -80,7 +80,7 @@ Describe 'Budget coverage reporting' {
         @{ RecordCase = 'partial list'; Body = '{"value":[{"name":"partial","properties":{"amount":100,"timeGrain":"Monthly","category":"Cost"}},{}]}' }
     ) {
         $fixtureBody = $Body
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match $script:SubA) { [pscustomobject]@{ StatusCode = 200; Content = $script:OneBudget } }
             else { [pscustomobject]@{ StatusCode = 200; Content = $fixtureBody } }
         }
@@ -99,7 +99,7 @@ Describe 'Budget coverage reporting' {
     }
 
     It 'Suppresses the coverage percentage when a subscription could not be read' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match $script:SubA) { [PSCustomObject]@{ StatusCode = 200; Content = $script:OneBudget } }
             else { [PSCustomObject]@{ StatusCode = 500; Content = '{}' } }
         }
@@ -112,7 +112,7 @@ Describe 'Budget coverage reporting' {
     }
 
     It 'Treats a thrown query as unreadable rather than budget-free' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match $script:SubA) { [PSCustomObject]@{ StatusCode = 200; Content = $script:OneBudget } }
             else { throw 'network blew up' }
         }
@@ -125,7 +125,7 @@ Describe 'Budget coverage reporting' {
     }
 
     It 'Reports measured coverage when every subscription answered' {
-        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+        Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
             if ($Path -match $script:SubA) { [PSCustomObject]@{ StatusCode = 200; Content = $script:OneBudget } }
             else { [PSCustomObject]@{ StatusCode = 200; Content = $script:NoBudgets } }
         }
@@ -184,7 +184,7 @@ Describe 'Budget coverage reporting' {
             }
             if ($null -ne $FilterJson) { $properties.filter = $FilterJson | ConvertFrom-Json }
             $apiResponse = @{ value = @(@{ name = 'monthly-budget'; properties = $properties }) } | ConvertTo-Json -Depth 10
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 if ($Method -ne 'GET' -or $Path -notlike '*Microsoft.Consumption/budgets*') { throw 'Cached unfiltered costs must not issue a cost query.' }
                 [pscustomobject]@{ StatusCode = 200; Content = $apiResponse }
             }
@@ -198,11 +198,11 @@ Describe 'Budget coverage reporting' {
                 $row.PctUsed | Should -Be 10
                 $row.Status | Should -Be 'Under'
             }
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly
         }
 
         It 'Queries live cost when cached trend is shorter than the requested window' {
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 [PSCustomObject]@{ StatusCode = 403; Content = '{}' }
             }
 
@@ -211,17 +211,17 @@ Describe 'Budget coverage reporting' {
 
             # Without the coverage check the four uncovered months would be
             # reported as zero spend and therefore as being under budget.
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly
         }
 
         It 'Reuses cached trend when it covers the requested window' {
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 [PSCustomObject]@{ StatusCode = 403; Content = '{}' }
             }
 
             $rows = Get-BudgetHistory -Budgets $script:HistBudget -MonthsBack 6 -CostTrend $script:Trend6 -WarningAction SilentlyContinue
 
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
             @($rows).Count | Should -Be 6
         }
 
@@ -233,7 +233,7 @@ Describe 'Budget coverage reporting' {
         ) {
             $budget = $script:HistBudget[0] | Select-Object *
             if ($HasFilter) { $budget.Filter = @{ tags = @{ name = 'Environment'; operator = 'In'; values = @('Prod') } } }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 $isNextPage = $Path -like '*page=2'
                 if ($PageFails -and $isNextPage) { return [pscustomobject]@{ StatusCode = 503; Content = '{}' } }
                 $monthsAgo = if ($isNextPage) { -1 } else { -2 }
@@ -256,7 +256,7 @@ Describe 'Budget coverage reporting' {
                 ($rows | Measure-Object -Property ActualSpend -Sum).Sum | Should -Be 160
                 @($rows | Where-Object Status -EQ 'Over').Count | Should -Be 1
             }
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
                 $dataset = ($Payload | ConvertFrom-Json).dataset
                 $filterMatches = if ($HasFilter) { $dataset.filter.tags.name -eq 'Environment' -and $dataset.filter.tags.values[0] -ceq 'Prod' }
                 else { $null -eq $dataset.filter }
@@ -272,7 +272,7 @@ Describe 'Budget coverage reporting' {
             $budget = $script:HistBudget[0] | Select-Object *
             $budget.Filter = $FilterJson | ConvertFrom-Json
             $capturedQueries = [Collections.Generic.List[object]]::new()
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 $capturedQueries.Add(($Payload | ConvertFrom-Json))
                 $rows = @(2, 1 | ForEach-Object { , @(40.0, (Get-Date).ToUniversalTime().AddMonths(-$_).ToString('yyyyMM01'), 'USD') })
                 $properties = @{ columns = @(@{ name = 'Cost' }, @{ name = 'BillingMonth' }, @{ name = 'Currency' }); rows = $rows }
@@ -287,7 +287,7 @@ Describe 'Budget coverage reporting' {
             ($capturedQueries[0].dataset.filter | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly $FilterJson
             $capturedQueries[0].type | Should -Be 'ActualCost'
             $capturedQueries[0].dataset.granularity | Should -Be 'Monthly'
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'POST' -and $Path -like "/subscriptions/$($script:SubA)/providers/Microsoft.CostManagement/query*"
             }
         }
@@ -301,7 +301,7 @@ Describe 'Budget coverage reporting' {
                     }
                     $budget
                 })
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool {
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer {
                 $filter = ($Payload | ConvertFrom-Json).dataset.filter
                 $amount = if ($filter.tags.values[0] -ceq 'Prod') { 40.0 } else { 60.0 }
                 $properties = @{
@@ -317,7 +317,7 @@ Describe 'Budget coverage reporting' {
             ($history | Where-Object BudgetName -EQ 'Lower').ActualSpend | Should -Be 60
             ($history | Where-Object BudgetName -EQ 'Same filter').ActualSpend | Should -Be 40
             ($history | Where-Object BudgetName -EQ 'Unfiltered').ActualSpend | Should -Be 10
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 2 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 2 -Exactly
         }
 
         It 'Leaves a <FilterCase> unavailable without issuing an unfiltered query' -ForEach @(
@@ -330,7 +330,7 @@ Describe 'Budget coverage reporting' {
         ) {
             $budget = $script:HistBudget[0] | Select-Object *
             $budget.Filter = $FilterJson | ConvertFrom-Json
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'An unrecognized filter must not broaden the request.' }
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'An unrecognized filter must not broaden the request.' }
 
             $history = @(Get-BudgetHistory -Budgets @($budget) -MonthsBack 2 -CostTrend $script:Trend6)
 
@@ -340,17 +340,17 @@ Describe 'Budget coverage reporting' {
                 $row.Status | Should -Be 'Unavailable'
                 $row.Note | Should -Match 'cannot apply this filter'
             }
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
 
         It 'Does not replace a failed filtered query with cached subscription spend' {
             $budget = $script:HistBudget[0] | Select-Object *
             $budget.Filter = @{ dimensions = @{ name = 'ResourceGroupName'; operator = 'In'; values = @('analytics') } }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { [pscustomobject]@{ StatusCode = 403; Content = '{}' } }
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { [pscustomobject]@{ StatusCode = 403; Content = '{}' } }
 
             { Get-BudgetHistory -Budgets @($budget) -MonthsBack 2 -CostTrend $script:Trend6 } | Should -Throw '*403*incomplete*'
 
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 1 -Exactly -ParameterFilter {
                 ($Payload | ConvertFrom-Json).dataset.filter.dimensions.name -eq 'ResourceGroupName'
             }
         }
@@ -372,7 +372,7 @@ Describe 'Budget coverage reporting' {
                 'Currency' { $budget.Currency = $null }
                 'Period' { $budget.TimePeriod = $null }
             }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'Unsupported budgets must not query unfiltered history.' }
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'Unsupported budgets must not query unfiltered history.' }
 
             $rows = @(Get-BudgetHistory -Budgets @($budget) -MonthsBack 2 -CostTrend $script:Trend6)
 
@@ -383,13 +383,13 @@ Describe 'Budget coverage reporting' {
                 $row.Status | Should -Be 'Unavailable'
                 $row.Note | Should -Not -BeNullOrEmpty
             }
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
 
         It 'Does not present spend before the budget start as being under budget' {
             $budget = $script:HistBudget[0] | Select-Object *
             $budget.TimePeriod = @{ startDate = (Get-Date).ToUniversalTime().Date.AddDays(1 - (Get-Date).ToUniversalTime().Day) }
-            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool { throw 'No active historical months.' }
+            Mock Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer { throw 'No active historical months.' }
 
             $rows = @(Get-BudgetHistory -Budgets @($budget) -MonthsBack 2 -CostTrend $script:Trend6)
 
@@ -406,7 +406,7 @@ Describe 'Budget coverage reporting' {
             @($rows | Where-Object Status -EQ 'Unavailable').Count | Should -Be 2
             $rows[0].Note | Should -Match 'currenc'
             $rows[0].ActualSpend | Should -BeNullOrEmpty
-            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsMultitool -Times 0 -Exactly
+            Should -Invoke Invoke-AzRestMethodWithRetry -ModuleName FinOpsExplorer -Times 0 -Exactly
         }
     }
 }

@@ -11,7 +11,7 @@ Works through PR feedback: Replies to every thread, implements agreed changes, p
 **Input:** `$PR_NUMBER` (e.g., `123`); optional `--auto`.
 
 - Default: The user approves the plan and the commit.
-- `--auto`: No user steps except approval for git writes (commit, push, sync), which a caller like `/pr-loop` or `/pr-sweep` may pass in after asking the user once. Implement what is clearly right, push, then reply. Unsure items are escalated (returned as a list), never guessed.
+- `--auto`: No user steps except approval for git writes (commit, push, sync), which `/pr-loop` and `/pr-sweep` grant on your own PR branches (per `AGENTS.md`). Implement what is clearly right, push, then reply. Unsure items are escalated (returned as a list), never guessed.
 
 `{ai-platform}` = the AI platform name (e.g., `Claude`). Every reply starts with `🤖 [AI][{ai-platform}]`. Follow the git policy in `AGENTS.md` (Conflict resolution) for syncing with `dev`. Never merge the PR.
 
@@ -74,7 +74,7 @@ Also tag each: **agree** (feedback is valid, fix is clear), **disagree** (push b
 
 Only if files changed. Nothing is posted until this step succeeds, so a blocked run leaves every thread unanswered and a rerun picks them all up again.
 
-1. Both modes need explicit approval before `git commit` and `git push`, per `AGENTS.md`. Default: Summarize the changes and ask (AskUserQuestion). `--auto`: Use the approval the caller passed in, or ask; if you can't get approval, return "Blocked: Needs approval to commit/push" with the staged diff summary and the worktree path.
+1. Both modes need explicit approval before `git commit` and `git push`, per `AGENTS.md`. Default: Summarize the changes and ask (AskUserQuestion). `--auto`: Use the approval the caller passed in. With no caller, ask once (AskUserQuestion). If you can't get approval, return "Blocked: Needs approval to commit/push" with the staged diff summary and the worktree path.
 2. Stage only the files you changed. Commit title: Conventional commits with a clear, sentence-cased summary an end user can understand (Simplified Technical English), no AI prefix. Add the AI attribution trailer.
 3. Commit and push:
 
