@@ -17,7 +17,9 @@ targetScope = 'resourceGroup'
 
 // ═════════════════════════ REQUIRED ═════════════════════════
 
-@description('Required. Agent name (lowercase, no spaces).')
+@description('Required. Agent name (3 to 32 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit).')
+@minLength(3)
+@maxLength(32)
 param agentName string
 
 @description('Required. Cost data source profile. Native uses Azure Cost Management; Hub uses an existing FinOps hub.')
