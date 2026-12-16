@@ -68,6 +68,11 @@ After deployment finishes, grant only the roles needed for the tools and schedul
 | `MonitoringScopeValidation` (`Hub` only) | **Reader** on target subscriptions (in addition to the `Viewer` access on `Hub` and `Ingestion` granted during deployment) | — |
 | `AdvisorSuppressionReview` | **Reader** on target subscriptions | **Advisor Contributor** (or **Contributor**) on target scopes to suppress recommendations |
 
+To compare availability zone mappings across subscriptions with `zone-mapping`:
+
+1. [Register the `Microsoft.Resources/AvailabilityZonePeering` feature](/azure/azure-resource-manager/management/preview-features) on the reference subscription, not on the peer subscriptions listed in the request.
+2. On the reference subscription, assign the agent's user-assigned managed identity a [custom role](/azure/role-based-access-control/custom-roles) that grants `Microsoft.Resources/checkZonePeers/action`. **Reader** alone doesn't grant this action.
+
 To assign roles after deployment, make sure you have the required assignment permissions at each target scope and follow the Azure guidance:
 
 - **Subscriptions and management groups**: Requires **Role Based Access Control Administrator**, **User Access Administrator**, or **Owner** on the target scope. See [Assign Azure roles using the Azure portal](/azure/role-based-access-control/role-assignments-portal) or [Assign Azure roles using Azure CLI](/azure/role-based-access-control/role-assignments-cli).
