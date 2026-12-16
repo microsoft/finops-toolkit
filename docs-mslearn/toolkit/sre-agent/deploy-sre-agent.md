@@ -25,14 +25,15 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 [![Deploy to Azure](https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true)][deploy-to-azure]
 
-[deploy-to-azure]: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json
+[deploy-to-azure]: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2F2a4f179ebf378b36df089fee0aeaaef83bb63f60%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2F2a4f179ebf378b36df089fee0aeaaef83bb63f60%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json
 
-1. [Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json).
+1. [Deploy to Azure][deploy-to-azure].
 2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
 3. On the **Configuration** tab, select **Microsoft Cost Management** or **FinOps hubs** in **Cost data source**.
 4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. The agent and the hub must be in different resource groups.
 5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
-6. Select **Review + create**, and then select **Create**.
+6. On the **Tags** tab, add any tags you want to apply to the resources the deployment creates. The deployment doesn't tag existing resources that you reuse.
+7. Select **Review + create**, and then select **Create**.
 
 The template specifies the recipe archive and checksum. The deployment verifies the checksum before extracting the archive and applying the selected profile.
 
