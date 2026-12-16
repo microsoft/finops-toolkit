@@ -133,7 +133,7 @@ Rerunning the template recreates the apply identity and role assignments automat
 | `extras-hub.json` | Preassembled FinOps hubs profile |
 | `apply-extras.sh` | Applies the selected profile through the SRE Agent control and data planes |
 | `main.bicep` | Resource group deployment entry point |
-| `recipe-release.json` | Release archive URI and SHA-256 embedded at build time |
+| `recipe-release.json` | Build-generated archive URI and SHA-256 embedded in the deployment template |
 | `bicep/agent-apply.bicep` | Deployment-script identity, RBAC, and script resource |
 | `bicep/apply-recipe.sh` | Verifies and extracts the archive, then selects the profile |
 | `createUiDefinition.json` | Azure portal deployment form |
@@ -148,4 +148,4 @@ jq -e . release/sre-agent/createUiDefinition.json >/dev/null
 jq -e . release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
-For this preview, update the single `sre-agent-v16-preview.zip` archive with both extras files and `apply-extras.sh`. Update `recipe-release.json` with its URI and SHA-256, then rebuild the deployment template.
+The build creates the recipe ZIP and embeds its URL and SHA-256 in the deployment template. Packaging copies that same ZIP to `release/` for upload. Publish the template and its matching `sre-agent-recipe-<sha256>.zip` together. Prerelease builds use the `v<version>-preview` release tag. Keep earlier recipe assets available while their templates are still in use.
