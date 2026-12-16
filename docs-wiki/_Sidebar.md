@@ -23,5 +23,4 @@
 - [[Governing board]]
 - [[Advisory council]]
 - [[Release process]]
-- [[Release archives]]
 - [[Support escalations]]

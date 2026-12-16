@@ -717,12 +717,25 @@ Examples:
 
 ## 🗜️ Build-Archives
 
-[Build-Archives.ps1](./Build-Archives.ps1) builds deterministic release archives declared in template `.build.config` files and pins their URI and SHA-256. See [Release archives](../../docs-wiki/Release-archives.md).
+[Build-Archives.ps1](./Build-Archives.ps1) builds deterministic release archives declared in template `.build.config` files and pins their URI and SHA-256.
 
 | Parameter | Description |
 | --------- | ----------- |
 | `‑Template` | Optional. Template name. Default = \* (all). |
 | `‑Check` | Optional. Fails when a pin file differs from the built archive. |
+| `‑Upload` | Optional. Uploads archives to the release for the current version tag. Also available as `Package-Toolkit -UploadArchives`. |
+
+Declare archives in a template `.build.config`:
+
+```json
+"archives": [{
+  "name": "sre-agent-{tag}.zip",
+  "files": [{ "source": "extras-hub.json" }, { "source": "bicep/apply-extras.sh", "destination": "apply-extras.sh" }],
+  "pin": { "file": "recipe-release.json", "uriProperty": "uri", "hashProperty": "sha256" }
+}]
+```
+
+The zip is reproducible (stored, sorted, LF, fixed timestamps). The pin file gets the versioned release URI and SHA-256. A Pester test fails when a pin is stale.
 
 ## 📦 Package-Toolkit
 
