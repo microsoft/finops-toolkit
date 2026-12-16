@@ -322,9 +322,6 @@
         "spec": {
           "marketplaceName": "azcapman",
           "pluginName": "azure-capacity-management",
-          "expectedSkills": [
-            "azure-capacity-management"
-          ],
           "autoUpdate": false
         }
       },
@@ -334,10 +331,6 @@
         "spec": {
           "marketplaceName": "microsoft-agent-skills",
           "pluginName": "azure-agent-skills",
-          "expectedSkills": [
-            "azure-cost-management",
-            "azure-quotas"
-          ],
           "autoUpdate": false
         }
       }

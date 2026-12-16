@@ -61,7 +61,7 @@ Both profiles are Low access and Review mode by default. The release ZIP is the 
 
 Neither profile installs hooks. The capacity and Hub specialists use their assigned tools instead of general-purpose Python or Azure CLI execution. If a Hub deployment or upgrade requires commands outside those tools, the specialist provides operator guidance rather than running the commands.
 
-Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace and `azure-cost-management` plus `azure-quotas` from `https://github.com/MicrosoftDocs/Agent-Skills`. The Hub profile also installs `finops-toolkit` from `https://github.com/microsoft/finops-toolkit`. The recipe contains marketplace URIs and required skill names, not skill content. The agent downloads and installs skills from those marketplaces. Automatic updates are disabled.
+Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace and `azure-cost-management` plus `azure-quotas` from `https://github.com/MicrosoftDocs/Agent-Skills`. The Hub profile also installs `finops-toolkit` from `https://github.com/microsoft/finops-toolkit`. The recipe contains marketplace URIs, not skill content. The agent downloads and installs skills from those marketplaces. Automatic updates are disabled.
 
 Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/MicrosoftDocs/mcp) to search and fetch current documentation instead of indexing Microsoft Learn pages as knowledge sources. The connector doesn't require credentials. Reapplying a profile doesn't remove Microsoft Learn pages indexed by an earlier deployment.
 

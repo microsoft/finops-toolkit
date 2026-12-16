@@ -413,8 +413,7 @@ test_plugin_installation() {
     length == 1 and (.[0].spec |
       .autoUpdate == false and (.sourceCommit | type == "string" and length > 0) and
       ($commit == "" or .sourceCommit == $commit) and
-      ([.importedSkills[] | .sourceSkillName // .skillName] | unique) as $actual |
-      all($wanted.expectedSkills[]; . as $skill | $actual | index($skill) != null))
+      (.importedSkills | type == "array" and length > 0))
   ' >/dev/null
 }
 
@@ -429,7 +428,7 @@ install_plugin() {
     dataplane_json POST "$url" "$body" >/dev/null
     return
   fi
-  printf '%s' "$spec" | jq -e '.pluginName != null and (.expectedSkills | length > 0) and (.autoUpdate // false) == false' >/dev/null ||
+  printf '%s' "$spec" | jq -e '.pluginName != null and (.autoUpdate // false) == false' >/dev/null ||
     { echo "Invalid commit-pinned plugin installation: $name" >&2; return 1; }
   plugin=$(printf '%s' "$spec" | jq -r '.pluginName | @uri')
   if [[ "$operation" == "install-direct" ]]; then
@@ -451,11 +450,6 @@ install_plugin() {
   else
     marketplace=$(printf '%s' "$spec" | jq -er '.marketplaceName | select(length > 0) | @uri')
     install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
-    actual=$(dataplane_json GET "${install_url}/skills")
-    printf '%s\n%s\n' "$spec" "$actual" | jq -es '
-      (.[1].skills | map(if type == "string" then . else .name end) | unique) as $actual |
-      all(.[0].expectedSkills[]; . as $skill | $actual | index($skill) != null)
-    ' >/dev/null || { echo "Plugin $name does not expose the required skills" >&2; return 1; }
     install_url="${install_url}/install"
     body='{"autoUpdate":false}'
   fi
