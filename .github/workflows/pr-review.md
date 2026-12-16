@@ -26,7 +26,7 @@ permissions:
   copilot-requests: write
 
 tools:
-  bash: ["cat", "find", "git", "grep", "head", "jq", "ls", "tail", "wc"]
+  bash: ["cat", "git diff", "git ls-files", "git show", "git status", "grep", "head", "jq", "ls", "tail", "wc"]
   github:
     mode: local
     read-only: true
@@ -57,6 +57,7 @@ Create inline review comments only for specific problems or concrete improvement
    - For `pull_request` events or manual dispatches with `pr_number`, review pull request `#${{ github.event.pull_request.number || github.event.inputs.pr_number }}`.
    - If dispatched manually or in trial mode without an event PR number, inspect the trigger context or use `list_pull_requests` (`state: "open"`, `perPage: 5`) to select the most recently updated open pull request for review analysis.
 2. Use `pull_request_read` (`get`, `get_diff`, `get_files`, `get_review_comments`, and `get_reviews`) to inspect the pull request metadata, changed files, diff, and existing review threads.
+   - For local inspection, use `git diff`, `git show`, `git status`, or `git ls-files` (for example, `git ls-files -- <path>` to list tracked files). Do not execute checked-out code or use commands that modify the repository.
 3. Read `docs-wiki/Coding-guidelines.md` in the workspace before evaluating changes so your review applies the canonical FinOps Toolkit standards:
    - **KQL string matching:** Never use `tolower()` or `toupper()` in comparison position (`src/powershell/Tests/Unit/HubsKqlOperators.Tests.ps1`). Prefer `has`, `=~`, `!~`, `in~`, and `has_any`; reserve `contains` for genuine substring matches inside fused tokens.
    - **KQL joins and lookups:** Never write a bare `| join` without an explicit `kind=` (`src/powershell/Tests/Lint/KqlJoinKinds.Tests.ps1`). Prefer `lookup kind=leftouter` for enriching fact tables from small dimension tables in ADX/Log Analytics (deduplicating the right side with `summarize take_any(...) by <key>`, not `distinct`), and use `join kind=leftanti` for exclusions—except in Azure Resource Graph (ARG), which rejects `lookup` and semi/anti joins and requires `join kind=leftouter` + `where isempty(...)` with a key-unique right side.
