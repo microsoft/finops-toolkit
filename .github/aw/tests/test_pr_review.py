@@ -31,6 +31,13 @@ class PrReviewShellPolicyTests(unittest.TestCase):
         self.assertIn("base:dev", query.split())
         self.assertIn("is:merged", query.split())
 
+    def test_moderator_does_not_allow_find_or_unrestricted_shell(self):
+        lock = (WORKFLOWS / "ai-moderator.lock.yml").read_text(encoding="utf-8")
+        permissions = set(re.findall(r"^        # --allow-tool shell\(([^)]+)\)$", lock, re.MULTILINE))
+        self.assertIn("cat", permissions)
+        for command in ("find", "bash", "sh", "*", ":*"):
+            self.assertNotIn(command, permissions)
+
 
 if __name__ == "__main__":
     unittest.main()

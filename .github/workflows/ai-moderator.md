@@ -37,7 +37,7 @@ concurrency:
 checkout: false
 
 tools:
-  bash: ["cat", "ls", "find", "grep", "head", "tail", "wc"]
+  bash: ["cat", "ls", "grep", "head", "tail", "wc"]
   github:
     mode: local
     read-only: true
