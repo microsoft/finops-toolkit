@@ -138,4 +138,4 @@ jq -e . release/sre-agent/createUiDefinition.json >/dev/null
 jq -e . release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
-When changing the recipe, publish a versioned archive that contains both extras files and `apply-extras.sh`. Update `recipe-release.json` with the published archive URI and SHA-256, then rebuild the deployment template. Don't replace the bytes of an archive that an existing template already pins.
+For this preview, update the single `sre-agent-v16-preview.zip` archive with both extras files and `apply-extras.sh`. Update `recipe-release.json` with its URI and SHA-256, then rebuild the deployment template.
