@@ -65,12 +65,37 @@ steps:
       find docs docs-mslearn docs-wiki README.md -type f -name "*.md" -print0 2>/dev/null | python3 -c '
       import re, sys
 
-      def is_templated(url):
-          return bool(re.search(r"<[^<>\s]*(?:>|$)|\{[^{}]*(?:\}|$)|%3c[^%]*(?:%3e|$)|%7b[^%]*(?:%7d|$)", url, re.IGNORECASE))
+      def is_templated(url, in_code=False):
+          if re.search(r"<[^<>\s]*(?:>|$)|\{[^{}]*(?:\}|$)|%3c[^%]*(?:%3e|$)|%7b[^%]*(?:%7d|$)", url, re.IGNORECASE):
+              return True
+          return in_code and bool(re.search(r"(?<![A-Za-z0-9_\\\x60])\$(?:\{[^}]+\}|\([^)]+\)|env:[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*)", url, re.IGNORECASE))
+
+      def code_spans(text):
+          spans = []
+          start = 0
+          fence = None
+          for line in text.splitlines(keepends=True):
+              match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+              if fence:
+                  if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) and not match.group(2).strip():
+                      spans.append((fence_start, start + len(line)))
+                      fence = None
+              elif match:
+                  fence = match.group(1)
+                  fence_start = start
+              start += len(line)
+          if fence:
+              spans.append((fence_start, len(text)))
+          for match in re.finditer(r"(?m)^(?: {4}|\t)[^\n]*|(?<!\x60)\x60+[^\n]*?\x60+(?!\x60)", text):
+              spans.append(match.span())
+          return spans
 
       def extract_urls(text):
           urls = []
           spans_to_mask = []
+          samples = code_spans(text)
+          def in_code(pos):
+              return any(start <= pos < end for start, end in samples)
           i = 0
           n = len(text)
           while i < n:
@@ -90,7 +115,7 @@ steps:
                       url = text[j + 1:end_angle].strip()
                       close_paren = text.find(")", end_angle + 1)
                       if close_paren != -1:
-                          if url.startswith(("http://", "https://")) and not is_templated(url):
+                          if url.startswith(("http://", "https://")) and not is_templated(url, in_code(j + 1)):
                               urls.append(url)
                           spans_to_mask.append((idx, close_paren + 1))
                           i = close_paren + 1
@@ -116,7 +141,7 @@ steps:
                       depth += 1
                   m += 1
               if m < n and text[m] == ")":
-                  if url.startswith(("http://", "https://")) and not is_templated(url):
+                  if url.startswith(("http://", "https://")) and not is_templated(url, in_code(j)):
                       urls.append(url)
                   spans_to_mask.append((idx, m + 1))
                   i = m + 1
@@ -125,7 +150,7 @@ steps:
 
           # Match reference-style link definitions: [label]: url "optional title"
           for m in re.finditer(r"(?m)^\s*\[[^\]]+\]:\s*<?(https?://[^\s>\"\x27]+)>?", text):
-              if not is_templated(m.group(1)):
+              if not is_templated(m.group(1), in_code(m.start(1))):
                   urls.append(m.group(1))
               spans_to_mask.append((m.start(1), m.end(1)))
 
@@ -137,7 +162,7 @@ steps:
 
           for m in re.finditer(r"https?://(?:<[^<>\s]+>|[^\s<>\"`\]])+", masked):
               raw = m.group(0)
-              if is_templated(raw):
+              if is_templated(raw, in_code(m.start())):
                   continue
               while raw:
                   if raw[-1] in ".,;:!?\x27":

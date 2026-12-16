@@ -189,7 +189,7 @@ safe-outputs:
     base-branch: "dev"
     labels:
       - "Micro PR 🔬"
-    max: 2
+    max: 1
     allowed-files:
       - "src/**"
       - "docs/**"
@@ -232,10 +232,10 @@ You are the automated repository assistant for `${{ github.repository }}`. Twice
        "1234": { "updated_at": "2026-10-19T00:00:00Z", "status": "triaged" }
      },
      "attempted_fixes": {
-       "1234": { "updated_at": "2026-10-19T00:00:00Z", "outcome": "pr_opened" }
+       "1234": { "updated_at": "2026-10-19T00:00:00Z", "outcome": "pr_requested" }
      },
      "improvements": [
-       { "key": "kql-join-lint-check", "completed_at": "2026-10-19" }
+       { "key": "kql-join-lint-check", "requested_at": "2026-10-19", "status": "pr_requested" }
      ],
      "last_run": "2026-10-19T00:00:00Z"
    }
@@ -263,14 +263,14 @@ Inspect the oldest candidates in `untriagedQueue`; issues skipped by the cache r
 Inspect `bugQueue` (and any newly triaged bugs from Step 2) for a self-contained, reproducible bug. If all candidates are skipped, continue through `additionalBugQueue`; if that is also exhausted, fetch additional native bug issues with `gh issue list --state open --search "type:Bug" --limit 100 --json number,title,issueType,updatedAt` and skip already-checked issues:
 
 1. **Pre-flight checks**:
-   - Skip issues already recorded in `attempted_fixes` unless new human feedback arrived.
+   - Skip issues already recorded in `attempted_fixes` unless new human feedback arrived, or a previous `pr_requested` has no corresponding open PR and can be retried.
    - Check open pull requests (`gh pr list --state open --search "<issue-number>"`) to ensure a contributor or maintainer is not already working on a fix.
    - Only fix bugs where the root cause in `src/`, `docs/`, `docs-mslearn/`, or `docs-wiki/` is clear and verifiable locally without touching live Azure resources.
 2. **Implement and validate**:
    - Before editing, record the starting `HEAD` (`git rev-parse HEAD`) and use `git stash create` to snapshot the index and tracked working-tree changes without modifying the checkout (it returns nothing when tracked state is clean). In a private directory outside the checkout, persist the starting `HEAD`, stash ID (if any), baseline status (`git status --porcelain=v1 -z --untracked-files=all --ignored`), and diffs (`git diff --cached --binary` and `git diff --binary`). If a snapshot cannot be captured safely, skip the attempt rather than editing.
    - Save the NUL-delimited lists of untracked and ignored paths (`git ls-files --others --exclude-standard -z` and `git ls-files --others --ignored --exclude-standard -z`), and back up their contents, modes, and symlinks. Keep these snapshots outside the checkout so they cannot enter a pull request.
    - Make a minimal, surgical change addressing the root cause.
-   - Do not commit during an attempt; if `HEAD` changes, stop without opening a PR.
+   - Keep `HEAD` unchanged during editing and validation. If it changes unexpectedly, stop before publishing; only commit after validation succeeds as described below.
    - Follow repository coding standards (`docs-wiki/Coding-guidelines.md`):
      - **KQL**: Never use `tolower()`/`toupper()` in comparisons; always specify explicit `kind=` on every `| join`.
      - **PowerShell**: Use approved verbs, comment-based help, and run targeted Pester tests (`pwsh -Command Invoke-Pester -Output Detailed -Path ./src/powershell/Tests/Unit/*`).
@@ -280,12 +280,13 @@ Inspect `bugQueue` (and any newly triaged bugs from Step 2) for a self-contained
    - If validation fails and cannot be resolved cleanly, clean up before continuing to Step 4; do not open a pull request for the failed fix. Load the saved starting `HEAD` and stash ID; restore tracked files and the index from that `HEAD` (`git restore --source="$starting_head" --staged --worktree -- .`), then reapply the baseline stash if one exists (`git stash apply --index <stash>`). Compare untracked paths as NUL-delimited entries and remove only files absent from the saved list (including attempt-created files that became untracked after restoring the index); restore pre-existing untracked files from backup, and never use `git clean -fd` or delete a directory recursively.
    - Verify cleanup against the snapshots: confirm `HEAD` still equals the saved value, compare `git status --porcelain=v1 -z --untracked-files=all --ignored` and the baseline index and working-tree diffs, and confirm pre-existing untracked contents and modes match their backups. Record the blocker in `attempted_fixes`; if cleanup fails or cannot be verified, stop without opening any PR, including in Step 4.
 3. **Create draft pull request**:
-   - Use `create-pull-request` targeting `dev`.
+   - After validation succeeds, create and switch to a dedicated local branch, such as `repo-assist/fix-<issue-number>-<run-id>` (use the actual run ID from GitHub context). Stage only the intended fix and regression-test files, commit them locally, and verify `git branch --show-current` and `git status --short`. Do not push; the safe output handles publication.
    - Complete the `.github/PULL_REQUEST_TEMPLATE.md` sections, reference `Fixes #<number>` (or `Refs #<number>` if partial), and list the exact validation commands and results.
+   - Record the fix in `attempted_fixes` as `pr_requested`, save state using Step 5, then call `create-pull-request` exactly once targeting `dev` with `branch` equal to the current branch. Stop immediately after that call; do not run Step 4 or any further tool calls. If this run publishes a bug fix, defer improvements to a later invocation.
 
-## Step 4: Open Small Improvement Pull Requests (Up to 1 PR per run)
+## Step 4: Open a Small Improvement Pull Request (Only if Step 3 did not publish)
 
-If pull request capacity remains (`max: 2` total PRs per run, and fewer than 4 open `[repo-assist]` PRs), identify and implement **one** small, high-confidence improvement (< 50 lines changed) not already in `improvements`:
+If no validated bug fix was published and fewer than 4 open `[repo-assist]` PRs exist, identify and implement **one** small, high-confidence improvement (< 50 lines changed) not already in `improvements`:
 
 - **Candidate categories**:
   - Fixing broken internal links, outdated command examples, or typos in `docs/`, `docs-mslearn/`, `docs-wiki/`, or `README.md`.
@@ -294,9 +295,9 @@ If pull request capacity remains (`max: 2` total PRs per run, and fewer than 4 o
 - **Rules**:
   - Do not introduce new dependencies, alter public APIs/schemas, or make speculative refactors.
   - Run the relevant validation command (`Invoke-Pester`, `bicep build`, or `Test-PowerShell -Lint`) and include the exact command and pass result in the PR body.
-  - Use `create-pull-request` to open a focused draft PR against `dev`.
+  - If validation succeeds, create a dedicated branch such as `repo-assist/improvement-<run-id>` (use the actual run ID), stage only the improvement files, commit locally without pushing, and verify the branch name. Record the improvement as `pr_requested` and save state using Step 5 before calling `create-pull-request` exactly once targeting `dev` with `branch` equal to the current branch; stop immediately after the call. On later runs, retry a requested improvement only if no corresponding open PR exists.
 
-## Step 5: Save Memory & Conclude
+## Step 5: Save Memory Before Publishing or Concluding
 
-1. Update `/tmp/gh-aw/cache-memory/state.json` with newly triaged issues, attempted fixes, completed improvements, and `last_run`.
-2. If no issues needed triage, no bugs were actionable, and no high-confidence small improvement was found, you **MUST** call the `noop` safe output with a brief summary of what queues were checked.
+1. Update `/tmp/gh-aw/cache-memory/state.json` with newly triaged issues, attempted fixes, completed improvements, and `last_run`. Run this before either `create-pull-request` call, or before `noop` if no PR is needed. Do not rely on steps after a PR call.
+2. If no issues needed triage, no bugs were actionable, and no high-confidence small improvement was found, call `noop` after saving state with a brief summary of what queues were checked.

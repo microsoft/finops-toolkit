@@ -59,6 +59,37 @@ class LinkCheckerExtractionTests(unittest.TestCase):
 
         self.assertEqual(self.extract_urls(text), [])
 
+    def test_powershell_variable_urls_are_skipped_in_code_samples(self):
+        text = (
+            "```powershell\n"
+            "foreach ($f in 'PricingUnits', 'Regions') {\n"
+            '  Invoke-WebRequest "https://github.com/microsoft/finops-toolkit/releases/latest/download/$f.csv"'
+            "\n}\n```\n"
+            "`https://example.org/$FILE`\n"
+            "    https://example.org/$env:NAME\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [])
+
+    def test_literal_dollar_urls_are_preserved(self):
+        text = (
+            "[literal](https://example.org/$amount)\n"
+            "https://example.org/price$usd\n"
+            "```powershell\n"
+            "https://example.org/$5\n"
+            "https://example.org/price$usd\n"
+            "https://example.org/\\$escaped\n"
+            "```\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [
+            "https://example.org/$amount",
+            "https://example.org/price$usd",
+            "https://example.org/$5",
+            "https://example.org/price$usd",
+            "https://example.org/\\$escaped",
+        ])
+
     def test_documentation_patch_policies_cover_root_files(self):
         for name in ("link-checker", "docs-updater"):
             with self.subTest(name=name):

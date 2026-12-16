@@ -121,6 +121,18 @@ class RepoAssistSnapshotTests(unittest.TestCase):
         self.assertEqual(len(snapshot["bugQueue"]), 15)
         self.assertEqual([item["number"] for item in snapshot["additionalBugQueue"]], [17])
 
+    def test_publication_sequence_commits_validated_work_and_saves_memory_first(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("max: 1", source)
+        self.assertIn("Keep `HEAD` unchanged during editing and validation", source)
+        self.assertIn("stage only the intended fix", source.lower())
+        self.assertIn("commit them locally", source)
+        self.assertIn("save state using Step 5, then call `create-pull-request` exactly once", source)
+        self.assertIn("stop immediately after that call", source.lower())
+        self.assertIn("do not run Step 4", source)
+        self.assertIn("save state using Step 5 before calling `create-pull-request` exactly once", source)
+        self.assertIn("`pr_requested`", source)
+
 
 if __name__ == "__main__":
     unittest.main()
