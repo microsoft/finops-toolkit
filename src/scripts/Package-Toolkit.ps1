@@ -219,6 +219,18 @@ function Copy-TemplateFiles()
             }
         }
 
+        if ($templateName -eq 'sre-agent')
+        {
+            $recipe = Get-Content "$srcPath/recipe-release.json" -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $recipeName = "sre-agent-recipe-$($recipe.sha256).zip"
+            $recipePath = Join-Path $srcPath $recipeName
+            if ((Get-FileHash -LiteralPath $recipePath -Algorithm SHA256 -ErrorAction Stop).Hash -ne $recipe.sha256)
+            {
+                throw "The SRE Agent recipe archive does not match the deployment template's SHA-256."
+            }
+            Copy-Item -LiteralPath $recipePath -Destination $relDir -Force -ErrorAction Stop
+        }
+
         if ($Preview)
         {
             Copy-DeploymentFiles "preview"
