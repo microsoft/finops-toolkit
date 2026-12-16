@@ -98,7 +98,7 @@ steps:
               'commentCount': len(comments),
               'hasMaintainerComment': has_maintainer_comment,
           }
-          if needs_triage and len(untriaged) < 15:
+          if needs_triage:
               untriaged.append(summary)
           if issue_type == 'Bug':
               if len(bugs) < 15:
@@ -244,7 +244,7 @@ You are the automated repository assistant for `${{ github.repository }}`. Twice
 
 ## Step 2: Triage New Issues (Up to 5 per run)
 
-Inspect the oldest unprocessed items in `untriagedQueue`:
+Inspect the oldest candidates in `untriagedQueue`; issues skipped by the cache rule below do not count toward the five-issue limit:
 
 1. Read the full issue using `gh issue view <number> --json number,title,body,labels,issueType,comments`.
 2. Skip the issue if `cache-memory` shows it was already triaged at its current `updatedAt` timestamp and a maintainer or this workflow has already responded.
@@ -267,14 +267,18 @@ Inspect `bugQueue` (and any newly triaged bugs from Step 2) for a self-contained
    - Check open pull requests (`gh pr list --state open --search "<issue-number>"`) to ensure a contributor or maintainer is not already working on a fix.
    - Only fix bugs where the root cause in `src/`, `docs/`, `docs-mslearn/`, or `docs-wiki/` is clear and verifiable locally without touching live Azure resources.
 2. **Implement and validate**:
+   - Before editing, record the starting `HEAD` (`git rev-parse HEAD`) and use `git stash create` to snapshot the index and tracked working-tree changes without modifying the checkout (it returns nothing when tracked state is clean). In a private directory outside the checkout, persist the starting `HEAD`, stash ID (if any), baseline status (`git status --porcelain=v1 -z --untracked-files=all --ignored`), and diffs (`git diff --cached --binary` and `git diff --binary`). If a snapshot cannot be captured safely, skip the attempt rather than editing.
+   - Save the NUL-delimited lists of untracked and ignored paths (`git ls-files --others --exclude-standard -z` and `git ls-files --others --ignored --exclude-standard -z`), and back up their contents, modes, and symlinks. Keep these snapshots outside the checkout so they cannot enter a pull request.
    - Make a minimal, surgical change addressing the root cause.
+   - Do not commit during an attempt; if `HEAD` changes, stop without opening a PR.
    - Follow repository coding standards (`docs-wiki/Coding-guidelines.md`):
      - **KQL**: Never use `tolower()`/`toupper()` in comparisons; always specify explicit `kind=` on every `| join`.
      - **PowerShell**: Use approved verbs, comment-based help, and run targeted Pester tests (`pwsh -Command Invoke-Pester -Output Detailed -Path ./src/powershell/Tests/Unit/*`).
      - **Bicep**: Validate templates with `bicep build path/to/template.bicep --stdout`.
      - **Microsoft Learn docs (`docs-mslearn/**/*.md`)**: Update `ms.date` in YAML frontmatter to today's date (`MM/DD/YYYY`) whenever body content changes.
    - Add or update a unit/lint test when fixing code behavior.
-   - If validation fails and cannot be resolved cleanly, revert the edits (`git checkout -- .`) and record the blocker in `attempted_fixes` instead of opening a broken pull request.
+   - If validation fails and cannot be resolved cleanly, clean up before continuing to Step 4; do not open a pull request for the failed fix. Load the saved starting `HEAD` and stash ID; restore tracked files and the index from that `HEAD` (`git restore --source="$starting_head" --staged --worktree -- .`), then reapply the baseline stash if one exists (`git stash apply --index <stash>`). Compare untracked paths as NUL-delimited entries and remove only files absent from the saved list (including attempt-created files that became untracked after restoring the index); restore pre-existing untracked files from backup, and never use `git clean -fd` or delete a directory recursively.
+   - Verify cleanup against the snapshots: confirm `HEAD` still equals the saved value, compare `git status --porcelain=v1 -z --untracked-files=all --ignored` and the baseline index and working-tree diffs, and confirm pre-existing untracked contents and modes match their backups. Record the blocker in `attempted_fixes`; if cleanup fails or cannot be verified, stop without opening any PR, including in Step 4.
 3. **Create draft pull request**:
    - Use `create-pull-request` targeting `dev`.
    - Complete the `.github/PULL_REQUEST_TEMPLATE.md` sections, reference `Fixes #<number>` (or `Refs #<number>` if partial), and list the exact validation commands and results.

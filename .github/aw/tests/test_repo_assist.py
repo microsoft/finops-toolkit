@@ -3,6 +3,7 @@ import json
 import tempfile
 import textwrap
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,7 +17,7 @@ def issue(number, issue_type=None, labels=(), comments=()):
         "title": f"Issue {number}",
         "labels": [{"name": label} for label in labels],
         "issueType": {"name": issue_type} if issue_type else None,
-        "createdAt": f"2026-11-{number:02d}T00:00:00Z",
+        "createdAt": f"{date(2026, 11, 1) + timedelta(days=number - 1)}T00:00:00Z",
         "comments": list(comments),
     }
 
@@ -73,6 +74,26 @@ class RepoAssistSnapshotTests(unittest.TestCase):
 
         self.assertEqual([item["number"] for item in snapshot["untriagedQueue"]], [1, 2])
         self.assertEqual([item["number"] for item in snapshot["bugQueue"]], [1])
+
+    def test_cached_candidates_do_not_hide_newer_candidates_in_the_sample(self):
+        older_candidates = [
+            issue(number, None, ["Tool: FinOps hubs"]) if number % 2
+            else issue(number, "Task")
+            for number in range(1, 16)
+        ]
+        newer_candidates = [
+            issue(number, "Task", ["Tool: FinOps hubs", "Needs: Triage 🔍"])
+            if number != 50 else issue(number, "Task", ["Tool: FinOps hubs"])
+            for number in range(16, 101)
+        ]
+
+        snapshot = self.snapshot(list(reversed(older_candidates + newer_candidates)))
+
+        self.assertEqual(snapshot["totalOpenIssuesSampled"], 100)
+        self.assertEqual(
+            [item["number"] for item in snapshot["untriagedQueue"]],
+            [number for number in range(1, 101) if number != 50],
+        )
 
     def test_maintainer_comment_is_preserved(self):
         snapshot = self.snapshot([
