@@ -18,10 +18,10 @@ Load only the references relevant to the task at hand.
 
 > **Maintainer note:** The references in this table intentionally use **shorthand skill paths** for readability. They are **not** a claim that the plugin contains literal `toolkit/...`, `focus/...`, or bare `.kql` files next to `SKILL.md`.
 >
-> `references/queries` is materialized directly in the skill directory. `Build-AgentPlugin.ps1` also copies `docs-mslearn` into `references/docs-mslearn` when building standalone CLI plugin bundles. Resolve the shorthand in this table as follows:
+> The `Build-AgentPlugin.ps1` packaging hook copies `src/queries` and `docs-mslearn` into this skill's `references/queries` and `references/docs-mslearn` directories. Resolve the shorthand in this table as follows:
 >
-> - `toolkit/...` → use the Microsoft Learn MCP server (`microsoft_docs_search` / `microsoft_docs_fetch`), `references/docs-mslearn/toolkit/...` when present, or `https://learn.microsoft.com/cloud-computing/finops/toolkit/...`
-> - `focus/...` → use the Microsoft Learn MCP server (`microsoft_docs_search` / `microsoft_docs_fetch`), `references/docs-mslearn/focus/...` when present, or `https://learn.microsoft.com/cloud-computing/finops/focus/...`
+> - `toolkit/...` → `references/docs-mslearn/toolkit/...`
+> - `focus/...` → `references/docs-mslearn/focus/...`
 > - bare `.kql` names → `references/queries/catalog/...`
 > - `references/...` paths are already literal
 >
@@ -61,9 +61,9 @@ Columns prefixed with `x_` are toolkit enrichments added during ingestion (e.g.,
 - Always include `tenant` — cross-tenant (B2B) scenarios fail without it
 - Always include `subscription` — required by the MCP tool contract
 
-In Azure SRE Agent, use the deployed FinOps Hub Kusto tools with the configured `finops-hub-kusto` connector. Don't create another connector or request a new credential to run a Hub query.
+Environment settings are read from `.ftk/environments.local.md` at the project root. Use the `default` environment unless the user specifies one. See `references/settings-format.md` for the file format.
 
-In CLI and marketplace environments, read `.ftk/environments.local.md` at the project root. Use the `default` environment unless the user specifies one. See `references/settings-format.md` for the file format. Use the `azure-mcp-server` tool with command `kusto_query`:
+Use the `azure-mcp-server` tool with command `kusto_query` for all live Hub queries.
 
 ```json
 {
@@ -124,8 +124,6 @@ For detailed documentation: `references/finops-hubs-deployment.md`
 ## Microsoft Learn documentation
 
 Official Microsoft documentation for FinOps and the FinOps toolkit. Source: [learn.microsoft.com](https://learn.microsoft.com/cloud-computing/finops/).
-
-When the Microsoft Learn MCP server (`microsoft_docs_search` and `microsoft_docs_fetch`) is available, use it to search and fetch current articles by topic or title. Otherwise, read `references/docs-mslearn/...` if included in your plugin build, or fetch the corresponding article on [learn.microsoft.com](https://learn.microsoft.com/cloud-computing/finops/). Send only public documentation topics and URLs to external documentation tools.
 
 ### FinOps overview
 

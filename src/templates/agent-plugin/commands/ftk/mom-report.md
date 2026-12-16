@@ -14,7 +14,7 @@ This is an iterative, cumulative workflow. Each run builds on previous runs — 
 1. Use the current context to determine today's date.
 2. Read the bundled skill references in `skills/finops-toolkit/references/` before starting new analysis.
 3. Start with `skills/finops-toolkit/references/queries/INDEX.md` for validated KQL assets and `skills/finops-toolkit/references/finops-hubs.md` for hub-specific analysis guidance.
-4. Review [FinOps Framework](https://learn.microsoft.com/cloud-computing/finops/framework/finops-framework) and [FinOps capabilities](https://learn.microsoft.com/cloud-computing/finops/framework/capabilities) so your findings stay aligned to FinOps terminology, reporting, anomalies, and forecasting. Use the Microsoft Learn MCP server when available; otherwise, use the bundled Learn copies if present or fetch the linked public articles.
+4. Review `skills/finops-toolkit/references/docs-mslearn/framework/finops-framework.md` and `skills/finops-toolkit/references/docs-mslearn/framework/capabilities.md` so your findings stay aligned to FinOps terminology, reporting, anomalies, and forecasting.
 
 **Checkpoint:** Confirm which skill reference sources you reviewed and summarize the most relevant guidance before proceeding.
 
@@ -44,5 +44,5 @@ This is an iterative, cumulative workflow. Each run builds on previous runs — 
 3. Check your work as you go for errors and omissions. Make sure the report is complete and renders correctly.
 
 **Remember:**
-- Apply the FinOps Framework guidance reviewed during setup.
+- Apply the FinOps Framework — demonstrate mastery of `skills/finops-toolkit/references/docs-mslearn/framework/finops-framework.md` and `skills/finops-toolkit/references/docs-mslearn/framework/capabilities.md`.
 - Continue until the report is complete, internally consistent, and ready for FinOps review. If blocked, stop and report the exact blocker and evidence.
