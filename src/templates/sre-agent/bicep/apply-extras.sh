@@ -1115,7 +1115,7 @@ fi
 # 4f-4. connectorV2 — data-plane multi-step setup via /api/v2/connectorV2
 # Each entry: { metadata: { name }, spec: { apiName, displayName, connectionName?,
 #   parameterValueSet?: { name, values }, requireApprovalTools?: [...] } }
-# Flow: 1) PUT connection  2) grant runtime access  3) PUT mcpserver config  4) report OAuth status
+# Flow: 1) ensure connection  2) grant runtime access  3) ensure MCP server config  4) report OAuth status
 count=$(jq '.connectorV2 // [] | length' "$FILE")
 if [[ "$count" -gt 0 ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
@@ -1133,16 +1133,22 @@ if [[ "$count" -gt 0 ]]; then
 
       TOKEN=$(_dp_token)
 
-      # Step 1: Create the connection
+      # Step 1: Create the connection only when missing.
       conn_body=$(jq -nc --arg dn "$cv2_display" --arg cn "$cv2_api" \
         --argjson pvs "$cv2_pvs" --argjson pv "$cv2_pv" \
         '{displayName: $dn, connectorName: $cn} + (if $pvs != null then {parameterValueSet: $pvs} else {} end) + (if $pv != null then {parameterValues: $pv} else {} end)')
-      conn_result=$(curl -sS -w "\n%{http_code}" -X PUT \
-        "${AGENT_ENDPOINT}/api/v2/connectorV2/connections/${cv2_conn}" \
-        -H "Authorization: Bearer ${TOKEN}" \
-        -H "Content-Type: application/json" \
-        --data "$conn_body" 2>&1)
+      conn_url="${AGENT_ENDPOINT}/api/v2/connectorV2/connections/${cv2_conn}"
+      conn_result=$(curl -sS -w "\n%{http_code}" "$conn_url" \
+        -H "Authorization: Bearer ${TOKEN}" 2>&1)
       conn_code=$(echo "$conn_result" | tail -1)
+      if [[ "$conn_code" == "404" ]]; then
+        conn_result=$(curl -sS -w "\n%{http_code}" -X PUT "$conn_url" \
+          -H "Authorization: Bearer ${TOKEN}" \
+          -H "Content-Type: application/json" \
+          -H "If-None-Match: *" \
+          --data "$conn_body" 2>&1)
+        conn_code=$(echo "$conn_result" | tail -1)
+      fi
       if [[ "$conn_code" == "409" && "${cv2_api,,}" == "teams" ]]; then
         existing_conn=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=${API_VERSION}" -o json 2>/dev/null \
           | jq -r '[.value[] | select(.properties.dataConnectorType == "Teams")][0].name // empty')
@@ -1158,7 +1164,7 @@ if [[ "$count" -gt 0 ]]; then
         echo "  ok connectorV2/connection/${cv2_conn}"
       fi
       if [[ ! "$conn_code" =~ ^2 ]]; then
-        echo "  FAILED — PUT connection/${cv2_conn} (HTTP ${conn_code})" >&2
+        echo "  FAILED — ensure connection/${cv2_conn} (HTTP ${conn_code})" >&2
         exit 1
       fi
 
@@ -1174,21 +1180,27 @@ if [[ "$count" -gt 0 ]]; then
         exit 1
       fi
 
-      # Step 3: Create MCP server config (links connection to MCP tools)
+      # Step 3: Preserve existing MCP server settings, including approvals and locked inputs.
       mcp_body=$(jq -nc --arg desc "$cv2_display" --arg cn "$cv2_conn" --arg api "$cv2_api" \
         --argjson rat "$cv2_rat" --argjson ops "$cv2_ops" \
         '{properties: {description: $desc, connectors: [{name: $api, connectionName: $cn} + (if $ops != null then {operations: $ops} else {} end)]}} + (if $rat != null then {runtimeMcpConfiguration: {requireApprovalTools: $rat}} else {} end)')
       TOKEN=$(_dp_token)
-      mcp_result=$(curl -sS -w "\n%{http_code}" -X PUT \
-        "${AGENT_ENDPOINT}/api/v2/connectorV2/mcpservers/${cv2_conn}" \
-        -H "Authorization: Bearer ${TOKEN}" \
-        -H "Content-Type: application/json" \
-        --data "$mcp_body" 2>&1)
+      mcp_url="${AGENT_ENDPOINT}/api/v2/connectorV2/mcpservers/${cv2_conn}"
+      mcp_result=$(curl -sS -w "\n%{http_code}" "$mcp_url" \
+        -H "Authorization: Bearer ${TOKEN}" 2>&1)
       mcp_code=$(echo "$mcp_result" | tail -1)
+      if [[ "$mcp_code" == "404" ]]; then
+        mcp_result=$(curl -sS -w "\n%{http_code}" -X PUT "$mcp_url" \
+          -H "Authorization: Bearer ${TOKEN}" \
+          -H "Content-Type: application/json" \
+          -H "If-None-Match: *" \
+          --data "$mcp_body" 2>&1)
+        mcp_code=$(echo "$mcp_result" | tail -1)
+      fi
       if [[ "$mcp_code" =~ ^2 ]]; then
         echo "  ok connectorV2/mcpserver/${cv2_conn}"
       else
-        echo "  FAILED — PUT mcpservers/${cv2_conn} (HTTP ${mcp_code})" >&2
+        echo "  FAILED — ensure mcpservers/${cv2_conn} (HTTP ${mcp_code})" >&2
         exit 1
       fi
 
