@@ -34,9 +34,6 @@ param finopsHubClusterUri string = ''
 @description('Optional. Forces the script to run again when the value changes. Default = every deployment.')
 param forceUpdateTag string = utcNow()
 
-@description('Optional. Activates only a newly created Hub health schedule after its dependencies succeed.')
-param activateHubHealthCheck bool = false
-
 var validatedRecipeArchiveUri = startsWith(toLower(recipeArchiveUri), 'https://') ? recipeArchiveUri : fail('recipeArchiveUri must use an HTTPS URI.')
 
 // SRE Agent Administrator - data-plane access to the agent
@@ -76,7 +73,7 @@ resource agentContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 }
 
 resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
-  name: activateHubHealthCheck ? '${agentName}_activateHubHealth' : '${agentName}_applyExtras'
+  name: '${agentName}_applyExtras'
   dependsOn: [
     agentAdministrator
     agentContributor
@@ -125,10 +122,6 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       {
         name: 'finopsHubClusterUri'
         value: finopsHubClusterUri
-      }
-      {
-        name: 'activateHubHealthCheck'
-        value: activateHubHealthCheck ? 'true' : 'false'
       }
     ]
   }

@@ -53,7 +53,7 @@ For command-line deployments, see the [Azure CLI deployment instructions](https:
 
 ## Grant permissions after deployment
 
-The deployment doesn't grant subscription or billing-scope access. All 17 **Microsoft Cost Management** (`Native`) schedules and 18 of the 19 **FinOps hubs** (`Hub`) schedules are disabled by default so they don't fail without that access. (`HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during `Hub` deployment.)
+The deployment doesn't grant subscription or billing-scope access. New schedules start paused in both profiles. `HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during Hub deployment.
 
 After deployment finishes, grant only the roles needed for the tools and schedules you plan to use on each target subscription, management group, or billing scope:
 
