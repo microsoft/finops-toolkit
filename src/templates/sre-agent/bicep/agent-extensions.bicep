@@ -78,7 +78,11 @@ var builtInConnectors = concat(
 
 // ─────────── Merge built-in + caller-supplied ───────────
 
-var allConnectors = concat(builtInConnectors, connectors)
+var callerConnectorNames = map(connectors, connector => toLower(connector.name))
+var allConnectors = concat(
+  filter(builtInConnectors, connector => !contains(callerConnectorNames, toLower(connector.name))),
+  connectors
+)
 
 // ─────────── Resource loops ───────────
 

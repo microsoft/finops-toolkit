@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "12422238587960479883"
+      "templateHash": "6864877558481464154"
     }
   },
   "parameters": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-d49ab3ffdb5d.zip",
-      "sha256": "d49ab3ffdb5d6202d9d442e5bff41934d387d1c175b5721b3476ef888320f553"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-2681959263ce.zip",
+      "sha256": "2681959263ce9e8d90f7ea2efb0e81fb098a100f2f7e94532ba557e29f81639e"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -836,7 +836,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3694712302323425610"
+              "templateHash": "10132733934845103821"
             }
           },
           "parameters": {
@@ -878,7 +878,8 @@
           },
           "variables": {
             "builtInConnectors": "[concat(if(parameters('enableAppInsightsConnector'), createArray(createObject('name', 'app-insights', 'properties', createObject('dataConnectorType', 'AppInsights', 'dataSource', parameters('appInsightsResourceId'), 'extendedProperties', createObject('armResourceId', parameters('appInsightsResourceId'), 'resource', createObject('name', if(empty(parameters('appInsightsResourceId')), '', last(split(parameters('appInsightsResourceId'), '/')))), 'appId', parameters('appInsightsAppId')), 'identity', 'system'))), createArray()), if(parameters('enableLogAnalyticsConnector'), createArray(createObject('name', 'log-analytics', 'properties', createObject('dataConnectorType', 'LogAnalytics', 'dataSource', parameters('lawResourceId'), 'extendedProperties', createObject('armResourceId', parameters('lawResourceId'), 'resource', createObject('name', if(empty(parameters('lawResourceId')), '', last(split(parameters('lawResourceId'), '/'))))), 'identity', 'system'))), createArray()), if(parameters('enableAzureMonitorConnector'), createArray(createObject('name', 'azure-monitor', 'properties', createObject('dataConnectorType', 'AzureMonitor', 'dataSource', subscription().id, 'extendedProperties', createObject('armResourceId', subscription().id, 'lookbackDays', parameters('azureMonitorLookbackDays')), 'identity', 'system'))), createArray()))]",
-            "allConnectors": "[concat(variables('builtInConnectors'), parameters('connectors'))]"
+            "callerConnectorNames": "[map(parameters('connectors'), lambda('connector', toLower(lambdaVariables('connector').name)))]",
+            "allConnectors": "[concat(filter(variables('builtInConnectors'), lambda('connector', not(contains(variables('callerConnectorNames'), toLower(lambdaVariables('connector').name))))), parameters('connectors'))]"
           },
           "resources": [
             {
