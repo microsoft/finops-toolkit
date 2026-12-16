@@ -112,7 +112,7 @@
       "agentName": "[basics('agentName')]",
       "location": "[location()]",
       "costSourceMode": "[steps('configuration').costSourceMode]",
-      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', steps('configuration').finopsHubCluster.location, '.kusto.windows.net/Hub'), '')]",
+      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), '')]",
       "finopsHubResourceGroupName": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), first(skip(split(steps('configuration').finopsHubCluster.id, '/'), 4)), '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }

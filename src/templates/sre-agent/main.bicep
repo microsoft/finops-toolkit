@@ -233,6 +233,7 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
+    finopsHubClusterUri: finopsHubClusterUri
   }
   dependsOn: [ core, extensions, kustoAccess ]
 }

@@ -1106,10 +1106,9 @@ if [[ "$count" -gt 0 ]]; then
       name=$(jq -r --argjson i "$i" '.tools[$i].metadata.name' "$FILE")
       props=$(jq -c --argjson i "$i" '.tools[$i].spec' "$FILE")
       if [[ "$name" == "data-freshness-check" ]]; then
-        hub_uri=$(az rest -m GET --url "${ARM_BASE}/connectors/finops-hub-kusto?api-version=2026-07-01" \
-          --query properties.dataSource -o tsv)
+        hub_uri=${finopsHubClusterUri:?The Hub profile requires the deployment-configured database URI.}
         if [[ ! "$hub_uri" =~ ^https://[a-z0-9][a-z0-9.-]*\.kusto\.windows\.net/[Hh][Uu][Bb]$ ]]; then
-          echo "The FinOps hub connector must specify a public Azure Data Explorer Hub database URI." >&2
+          echo "The Hub profile requires a public Azure Data Explorer Hub database URI." >&2
           exit 1
         fi
         props=$(jq -ce --arg uri "$hub_uri" '
