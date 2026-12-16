@@ -23,10 +23,12 @@
     Optional. Tenant to connect to when there is no session for it.
 
 .PARAMETER StartDate
-    First day of the period. Default: 30 days ago.
+    First day of the period. Default: 30 days ago. With -CostDetailsPath there is no default: the
+    files are read in full, unless -StartDate or -EndDate is passed to keep only the rows from that day on.
 
 .PARAMETER EndDate
     Last day of the period. Default: yesterday. The Cost Details API accepts up to one month per request.
+    With -CostDetailsPath there is no default: pass -EndDate to keep only the rows up to that day.
 
 .PARAMETER Metric
     ActualCost (default) or AmortizedCost. With ActualCost, usage covered by a reservation or a
@@ -46,6 +48,8 @@
     (older exports without partitioning) are read in full, so pass the file of one run directly.
     Point the folder at one export: files from more than one export or format give a warning,
     because the same usage can be counted more than once.
+    All the periods in the folder are read. The log shows the first and last day that was read and
+    warns when they span more than one month. Use -StartDate and -EndDate to keep one period.
 
 .PARAMETER OutputPath
     Folder for the output files. Default: current folder.
@@ -63,7 +67,7 @@
     Requires Az.Accounts, an active Connect-AzAccount session and access to cost data on each
     subscription (for example Cost Management Reader).
     Outputs:
-      vm-billed-rates.csv       one row per virtual machine
+      vm-billed-rates.csv       one row per virtual machine, with the first and last day of its cost rows
       vm-billed-rates-raw.csv   the cost detail rows behind each virtual machine
       vm-billed-rates-log.txt   what happened, per subscription
     Downloaded files are kept in Temp/costdetails under the output folder and can be deleted afterwards.
@@ -109,6 +113,15 @@ function Get-FirstString($Row, [string[]]$Names) {
     return ''
 }
 
+# Cost details dates are MM/dd/yyyy or yyyy-MM-dd, and FOCUS dates are ISO 8601 in UTC. Returns the day, or $null.
+function ConvertTo-UsageDay([string]$Value) {
+    if (-not $Value) { return $null }
+    $d = [datetime]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+    if ([datetime]::TryParse($Value, $invariant, $styles, [ref]$d)) { return $d.Date }
+    return $null
+}
+
 # "1 Hour" -> 1, "10 Hours" -> 10, "100 Hours" -> 100, "Hours" -> 1. Anything that is not hours returns $null.
 function Get-HoursPerUnit([string]$UnitOfMeasure) {
     if ($UnitOfMeasure -match '^\s*([\d\.,]+)?\s*Hours?\b') {
@@ -143,6 +156,24 @@ function Add-MatchingRows([string]$File, [string]$Subscription) {
         $rid = (Get-FirstString $_ @('ResourceId', 'InstanceName', 'InstanceId')).ToLowerInvariant()
         $include = if ($vmSet) { $vmSet.Contains($rid) } else { $rid -match '/providers/microsoft\.compute/virtualmachines/[^/]+$' }
         if ($include) {
+            $rowDate = Get-FirstString $_ @('Date', 'UsageDate', 'ChargePeriodStart')
+            $day = ConvertTo-UsageDay $rowDate
+            if ($null -eq $day) {
+                # A row without a readable date can't be placed in a period, so it is kept and counted.
+                $script:rowsWithoutDate++
+            } elseif ($day -lt $periodStart -or $day -gt $periodEnd) {
+                $script:rowsOutsidePeriod++
+                return
+            } else {
+                if ($null -eq $script:firstDay -or $day -lt $script:firstDay) { $script:firstDay = $day }
+                if ($null -eq $script:lastDay -or $day -gt $script:lastDay) { $script:lastDay = $day }
+                if ($vmPeriod.ContainsKey($rid)) {
+                    if ($day -lt $vmPeriod[$rid][0]) { $vmPeriod[$rid][0] = $day }
+                    if ($day -gt $vmPeriod[$rid][1]) { $vmPeriod[$rid][1] = $day }
+                } else {
+                    $vmPeriod[$rid] = @($day, $day)
+                }
+            }
             if ($schema -eq 'FOCUS') {
                 $unit = Get-FirstString $_ @('ConsumedUnit')
                 $quantity = Get-FirstNumber $_ @('ConsumedQuantity')
@@ -174,7 +205,7 @@ function Add-MatchingRows([string]$File, [string]$Subscription) {
             $matched.Add([pscustomobject]@{
                 SubscriptionId   = if ($Subscription) { $Subscription } else { $rowSubscription }
                 ResourceId       = $rid
-                Date             = Get-FirstString $_ @('Date', 'UsageDate', 'ChargePeriodStart')
+                Date             = $rowDate
                 MeterCategory    = $category
                 MeterSubCategory = Get-FirstString $_ @('MeterSubCategory', 'x_SkuMeterSubcategory')
                 MeterName        = Get-FirstString $_ @('MeterName', 'x_SkuMeterName')
@@ -236,9 +267,18 @@ function Get-Sum($Rows, [scriptblock]$Value) {
 
 # --- Validation ----------------------------------------------------------------------------
 if (-not $CostDetailsPath -and -not $SubscriptionIds) { throw 'Provide -SubscriptionIds, or -CostDetailsPath to process files that were already downloaded.' }
+# With -CostDetailsPath the defaults of -StartDate and -EndDate don't apply. The dates only filter the rows when they are passed.
+$startBound = $PSBoundParameters.ContainsKey('StartDate')
+$endBound = $PSBoundParameters.ContainsKey('EndDate')
+$periodStart = [datetime]::MinValue
+$periodEnd = [datetime]::MaxValue
 if (-not $CostDetailsPath) {
     if ($EndDate -lt $StartDate) { throw 'EndDate is before StartDate.' }
     if (($EndDate - $StartDate).TotalDays -gt 31) { throw 'The Cost Details API accepts up to one month per request. Use a shorter period or run the script once per month.' }
+} else {
+    if ($startBound -and $endBound -and $EndDate -lt $StartDate) { throw 'EndDate is before StartDate.' }
+    if ($startBound) { $periodStart = $StartDate.Date }
+    if ($endBound) { $periodEnd = $EndDate.Date }
 }
 if (-not (Test-Path $OutputPath)) { New-Item -ItemType Directory -Force -Path $OutputPath | Out-Null }
 
@@ -257,8 +297,13 @@ $failedFiles = 0
 $failedSubscriptions = 0
 $skippedFiles = 0
 $schemasRead = New-Object 'System.Collections.Generic.HashSet[string]'
-$overlapWarnings = New-Object System.Collections.Generic.List[string]
+$dataWarnings = New-Object System.Collections.Generic.List[string]
 $exportOfFile = @{}
+$vmPeriod = @{}
+$firstDay = $null
+$lastDay = $null
+$rowsOutsidePeriod = 0
+$rowsWithoutDate = 0
 
 $summaryFile = Join-Path $OutputPath 'vm-billed-rates.csv'
 $rawFile = Join-Path $OutputPath 'vm-billed-rates-raw.csv'
@@ -280,6 +325,11 @@ try {
         if ($files.Count -eq 0) { throw "No CSV files found in $CostDetailsPath." }
         $isFolder = Test-Path $CostDetailsPath -PathType Container
         if ($isFolder) { $files = @(Select-LatestExportRun $files) }
+        if ($startBound -or $endBound) {
+            $from = if ($startBound) { $periodStart.ToString('yyyy-MM-dd') } else { 'the first day in the files' }
+            $to = if ($endBound) { $periodEnd.ToString('yyyy-MM-dd') } else { 'the last day in the files' }
+            Write-Status "Keeping the rows from $from to $to."
+        }
         $readFiles = 0
         $exportsRead = New-Object 'System.Collections.Generic.HashSet[string]'
         foreach ($f in $files) {
@@ -297,9 +347,20 @@ try {
         if ($readFiles -eq 0) { throw "No cost details or FOCUS files found in $CostDetailsPath ($skippedFiles CSV files without the expected columns)." }
         # More than one export or format in the tree can hold the same usage (for example actual and amortized cost).
         if ($exportsRead.Count -gt 1) {
-            $overlapWarnings.Add("Cost files from $($exportsRead.Count) exports were read ($((@($exportsRead | Sort-Object | Split-Path -Leaf) -join ', '))). If they cover the same usage, the costs are counted more than once.")
+            $dataWarnings.Add("Cost files from $($exportsRead.Count) exports were read ($((@($exportsRead | Sort-Object | Split-Path -Leaf) -join ', '))). If they cover the same usage, the costs are counted more than once.")
         } elseif ($schemasRead.Count -gt 1) {
-            $overlapWarnings.Add("Cost details and FOCUS files were both read. If they cover the same usage, the costs are counted more than once.")
+            $dataWarnings.Add("Cost details and FOCUS files were both read. If they cover the same usage, the costs are counted more than once.")
+        }
+        # The hours and costs are totals of everything that was read, so say which period that is.
+        if ($rowsOutsidePeriod -gt 0) { Write-Status "Rows of virtual machines outside the period, not included: $rowsOutsidePeriod" }
+        if ($rowsWithoutDate -gt 0) { $dataWarnings.Add("$rowsWithoutDate rows don't have a date that can be read. They are included, whatever the period.") }
+        if ($null -ne $firstDay) {
+            $days = [int]($lastDay - $firstDay).TotalDays + 1
+            $span = if ($days -eq 1) { '1 day' } else { "$days days" }
+            Write-Status "Period read: $($firstDay.ToString('yyyy-MM-dd')) to $($lastDay.ToString('yyyy-MM-dd')) ($span)"
+            if ($days -gt 31) {
+                $dataWarnings.Add("The rows that were read span $days days ($($firstDay.ToString('yyyy-MM-dd')) to $($lastDay.ToString('yyyy-MM-dd'))). ComputeHours and the costs are totals for that whole period, not for one month. Use -StartDate and -EndDate to keep one period, or take the number of days into account when the result is projected to a year.")
+            }
         }
     } else {
         $context = Get-AzContext
@@ -389,25 +450,34 @@ try {
         $hours = Get-Sum $compute { param($x) $x.ComputeHours }
         $computeRetail = Get-Sum $compute { param($x) $x.RetailCost }
         $computeBilled = Get-Sum $compute { param($x) $x.Cost }
+        # When some compute rows have no retail cost (for example the hours covered by a reservation), the retail
+        # cost is a partial sum, so the comparison with retail is left empty for the virtual machine.
+        $hoursNoRetail = Get-Sum @($compute | Where-Object { $_.ComputeHours -gt 0 -and -not $_.RetailCost }) { param($x) $x.ComputeHours }
+        $retailComplete = $hoursNoRetail -eq 0
+        $period = $vmPeriod[$_.Name]
         [pscustomobject]@{
             ResourceId              = $_.Name
             SubscriptionId          = $rows[0].SubscriptionId
             Rows                    = $rows.Count
             PricingModels           = (($rows.PricingModel | Where-Object { $_ } | Sort-Object -Unique) -join ';')
+            FirstDate               = if ($period) { $period[0].ToString('yyyy-MM-dd') } else { $null }
+            LastDate                = if ($period) { $period[1].ToString('yyyy-MM-dd') } else { $null }
             ComputeHours            = [math]::Round($hours, 2)
+            ComputeHoursNoRetail    = [math]::Round($hoursNoRetail, 2)
             RetailCost              = [math]::Round($retail, 2)
             PriceSheetCost          = [math]::Round($sheet, 2)
             BilledCost              = [math]::Round($billed, 2)
-            DiscountVsRetailPct     = if ($retail -gt 0) { [math]::Round((1 - $billed / $retail) * 100, 1) } else { $null }
-            RetailComputeHourlyRate = if ($hours -gt 0) { [math]::Round($computeRetail / $hours, 5) } else { $null }
+            DiscountVsRetailPct     = if ($retail -gt 0 -and $retailComplete) { [math]::Round((1 - $billed / $retail) * 100, 1) } else { $null }
+            RetailComputeHourlyRate = if ($hours -gt 0 -and $retailComplete) { [math]::Round($computeRetail / $hours, 5) } else { $null }
             BilledComputeHourlyRate = if ($hours -gt 0) { [math]::Round($computeBilled / $hours, 5) } else { $null }
             Currency                = (($rows.Currency | Where-Object { $_ } | Sort-Object -Unique) -join ';')
         }
     }
     $summary = @($summary | Sort-Object BilledCost -Descending)
-    # The retail price can be missing for usage that is covered by a reservation, and then there is nothing to compare with.
-    $noRetail = @($summary | Where-Object { $_.ComputeHours -gt 0 -and $_.RetailCost -eq 0 }).Count
-    if ($noRetail -gt 0) { Write-Status "$noRetail virtual machines have compute hours but no retail cost in the files (for example usage covered by a reservation). DiscountVsRetailPct is empty for them." }
+    # The retail price can be missing for usage that is covered by a reservation, in all or part of the rows of a
+    # virtual machine, and then there is nothing to compare with.
+    $noRetail = @($summary | Where-Object { $_.ComputeHoursNoRetail -gt 0 }).Count
+    if ($noRetail -gt 0) { Write-Status "$noRetail virtual machines have compute hours without a retail cost in the files, in all or part of their rows (for example usage covered by a reservation). DiscountVsRetailPct and RetailComputeHourlyRate are empty for them. See ComputeHoursNoRetail." }
 
     $summary | Export-Csv $summaryFile -Encoding utf8
     $matched | Export-Csv $rawFile -Encoding utf8
@@ -424,7 +494,7 @@ try {
     }
     if ($failedSubscriptions -gt 0) { Write-Status "WARNING: no cost details for $failedSubscriptions of $(@($SubscriptionIds).Count) subscriptions. The results are incomplete." }
     if ($failedFiles -gt 0) { Write-Status "WARNING: $failedFiles of $totalFiles files couldn't be downloaded. The results are incomplete." }
-    foreach ($w in $overlapWarnings) { Write-Status "WARNING: $w" }
+    foreach ($w in $dataWarnings) { Write-Status "WARNING: $w" }
 } catch {
     # Record why the run stopped, because only Write-Status writes to the log.
     Write-Status "ERROR: $($_.Exception.Message)"
@@ -435,5 +505,5 @@ try {
 if ($failedSubscriptions -gt 0 -or $failedFiles -gt 0) {
     Write-Warning "The results are incomplete: $failedSubscriptions subscriptions without cost details, $failedFiles of $totalFiles files not downloaded or not readable. See $logFile."
 }
-foreach ($w in $overlapWarnings) { Write-Warning $w }
+foreach ($w in $dataWarnings) { Write-Warning $w }
 Write-Host "`nDone. Files: $summaryFile, $rawFile, $logFile"

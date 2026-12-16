@@ -33,11 +33,14 @@ Returns, for each virtual machine, the compute hours, retail cost, price sheet c
 
 # Offline, from a FOCUS export, using the amortized cost (EffectiveCost)
 ./Get-VmBilledRates.ps1 -CostDetailsPath ./focus-export -Metric AmortizedCost
+
+# Offline, keeping one month of a folder that holds several months of exports
+./Get-VmBilledRates.ps1 -CostDetailsPath ./exports -StartDate 2026-10-01 -EndDate 2026-10-31
 ```
 
 | Output | Content |
 |---|---|
-| `vm-billed-rates.csv` | One row per virtual machine. |
+| `vm-billed-rates.csv` | One row per virtual machine, with the first and last day of its cost rows. |
 | `vm-billed-rates-raw.csv` | The cost detail rows behind each virtual machine. |
 | `vm-billed-rates-log.txt` | What happened, per subscription. |
 
@@ -45,7 +48,7 @@ How to use the result to restate a right-sizing estimate:
 
 1. Take `BilledComputeHourlyRate` and `ComputeHours` of the current size from `vm-billed-rates.csv`.
 2. Apply the price ratio between the target size and the current size to the billed rate.
-3. Multiply the difference by the billed hours and project it to a year.
+3. Multiply the difference by the billed hours and project it to a year. Use the number of days that the hours cover (`FirstDate` to `LastDate`, and the period in the log), which isn't always one month.
 
 Notes:
 
@@ -54,11 +57,12 @@ Notes:
 - The Cost Details API accepts up to one month per request and can take several minutes for large subscriptions.
 - `-CostDetailsPath` accepts actual or amortized cost details files and FOCUS exports, in CSV format. Cost Management exports write to date and run subfolders, so folders are read recursively. Output files of earlier runs of these tools (`vm-billed-rates*.csv`, `vm-lifecycle-*.csv`) are ignored. For FOCUS files, `-Metric` selects `BilledCost` (`ActualCost`) or `EffectiveCost` (`AmortizedCost`), and the retail and price sheet costs come from `ListCost` and `ContractedCost`.
 - In a folder, only the newest run of each export period is read. A month-to-date export writes a new run folder each day with the whole month to date, so reading every run would count the same usage several times. The log lists the runs that were ignored. This needs exports that write a `manifest.json` in each run folder. Older exports without partitioning write each run as another CSV file in the same period folder, with no manifest, so all of those files are read and the same usage can be counted more than once. For those exports, pass the file of one run directly.
+- With `-CostDetailsPath`, the defaults of `-StartDate` and `-EndDate` don't apply and every period in the files is read. A monthly export that ran for three months gives three months of hours and costs. The log shows the first and last day that was read, and the script warns when they span more than 31 days. Pass `-StartDate`, `-EndDate` or both to keep only the rows of that period. Rows without a readable date are kept and reported.
 - Point `-CostDetailsPath` at one export. When files from more than one export or format are read (for example actual and amortized cost, or FOCUS and cost details), the script warns that the same usage can be counted more than once.
 - A file that is passed directly must be a cost file, or the script stops. In a folder, CSV files without the expected columns (for example a price sheet export) are skipped and logged, and the script stops if no cost file is found. Either way, a file of another type can't produce an estimate of zero.
 - When a subscription returns no cost details, a report fails, or a file can't be downloaded, the script continues, logs the error, and prints a warning at the end that the results are incomplete.
 - For Microsoft Customer Agreement files, the prices are in the pricing currency and the cost is in the billing currency. The script uses `PaygCostInBillingCurrency` for the retail cost when the column is there, and converts with `ExchangeRatePricingToBilling` otherwise, so `RetailCost`, `PriceSheetCost` and `BilledCost` are all in the billing currency. The `PayGPrice` and `UnitPrice` columns in `vm-billed-rates-raw.csv` stay as they are in the file.
-- The retail price can be missing for usage that is covered by a reservation: `ListCost` is zero in FOCUS files, and `PayGPrice` can be empty in cost details files. `RetailCost` is then zero and `DiscountVsRetailPct` is empty for that virtual machine, and the log says how many virtual machines are affected.
+- The retail price can be missing for usage that is covered by a reservation: `ListCost` is zero in FOCUS files, and `PayGPrice` can be empty in cost details files. When that happens in all or part of the compute rows of a virtual machine (for example a virtual machine that is partly covered by a reservation), `RetailCost` is a partial sum, so `DiscountVsRetailPct` and `RetailComputeHourlyRate` are empty for it. `ComputeHoursNoRetail` has the hours without a retail cost, and the log says how many virtual machines are affected.
 - `ComputeHours` assumes that `Quantity` is expressed in the unit of measure of the row, so a quantity of 2.4 with a unit of measure of `10 Hours` counts as 24 hours.
 - Column names in cost details differ between agreement types. The script reads each value from the first column that has it.
 
@@ -86,11 +90,13 @@ Lists virtual machines and scale sets and flags the ones that run on a series wi
 
 The series and dates are in `vm-series-retirements.csv`, so they can be updated without changing the script. Each row has a regular expression (`SizePattern`) that is matched against the VM size name.
 
-The table was built from [VM size series retirements, capacity growth restrictions, and modernization guidance](https://learn.microsoft.com/azure/virtual-machines/migration/sizes/previous-gen-series-capacity-limitations) as last updated on September 25, 2026. Retirement dates change, so confirm them on that page before sharing results. The same page describes the reservation purchase, renewal and exchange rules for the affected series.
+The series and retirement dates were built from [VM size series retirements, capacity growth restrictions, and modernization guidance](https://learn.microsoft.com/azure/virtual-machines/migration/sizes/previous-gen-series-capacity-limitations) as last updated on September 25, 2026. Retirement dates change, so confirm them on that page before sharing results. The same page describes the reservation purchase, renewal and exchange rules for the series with capacity growth restrictions.
+
+That page doesn't have the end of reservation purchases for every series. Those dates come from the FAQ of the [Retired VM sizes migration guide](https://learn.microsoft.com/azure/virtual-machines/sizes/lifecycle/retirement/d-ds-dv2-dsv2-ls-series-migration-guide) (G, Gs, HBv2 and NP), from [Azure Virtual Machine size retirements in 2026](https://learn.microsoft.com/lifecycle/announcements/azure/virtual-machine-sizes-retirement-list-2026) (HC), and from the retirement page of each series (NVv3 and NVv4).
 
 The `retirementStatus` column comes from the table. When the retirement date has passed and the table doesn't say `Retired` yet, the script reports `Past retirement date`, so the output stays right if the table isn't updated.
 
-The `newReservationsAvailable` column is `No` for the A, B, D, E, F, and L variants of the v1 to v3 series, which can't get new or renewed one-year and three-year reservations, for the NP-series, and for any series that is `Retired` or `Past retirement date`. Take reservation recommendations for those series out of a savings estimate. `Not stated` means the page doesn't say that reservations ended for that series.
+The `newReservationsAvailable` column is `No` for the A, B, D, E, F, G, and L variants of the v1 to v3 series, which can't get new or renewed one-year and three-year reservations, for the HBv2, HC, NP, NVv3, and NVv4 series, and for any series that is `Retired` or `Past retirement date`. Take reservation recommendations for those series out of a savings estimate. `Not stated` means the sources above don't say that reservations ended for that series.
 
 Sizes that do not match any row are reported as `Not listed`. This does not mean the series is current. It only means the series is not in the table.
 
