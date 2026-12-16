@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "1916673419878849510"
+      "templateHash": "1198325298209538934"
     }
   },
   "parameters": {
@@ -235,8 +235,7 @@
     }
   },
   "variables": {
-    "$fxv#0": "16.0-dev\n",
-    "$fxv#1": {
+    "$fxv#0": {
       "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview.zip",
       "sha256": "b309b011dd9319e1360e705d69c1a13d06dd005beb161d658b2ac9f434cd20b0"
     },
@@ -255,8 +254,8 @@
     "validatedConnectors": "[if(empty(filter(parameters('connectors'), lambda('connector', equals(toLower(lambdaVariables('connector').name), 'finops-hub-kusto')))), parameters('connectors'), fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.'))]",
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
-    "finOpsToolkitVersion": "[trim(variables('$fxv#0'))]",
-    "recipe": "[variables('$fxv#1')]"
+    "finOpsToolkitVersion": "16.0-dev",
+    "recipe": "[variables('$fxv#0')]"
   },
   "resources": [
     {
