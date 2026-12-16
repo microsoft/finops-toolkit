@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "5293244515489014388"
+      "templateHash": "8395660932636246421"
     }
   },
   "parameters": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-7e8a544bd9bd.zip",
-      "sha256": "7e8a544bd9bd2c2405487a5ce53c5e872e556a06f55b19879d74f289254ebdfb"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-d318dc4e7ec3.zip",
+      "sha256": "d318dc4e7ec3d5f67179b2c862f38d18b1c22966850b054364d97ac000f52a56"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -979,7 +979,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3186933071621393823"
+              "templateHash": "2298896520472991544"
             }
           },
           "parameters": {
@@ -1039,6 +1039,13 @@
               "metadata": {
                 "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
               }
+            },
+            "activateHubHealthCheck": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Activates only a newly created Hub health schedule after its dependencies succeed."
+              }
             }
           },
           "variables": {
@@ -1085,7 +1092,7 @@
             {
               "type": "Microsoft.Resources/deploymentScripts",
               "apiVersion": "2023-08-01",
-              "name": "[format('{0}_applyExtras', parameters('agentName'))]",
+              "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
               "kind": "AzureCLI",
               "location": "[parameters('location')]",
               "identity": {
@@ -1129,6 +1136,10 @@
                   {
                     "name": "finopsHubClusterUri",
                     "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "activateHubHealthCheck",
+                    "value": "[string(parameters('activateHubHealthCheck'))]"
                   }
                 ]
               },
@@ -1199,7 +1210,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3186933071621393823"
+              "templateHash": "2298896520472991544"
             }
           },
           "parameters": {
@@ -1259,6 +1270,13 @@
               "metadata": {
                 "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
               }
+            },
+            "activateHubHealthCheck": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Activates only a newly created Hub health schedule after its dependencies succeed."
+              }
             }
           },
           "variables": {
@@ -1305,7 +1323,7 @@
             {
               "type": "Microsoft.Resources/deploymentScripts",
               "apiVersion": "2023-08-01",
-              "name": "[format('{0}_applyExtras', parameters('agentName'))]",
+              "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
               "kind": "AzureCLI",
               "location": "[parameters('location')]",
               "identity": {
@@ -1349,6 +1367,10 @@
                   {
                     "name": "finopsHubClusterUri",
                     "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "activateHubHealthCheck",
+                    "value": "[string(parameters('activateHubHealthCheck'))]"
                   }
                 ]
               },
@@ -1377,6 +1399,240 @@
       "dependsOn": [
         "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
         "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('costSourceMode'), 'Hub')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('activate-hub-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "recipeArchiveUri": {
+            "value": "[variables('recipe').uri]"
+          },
+          "recipeArchiveSha256": {
+            "value": "[variables('recipe').sha256]"
+          },
+          "costSourceMode": {
+            "value": "[parameters('costSourceMode')]"
+          },
+          "finopsHubClusterUri": {
+            "value": "[variables('hubUri')]"
+          },
+          "activateHubHealthCheck": {
+            "value": true
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "2298896520472991544"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Name of the agent to configure."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Region for the deployment script identity and container."
+              }
+            },
+            "suffix": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "recipeArchiveUri": {
+              "type": "string",
+              "minLength": 9,
+              "metadata": {
+                "description": "Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh."
+              }
+            },
+            "recipeArchiveSha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "metadata": {
+                "description": "Required. SHA-256 of the release ZIP. The script stops when the download does not match."
+              }
+            },
+            "costSourceMode": {
+              "type": "string",
+              "allowedValues": [
+                "Native",
+                "Hub"
+              ],
+              "metadata": {
+                "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile."
+              }
+            },
+            "forceUpdateTag": {
+              "type": "string",
+              "defaultValue": "[utcNow()]",
+              "metadata": {
+                "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
+              }
+            },
+            "activateHubHealthCheck": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Activates only a newly created Hub health schedule after its dependencies succeed."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"${recipeArchiveSha256,,}  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"${costSourceMode,,}\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
+            "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
+            "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
+            "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
+              "location": "[parameters('location')]"
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Resources/deploymentScripts",
+              "apiVersion": "2023-08-01",
+              "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
+              "kind": "AzureCLI",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))))]": {}
+                }
+              },
+              "properties": {
+                "azCliVersion": "2.89.1",
+                "retentionInterval": "PT1H",
+                "timeout": "PT1H",
+                "cleanupPreference": "OnSuccess",
+                "scriptContent": "[variables('$fxv#0')]",
+                "forceUpdateTag": "[parameters('forceUpdateTag')]",
+                "environmentVariables": [
+                  {
+                    "name": "subscriptionId",
+                    "value": "[subscription().subscriptionId]"
+                  },
+                  {
+                    "name": "resourceGroupName",
+                    "value": "[resourceGroup().name]"
+                  },
+                  {
+                    "name": "agentName",
+                    "value": "[parameters('agentName')]"
+                  },
+                  {
+                    "name": "recipeArchiveUri",
+                    "value": "[variables('validatedRecipeArchiveUri')]"
+                  },
+                  {
+                    "name": "recipeArchiveSha256",
+                    "value": "[parameters('recipeArchiveSha256')]"
+                  },
+                  {
+                    "name": "costSourceMode",
+                    "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "activateHubHealthCheck",
+                    "value": "[string(parameters('activateHubHealthCheck'))]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "applyIdentityId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+            },
+            "applyRoleAssignmentIds": {
+              "type": "array",
+              "value": [
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]"
+              ]
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name)))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), variables('hubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
       ]
     }
   ],

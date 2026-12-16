@@ -246,6 +246,21 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
   dependsOn: [core, extensions]
 }
 
+module activateHubHealth 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
+  name: 'activate-hub-${uniqueString(deployment().name)}'
+  params: {
+    agentName: agentName
+    location: location
+    suffix: suffix
+    recipeArchiveUri: recipe.uri
+    recipeArchiveSha256: recipe.sha256
+    costSourceMode: costSourceMode
+    finopsHubClusterUri: hubUri
+    activateHubHealthCheck: true
+  }
+  dependsOn: [applyHub, kustoAccess]
+}
+
 output agentId string = core.outputs.agentId
 output agentDataPlaneUrl string = core.outputs.agentDataPlaneUrl
 output managedIdentityId string = core.outputs.managedIdentityId
