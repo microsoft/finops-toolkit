@@ -132,7 +132,7 @@ resource sreAgent 'Microsoft.App/agents@2026-07-01' = {
       identity: effectiveIdentityId
       // Tells the agent which RGs are "in scope" — what shows up under
       // "Connected resources" in the portal. Must be full ARM RG IDs.
-      managedResources: [for rg in targetResourceGroups: subscriptionResourceId('Microsoft.Resources/resourceGroups', rg)]
+      managedResources: [for rg in targetResourceGroups: '/subscriptions/${subscription().subscriptionId}/resourceGroups/${rg}']
     }
     actionConfiguration: {
       accessLevel: accessLevel
