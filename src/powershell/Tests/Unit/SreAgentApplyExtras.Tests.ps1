@@ -101,6 +101,10 @@ if $wfmt; then printf '%s\n%s' "$resp" "$code"; else printf '%s' "$resp"; fi
 exit 0
 '@
 
+        # Per-run parent for fixtures, so cleanup never touches another run.
+        $script:caseRoot = Join-Path ([System.IO.Path]::GetTempPath()) "sre-cases-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path $script:caseRoot | Out-Null
+
         if (-not $IsWindows) { & chmod +x (Join-Path $script:binDir 'az') (Join-Path $script:binDir 'curl') (Join-Path $script:binDir 'sleep') }
 
         # Runs the script. Returns exit code, output and the PUT bodies.
@@ -114,7 +118,7 @@ exit 0
                 [hashtable]$Env = @{},
                 [switch]$NoToken
             )
-            $dir = Join-Path ([System.IO.Path]::GetTempPath()) "sre-case-$([guid]::NewGuid().ToString('N'))"
+            $dir = Join-Path $script:caseRoot "sre-case-$([guid]::NewGuid().ToString('N'))"
             New-Item -ItemType Directory -Path "$dir/tasks" | Out-Null
             $Agent | ConvertTo-Json -Depth 20 | Set-Content "$dir/agent.json"
             $Connectors | ConvertTo-Json -Depth 20 | Set-Content "$dir/connectors.json"
@@ -137,7 +141,7 @@ exit 0
     }
 
     AfterAll {
-        Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter "sre-case-*" -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force $script:caseRoot -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $script:binDir -ErrorAction SilentlyContinue
     }
 
