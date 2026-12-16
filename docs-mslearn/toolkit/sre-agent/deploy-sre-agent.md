@@ -41,7 +41,9 @@ For **FinOps hubs**, the deployment grants the agent's system-assigned identity 
 
 On redeployment, existing scheduled tasks retain their active or paused state. Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
 
-Redeployment reapplies the selected profile's tool settings. If you disable a tool that the profile enables, redeployment enables it again. Existing Microsoft Teams connector settings, including approval requirements and destination restrictions, are preserved. The profile supplies defaults only when it creates those connector resources.
+The recipe owns the agent configuration. Operators control what the agent can connect to and what it's allowed to do through permissions and connector security settings.
+
+Redeployment reapplies the selected profile's tool settings. If you disable a tool that the profile enables, redeployment enables it again. Redeployment preserves existing Microsoft Teams connector settings, including approval requirements and destination restrictions. The recipe supplies defaults only when it creates those connector resources.
 
 If you redeploy a Hub agent from an older preview, remove the legacy `azure-mcp-server` connector if it was installed by that preview. The current profile uses its configured Kusto connection instead.
 
