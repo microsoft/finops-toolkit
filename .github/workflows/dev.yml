@@ -15,6 +15,11 @@ on:
       - 'src/templates/finops-hub/**/*.kql'
       - 'src/queries/**'
       - 'src/templates/agent-plugin/**'
+      - 'src/templates/agent-skills/**'
+      - 'src/templates/sre-agent/**'
+      - 'src/scripts/Build-AgentSkills.ps1'
+      - 'src/scripts/Build-AgentPlugin.ps1'
+      - 'src/scripts/Build-SreAgentSkills.ps1'
       # ADF trigger time zone mappings are covered by unit tests (HubsAdfTriggerTimeZones.Tests.ps1)
       - 'src/templates/finops-hub/**/timeZones.bicep'
       - 'docs/deploy/finops-hub-latest.json'
