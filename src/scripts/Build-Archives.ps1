@@ -10,13 +10,14 @@
 
         "archives": [
           {
-            "name": "sre-agent-{tag}.zip",
+            "name": "sre-agent-recipe-{tag}.zip",
             "files": [ { "source": "extras-hub.json" }, { "source": "bicep/apply-extras.sh", "destination": "apply-extras.sh" } ],
             "pin": { "file": "recipe-release.json", "uriProperty": "uri", "hashProperty": "sha256" }
           }
         ]
 
     - name: Asset name. {tag} = version tag (for example, v16), {version} = full version.
+      Must not match the template package name (<template>-{tag}.zip or <template>.zip) or another archive.
     - files: Files relative to the template folder. source supports wildcards. destination is optional.
     - pin: JSON file (relative to the template folder) that receives the release asset URI and SHA-256.
 
@@ -125,9 +126,10 @@ function New-DeterministicZip([string]$Path, [hashtable]$Entries)
 
 $version = & "$PSScriptRoot/Get-Version"
 $tag = & "$PSScriptRoot/Get-Version" -AsTag
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+$OutDir = (New-Item -ItemType Directory -Path $OutDir -Force).FullName
 $failed = $false
 $results = @()
+$names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
 Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_.Name -eq $Template } | ForEach-Object {
     $dir = $_
@@ -138,7 +140,9 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
     {
         if (-not $a) { continue }
         $name = $a.name.Replace('{tag}', $tag).Replace('{version}', $version)
-        $entries = @{}
+        if ($name -in "$($dir.Name)-$tag.zip", "$($dir.Name).zip") { throw "$($dir.Name): archive '$name' collides with the template package name. Use a distinct name, such as '$($dir.Name)-recipe-{tag}.zip'." }
+        if (-not $names.Add($name)) { throw "$($dir.Name): archive '$name' is declared more than once." }
+        $entries = [hashtable]::new([StringComparer]::Ordinal)
         foreach ($f in @($a.files))
         {
             $files = @(Get-ChildItem (Join-Path $dir $f.source) -File -Force)
@@ -166,7 +170,7 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
             {
                 if ($pin.$uriProp -ne $uri -or $pin.$hashProp -ne $hash)
                 {
-                    Write-Host "❌ $($a.pin.file) is stale. Expected $uriProp=$uri $hashProp=$hash. Run ./Build-Archives." -ForegroundColor Red
+                    Write-Host "❌ $($a.pin.file) is stale. Expected $uriProp=$uri $hashProp=$hash. Run ./Build-Toolkit to update pins and rebuild templates." -ForegroundColor Red
                     $failed = $true
                 }
             }

@@ -728,7 +728,7 @@ Declare archives in a template `.build.config`:
 
 ```json
 "archives": [{
-  "name": "sre-agent-{tag}.zip",
+  "name": "sre-agent-recipe-{tag}.zip",
   "files": [{ "source": "extras-hub.json" }, { "source": "bicep/apply-extras.sh", "destination": "apply-extras.sh" }],
   "pin": { "file": "recipe-release.json", "uriProperty": "uri", "hashProperty": "sha256" }
 }]
