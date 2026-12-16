@@ -40,7 +40,7 @@ The template specifies the recipe archive and checksum. The deployment verifies 
 
 For **FinOps hubs**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. It doesn't grant access to other databases on the cluster.
 
-Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
+Deploy a new agent to switch cost source profiles or use a different FinOps hub cluster. Redeployment fails if you try to change either setting on an existing agent.
 
 The recipe owns the agent configuration. Operators control what the agent can connect to and what it's allowed to do through permissions and connector security settings.
 
