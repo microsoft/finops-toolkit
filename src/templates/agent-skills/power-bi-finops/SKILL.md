@@ -40,7 +40,7 @@ The toolkit publishes report templates aligned to FinOps capabilities. Match the
 | **Governance**             | Tag coverage, policy compliance, allocation readiness            |
 | **Data ingestion / FOCUS** | Pipeline health, dataset completeness                            |
 
-Setup steps: open the `.pbit` template → supply the data-source parameters (cluster URI + `Hub` database, or billing scope) → load. For first-time connection details defer to the `finops-toolkit` skill references `references/docs-mslearn/toolkit/power-bi/setup.md` and `references/docs-mslearn/toolkit/power-bi/connector.md`.
+Setup steps: open the `.pbit` template → supply the data-source parameters (cluster URI + `Hub` database, or billing scope) → load. For first-time connection details, use `references/docs-mslearn/toolkit/power-bi/setup.md` and `references/docs-mslearn/toolkit/power-bi/connector.md` in the `finops-toolkit` skill if they're bundled. Otherwise, fetch [Set up Power BI reports](https://learn.microsoft.com/cloud-computing/finops/toolkit/power-bi/setup) and [Cost Management connector report](https://learn.microsoft.com/cloud-computing/finops/toolkit/power-bi/connector) through the Microsoft Learn MCP server, or open the linked articles if the server is unavailable.
 
 ## Common refresh and connection failures
 
