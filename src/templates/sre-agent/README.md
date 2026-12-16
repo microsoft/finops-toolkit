@@ -67,13 +67,13 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 ## Automation state
 
-New scheduled automations are paused by default. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior. A new Hub deployment automatically activates `HubsHealthCheck` only after the connector, database grants, and other dependencies succeed. The activation step only applies to schedules marked pending by setup and leaves existing schedule states unchanged.
+New scheduled automations, including `HubsHealthCheck`, are paused by default. Enable the automations you want to run after reviewing their permissions, schedules, and delivery behavior.
 
 On redeployment, existing schedules retain their active or paused state. Deploy a new agent to change cost source profiles or Hub clusters. Existing database grants aren't removed when a different cluster is selected. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
-The template doesn't grant subscription or billing-scope access. All 17 `Native` schedules and 18 of the 19 `Hub` schedules are paused by default so they don't fail without that access (`HubsHealthCheck` uses the `Viewer` access on `Hub` and `Ingestion` granted during `Hub` deployment). Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope:
+The template doesn't grant subscription or billing-scope access. Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope. `HubsHealthCheck` uses the `Viewer` access on `Hub` and `Ingestion` granted during Hub deployment.
 
 - **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
 - **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`; select this managed identity in the portal or use its object/principal ID for CLI and billing-scope assignments). See [Agent identity in Azure SRE Agent](https://learn.microsoft.com/azure/sre-agent/agent-identity).

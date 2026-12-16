@@ -39,12 +39,9 @@ RG="${2:?resource-group required}"
 AGENT="${3:?agent-name required}"
 FILE="${4:-extras.parameters.json}"
 FORCE=""
-ACTIVATE_HUB_HEALTH=false
 for arg in "$@"; do
   if [[ "$arg" == "--force" ]]; then FORCE="true"; fi
-  if [[ "$arg" == "--activate-hub-health" ]]; then ACTIVATE_HUB_HEALTH=true; fi
 done
-[[ "${activateHubHealthCheck:-false}" != true ]] || ACTIVATE_HUB_HEALTH=true
 
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
@@ -273,15 +270,14 @@ HEALTH_TAG="finops-toolkit-hub-health-pending"
 INSTALLED_PROFILE=""
 INSTALLED_CLUSTER=""
 REQUESTED_CLUSTER=""
-HUB_HEALTH_PENDING=$(jq -r --arg tag "$HEALTH_TAG" '.tags[$tag] // empty' <<< "$AGENT_JSON")
 set_profile_tags() {
-  local profile_tags tag_file mode="${1:-profile}"
-  profile_tags=$(jq -c --arg mode "$mode" --arg profile "${costSourceMode:-}" --arg profile_tag "$PROFILE_TAG" \
+  local profile_tags tag_file
+  profile_tags=$(jq -c --arg profile "${costSourceMode:-}" --arg profile_tag "$PROFILE_TAG" \
     --arg cluster_tag "$CLUSTER_TAG" --arg cluster "$REQUESTED_CLUSTER" \
-    --arg health_tag "$HEALTH_TAG" --arg pending "$HUB_HEALTH_PENDING" \
-    '(.tags // {}) | if $mode == "profile" and $profile != "" then .[$profile_tag] = $profile else . end |
-      if $mode == "profile" and $profile == "Hub" and $cluster != "" then .[$cluster_tag] = $cluster else . end |
-      if $pending == "true" then .[$health_tag] = "true" else del(.[$health_tag]) end' <<< "$AGENT_JSON")
+    --arg health_tag "$HEALTH_TAG" \
+    '(.tags // {}) | if $profile != "" then .[$profile_tag] = $profile else . end |
+      if $profile == "Hub" and $cluster != "" then .[$cluster_tag] = $cluster else . end |
+      del(.[$health_tag])' <<< "$AGENT_JSON")
   if [[ "$profile_tags" != "$(jq -c '.tags // {}' <<< "$AGENT_JSON")" ]]; then
     tag_file=$(mktemp)
     jq -n --argjson tags "$profile_tags" '{tags:$tags}' > "$tag_file"
@@ -362,36 +358,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
         exit 1
       fi
     fi
-    if [[ "$ACTIVATE_HUB_HEALTH" != true ]]; then
-      hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
-        '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
-      arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
-    fi
+    hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
+      '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
+    arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
   fi
-fi
-
-if [[ "$ACTIVATE_HUB_HEALTH" == true ]]; then
-  if [[ "${costSourceMode:-}" != Hub || "$DP_TOKEN_AVAILABLE" != true ]]; then
-    echo "FAILED — Hub health activation requires the Hub profile and data-plane access." >&2
-    exit 1
-  fi
-  if [[ "$HUB_HEALTH_PENDING" == true ]]; then
-    existing_health=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck")
-    health_status=$(jq -r '.properties.status // .spec.status // .status // empty' <<< "$existing_health")
-    if [[ "$health_status" == Paused ]]; then
-      health_props=$(jq -c '.properties + {status:"Active"}' <<< "$existing_health")
-      health_tags=$(jq -c '.tags // []' <<< "$existing_health")
-      health_body=$(jq -nc --argjson tags "$health_tags" --argjson props "$health_props" \
-        '{name:"HubsHealthCheck",type:"ScheduledTask",tags:$tags,properties:$props}')
-      dataplane_json PUT "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/HubsHealthCheck" "$health_body" >/dev/null
-    elif [[ "$health_status" != Active ]]; then
-      echo "FAILED — Could not verify the pending Hub health schedule status." >&2
-      exit 1
-    fi
-    HUB_HEALTH_PENDING=false
-    set_profile_tags pending
-  fi
-  exit 0
 fi
 
 custom_instructions=$(jq -c '.customInstructions | select(type == "string") | {instructions: .}' "$FILE")
@@ -652,20 +622,26 @@ if [[ "$count" -gt 0 ]]; then
       name=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
       spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
       task_name=$(printf '%s' "$name" | jq -sRr @uri)
-      existing_task=$(curl -sS -w "\n%{http_code}" \
-        "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}" \
+      task_url="${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}"
+      existing_task=$(curl -sS -i -w "\n%{http_code}" "$task_url" \
         -H "Authorization: Bearer $(_dp_token)")
       task_code=$(printf '%s\n' "$existing_task" | tail -1)
       task_status=""
       case "$task_code" in
         200)
-          if ! task_status=$(printf '%s\n' "$existing_task" | sed '$d' | jq -er '
+          task_etag=$(printf '%s\n' "$existing_task" | awk 'BEGIN{IGNORECASE=1} {sub(/\r$/, "")} /^$/{exit} tolower($0) ~ /^etag:/ {sub(/^[^:]*:[ \t]*/, ""); print; exit}')
+          if [[ -z "$task_etag" || "$task_etag" == '*' ]]; then
+            echo "WARNING — Skipping scheduledtasks/${name}: no revision was returned to protect its active or paused state." >&2
+            continue
+          fi
+          task_condition="If-Match: ${task_etag}"
+          if ! task_status=$(printf '%s\n' "$existing_task" | sed '1,/^\r\{0,1\}$/d; $d' | jq -er '
             (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
             echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
             exit 1
           fi
           ;;
-        404) ;;
+        404) task_condition='If-None-Match: *' ;;
         *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
       esac
       # Normalize field names
@@ -678,11 +654,16 @@ if [[ "$count" -gt 0 ]]; then
         agentMode: (.mode // .agentMode // "Review"),
         status: (if $status != "" then $status else "Paused" end)
       }' <<< "$spec")
-      dataplane_put_extended "scheduledtasks" "$name" "ScheduledTask" "[]" "$props"
-      if [[ "$task_code" == 404 && "${costSourceMode:-}" == Hub && "$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" == hubshealthcheck ]]; then
-        HUB_HEALTH_PENDING=true
-        set_profile_tags pending
-      fi
+      task_body=$(jq -nc --arg name "$name" --argjson props "$props" \
+        '{name:$name,type:"ScheduledTask",tags:[],properties:$props}')
+      task_write_code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$task_url" \
+        -H "Authorization: Bearer $(_dp_token)" -H 'Content-Type: application/json' \
+        -H "$task_condition" --data "$task_body")
+      case "$task_write_code" in
+        2??) echo "  ok scheduledtasks/${name}" ;;
+        409|412) echo "WARNING — Skipping scheduledtasks/${name}: it changed during deployment." >&2 ;;
+        *) echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code})" >&2; exit 1 ;;
+      esac
     done
   else
     echo "scheduledTasks: ${count} — ⚠ skipped (no data-plane token)"
