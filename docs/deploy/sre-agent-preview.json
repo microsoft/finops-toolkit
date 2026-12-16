@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4183893423675293186"
+      "templateHash": "4275607504114830965"
     }
   },
   "parameters": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-04f9bd03afbd.zip",
-      "sha256": "04f9bd03afbd89286ed08a1ecfa30e760b23bae701892deb1733c73ba6d87acb"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-93de389137c7.zip",
+      "sha256": "93de389137c796a9d382886dc328f1d0d4f684a81402535549540be8930bae17"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -355,7 +355,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "2487667510670749135"
+              "templateHash": "1834444528703397096"
             }
           },
           "parameters": {
@@ -776,7 +776,7 @@
             },
             "agentDataPlaneUrl": {
               "type": "string",
-              "value": "[format('https://{0}.{1}.azuresre.ai', parameters('agentName'), parameters('location'))]"
+              "value": "[reference(resourceId('Microsoft.App/agents', parameters('agentName')), '2026-07-01').agentEndpoint]"
             },
             "managedIdentityId": {
               "type": "string",
@@ -1016,7 +1016,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "9474363395116068798"
+              "templateHash": "11684033898109081168"
             }
           },
           "parameters": {
@@ -1061,6 +1061,13 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. FinOps hub Data Explorer database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1155,6 +1162,10 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },
@@ -1213,6 +1224,9 @@
           },
           "costSourceMode": {
             "value": "[parameters('costSourceMode')]"
+          },
+          "finopsHubClusterUri": {
+            "value": "[parameters('finopsHubClusterUri')]"
           }
         },
         "template": {
@@ -1222,7 +1236,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "9474363395116068798"
+              "templateHash": "11684033898109081168"
             }
           },
           "parameters": {
@@ -1267,6 +1281,13 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. FinOps hub Data Explorer database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1361,6 +1382,10 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },

@@ -19,14 +19,14 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 - An Azure subscription and permission to deploy to the agent's resource group and create role assignments on the scopes you select.
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
-- For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
+- For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. The identity running the deployment needs permission to create principal assignments on the hub's `Hub` and `Ingestion` databases (`Microsoft.Kusto/clusters/databases/principalAssignments/write`). This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
 
 ## Deploy from the Azure portal
 
 1. Open the [Azure SRE Agent preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview) and select **Deploy to Azure**.
 2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
 3. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs** in **Cost data source**.
-4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. Use a separate resource group for the agent so you can grant access to the hub separately from access to the agent.
+4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. The agent and the hub must be in different resource groups.
 5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
 6. Select **Review + create**, and then select **Create**.
 

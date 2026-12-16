@@ -191,6 +191,6 @@ resource adminRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!s
 
 output agentId string = sreAgent.id
 output agentPrincipalId string = sreAgent.identity.principalId
-output agentDataPlaneUrl string = 'https://${agentName}.${location}.azuresre.ai'
+output agentDataPlaneUrl string = sreAgent.properties.agentEndpoint
 output managedIdentityId string = effectiveIdentityId
 output lawId string = law.id
