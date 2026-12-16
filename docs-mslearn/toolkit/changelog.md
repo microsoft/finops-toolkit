@@ -117,7 +117,7 @@ _Released November 2026_
 ### [Azure SRE Agent](sre-agent/deploy-sre-agent.md) v16
 
 - **Added**
-  - Added a unified Azure SRE Agent deployment for Azure Cost Management and FinOps hubs, with a deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
+  - Added a unified Azure SRE Agent deployment for Microsoft Cost Management and FinOps hubs, with a deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
 
 ### [Power BI reports](power-bi/reports.md) v16
 
