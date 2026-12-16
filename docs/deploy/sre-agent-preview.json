@@ -5,14 +5,16 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "1198325298209538934"
+      "templateHash": "9532386731887556651"
     }
   },
   "parameters": {
     "agentName": {
       "type": "string",
+      "minLength": 3,
+      "maxLength": 32,
       "metadata": {
-        "description": "Required. Agent name (lowercase, no spaces)."
+        "description": "Required. Agent name (3 to 32 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit)."
       }
     },
     "costSourceMode": {
@@ -978,7 +980,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "6552702458301359484"
+              "templateHash": "3474095335239437090"
             }
           },
           "parameters": {
@@ -1138,7 +1140,7 @@
                   },
                   {
                     "name": "activateHubHealthCheck",
-                    "value": "[string(parameters('activateHubHealthCheck'))]"
+                    "value": "[if(parameters('activateHubHealthCheck'), 'true', 'false')]"
                   }
                 ]
               },
@@ -1209,7 +1211,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "6552702458301359484"
+              "templateHash": "3474095335239437090"
             }
           },
           "parameters": {
@@ -1369,7 +1371,7 @@
                   },
                   {
                     "name": "activateHubHealthCheck",
-                    "value": "[string(parameters('activateHubHealthCheck'))]"
+                    "value": "[if(parameters('activateHubHealthCheck'), 'true', 'false')]"
                   }
                 ]
               },
@@ -1443,7 +1445,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "6552702458301359484"
+              "templateHash": "3474095335239437090"
             }
           },
           "parameters": {
@@ -1603,7 +1605,7 @@
                   },
                   {
                     "name": "activateHubHealthCheck",
-                    "value": "[string(parameters('activateHubHealthCheck'))]"
+                    "value": "[if(parameters('activateHubHealthCheck'), 'true', 'false')]"
                   }
                 ]
               },

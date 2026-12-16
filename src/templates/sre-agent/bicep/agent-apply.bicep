@@ -120,7 +120,7 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       }
       {
         name: 'activateHubHealthCheck'
-        value: string(activateHubHealthCheck)
+        value: activateHubHealthCheck ? 'true' : 'false'
       }
     ]
   }
