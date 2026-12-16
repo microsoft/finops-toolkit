@@ -49,7 +49,7 @@ Reference: https://learn.microsoft.com/cloud-computing/finops/focus/what-is-focu
 
 ## Mapping native exports to FOCUS
 
-When data comes from a legacy/native Azure cost export rather than a FOCUS export, map before analyzing: cost-in-billing-currency → `BilledCost`, amortized cost → `EffectiveCost`, list price × quantity → `ListCost`, meter/service → `ServiceName`, resource id → `ResourceId` (with the resource name in `ResourceName`). The FinOps hub does this automatically on ingestion; defer to `references/docs-mslearn/focus/mapping.md` in the `finops-toolkit` skill for the full crosswalk.
+When data comes from a legacy/native Azure cost export rather than a FOCUS export, map before analyzing: cost-in-billing-currency → `BilledCost`, amortized cost → `EffectiveCost`, list price × quantity → `ListCost`, meter/service → `ServiceName`, resource id → `ResourceId` (with the resource name in `ResourceName`). The FinOps hub does this automatically on ingestion. For the full crosswalk, use `references/docs-mslearn/focus/mapping.md` in the `finops-toolkit` skill if it's bundled. Otherwise, fetch [Update reports to use FOCUS columns](https://learn.microsoft.com/cloud-computing/finops/focus/mapping) through the Microsoft Learn MCP server, or open the linked article if the server is unavailable.
 
 ## Hand-offs
 
