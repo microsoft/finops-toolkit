@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import textwrap
 import unittest
@@ -81,6 +82,37 @@ run(context, github, core).then(() => {
         result = self.check_author("contributor", error_status=403)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("permission lookup failed", result.stderr)
+
+    def test_bridge_exemptions_match_compiled_moderator_policy(self):
+        lock = (WORKFLOWS / "ai-moderator.lock.yml").read_text(encoding="utf-8")
+        bridge = (WORKFLOWS / "ai-moderator-fork.yml").read_text(encoding="utf-8")
+
+        def compiled_values(name):
+            encoded = re.search(rf"^\s+{name}: (.+)$", lock, re.MULTILINE).group(1)
+            return set(json.loads(encoded).split(","))
+
+        def normalized_bot(login):
+            return login.lower().removesuffix("[bot]")
+
+        bots = compiled_values("GH_AW_SKIP_BOTS")
+        bridge_bots = json.loads(
+            "[" + re.search(r"if \(\[([^\]]+)\]\.includes\(login\)\)", bridge).group(1).replace("'", '"') + "]"
+        )
+        self.assertEqual({normalized_bot(bot) for bot in bots}, set(bridge_bots))
+        for bot in bots:
+            for login in {bot, normalized_bot(bot), normalized_bot(bot) + "[bot]"}:
+                with self.subTest(login=login):
+                    result = self.check_author(login)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["outputs"]["moderate"], "false")
+
+        roles = compiled_values("GH_AW_SKIP_ROLES")
+        for role in ("admin", "maintainer", "write", "triage", "read", "none"):
+            api_role = "maintain" if role == "maintainer" else role
+            with self.subTest(role=role):
+                result = self.check_author("original-author", {"role_name": api_role, "permission": api_role})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["outputs"]["moderate"], str(role not in roles).lower())
 
 
 if __name__ == "__main__":

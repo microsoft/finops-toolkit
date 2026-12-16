@@ -332,6 +332,7 @@ The cache memory should store a JSON object with this structure:
 For each broken link found in the test results (but NOT in the unfixable list):
 
 1. **Investigate the link:**
+   - Treat HTTP `000` and `5xx` as potentially transient network or server failures. A single such result, even when web-fetch cannot reach the host, is not evidence that content moved or disappeared; do not replace the link or put it in `unfixable_links` without independent evidence of a permanent change. Otherwise leave it uncached for the next run and report the uncertainty.
    - Determine what the link was supposed to point to based on:
      - The link text in the markdown
      - The context around the link
@@ -350,6 +351,7 @@ For each broken link found in the test results (but NOT in the unfixable list):
    - If you modify the body content of any file under `docs-mslearn/**/*.md`, also update its `ms.date` YAML frontmatter field to today's date (`MM/DD/YYYY`) per `AGENTS.md`
    
 4. **Document unfixable links:**
+   - Never cache a link as unfixable based only on HTTP `000`, `5xx`, or a firewall denial. Require independent confirmation of permanent removal.
    - If a link truly cannot be fixed (content permanently removed, no alternatives found):
      - Add it to the unfixable_links list in cache memory
      - Include the URL, reason, and date
