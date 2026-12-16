@@ -56,4 +56,49 @@ Describe 'Agent skill routing' {
         $hits = @($script:SkillDocs | Select-String -Pattern 'azure-cost-management' -SimpleMatch)
         $hits | Should -BeNullOrEmpty -Because 'AgentPlugins.Tests.ps1 asserts that skill no longer ships'
     }
+
+    Context 'Azure SRE Agent recipes' {
+        BeforeAll {
+            $sreSource = Join-Path $script:RepoRoot 'src/templates/sre-agent'
+            $sreBundle = Join-Path $TestDrive 'sre-agent'
+            Copy-Item -LiteralPath $sreSource -Destination $sreBundle -Recurse
+
+            Mock Invoke-WebRequest {
+                if ($Uri.AbsoluteUri -notmatch '\Ahttps://raw\.githubusercontent\.com/MicrosoftDocs/Agent-Skills/[0-9a-f]{40}/skills/(azure-cost-management|azure-quotas)/SKILL\.md\z') {
+                    throw "Unexpected skill source: $Uri"
+                }
+                @{ Content = "---`nname: $($Matches[1])`ndescription: Skill fixture`n---`n" }
+            }
+
+            & (Join-Path $script:RepoRoot 'src/scripts/Build-SreAgentSkills.ps1') -DestDir $sreBundle
+        }
+
+        It 'Packages the skills and their tool routes for the <Profile> profile' -ForEach @(
+            @{ Profile = 'native'; InlineSkills = @('azure-cost-management', 'azure-quotas') }
+            @{ Profile = 'hub'; InlineSkills = @('azure-cost-management', 'azure-quotas', 'finops-toolkit') }
+        ) {
+            $recipe = Get-Content -LiteralPath (Join-Path $sreBundle "extras-$Profile.json") -Raw |
+                ConvertFrom-Json -AsHashtable
+            ($recipe.skills.metadata.name | Sort-Object) | Should -Be $InlineSkills
+
+            $installedSkills = @($recipe.plugins.installations.spec.expectedSkills)
+            $installedSkills | Should -Be @('azure-capacity-management')
+            foreach ($installation in $recipe.plugins.installations) {
+                $recipe.plugins.marketplaces.name | Should -Contain $installation.spec.marketplaceName
+            }
+
+            $toolNames = $recipe.tools.metadata.name
+            foreach ($skill in $recipe.skills) {
+                $skill.skillContent | Should -Match ('(?m)^name: ' + [regex]::Escape($skill.metadata.name) + '\r?$')
+                foreach ($tool in $skill.metadata.spec.tools) {
+                    $toolNames | Should -Contain $tool -Because "$($skill.metadata.name) must route to a tool in the $Profile recipe"
+                }
+                if ($skill.metadata.name -eq 'finops-toolkit') {
+                    $canonical = Join-Path $script:PluginSkillRoot 'finops-toolkit/SKILL.md'
+                    $skill.skillContent | Should -BeExactly (Get-Content -LiteralPath $canonical -Raw)
+                    $skill.additionalFiles.filePath | Should -Contain 'references/queries/INDEX.md'
+                }
+            }
+        }
+    }
 }
