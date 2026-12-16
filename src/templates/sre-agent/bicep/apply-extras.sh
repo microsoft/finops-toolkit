@@ -322,9 +322,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
   fi
   if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" && "$DP_TOKEN_AVAILABLE" == true ]]; then
     existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
-    if jq -e 'if (.value | type) != "array" or (.nextLink // "") != "" then
+    has_hub_health_task=$(jq -r 'if (.value | type) != "array" or (.nextLink // "") != "" then
       error("Could not verify the full list of existing scheduled tasks.") else
-      any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") end' <<< "$existing_tasks" >/dev/null; then
+      any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") end' <<< "$existing_tasks")
+    if [[ "$has_hub_health_task" == true ]]; then
       INSTALLED_PROFILE="Hub"
     fi
   fi
