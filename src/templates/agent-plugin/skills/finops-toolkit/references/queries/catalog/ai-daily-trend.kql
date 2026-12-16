@@ -1,27 +1,50 @@
 // ============================================================================
 // Query: Azure OpenAI Daily Cost and Token Trend
 // Description:
-//   Returns daily Azure OpenAI token consumption and effective cost.
+//   Returns daily Azure OpenAI token-meter consumption and effective cost, with non-token cost reported separately.
 //   Useful for AI workload anomaly detection, forecasting, and trend reporting.
 // Author: FinOps Toolkit Team
 // Parameters:
 //   startDate: Start date for the reporting period (e.g., ago(30d))
 //   endDate: End date for the reporting period (e.g., now())
 // Output:
-//   Each row represents one day with token count, cost, and cost per 1K tokens.
+//   Each row represents one day with token count, token cost, cost per 1K tokens, and separate non-token cost.
+//   An unknown token scale leaves DailyTokens and its rate null.
 // Usage:
 //   Use this query to monitor AI workload consumption trends and detect daily cost spikes.
-// Last Updated: 2026-05-26
+// Last Updated: 2026-12-15
 // ============================================================================
 
 let startDate = ago(30d);
 let endDate = now();
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where x_SkuMeterSubcategory has "OpenAI"
+| where ServiceName =~ "Azure AI Services" or ServiceName has "OpenAI"
+| extend Meter = case(
+    isnotempty(tostring(column_ifexists("SkuMeter", ""))), tostring(column_ifexists("SkuMeter", "")),
+    isnotempty(tostring(column_ifexists("x_SkuMeterName", ""))), tostring(column_ifexists("x_SkuMeterName", "")),
+    x_SkuMeterSubcategory !has "OpenAI" and x_SkuMeterSubcategory has "Tokens", x_SkuMeterSubcategory,
+    extract(@"(?i)^.+?\s+-\s+(.+)\s+-\s+[^-]+$", 1, x_SkuDescription))
+| where x_SkuDescription has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or Meter has "OpenAI"
+    or (ServiceName =~ "Azure AI Services" and Meter matches regex @"(?i)(^|[^a-z0-9])(?:gpt|o[134](?:-|\s|$)|text-embedding|dall-e|whisper)")
+| extend IsTokenMeter =
+    (Meter has "Tokens" or Meter has "Token" or ConsumedUnit in~ ("Token", "Tokens") or PricingUnit in~ ("Token", "Tokens"))
+    and iff(isnotempty(ConsumedUnit), ConsumedUnit in~ ("Unit", "Units", "Token", "Tokens"), isempty(PricingUnit) or PricingUnit in~ ("Unit", "Units", "Token", "Tokens"))
+| extend UnitScale = case(
+    not(IsTokenMeter), real(null),
+    ConsumedUnit in~ ("Token", "Tokens"), 1.0,
+    isempty(ConsumedUnit) and PricingUnit in~ ("Token", "Tokens"), 1.0,
+    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*m(?:illion)?([^a-z0-9]|$)", 1000000.0,
+    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*k(?:thousand)?([^a-z0-9]|$)", 1000.0,
+    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*m\s+tokens?([^a-z0-9]|$)", 1000000.0,
+    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*k\s+tokens?([^a-z0-9]|$)", 1000.0,
+    x_PricingUnitDescription in~ ("1", "1 Token", "1 Tokens", "Token", "Tokens"), 1.0,
+    real(null))
+| extend TokenQuantity = iff(isnull(UnitScale) or isnull(ConsumedQuantity), real(null), ConsumedQuantity * UnitScale)
 | summarize
-    DailyTokens = sum(ConsumedQuantity),
-    DailyCost = sum(EffectiveCost)
+    DailyTokens = iff(countif(IsTokenMeter) == 0 or countif(IsTokenMeter and isnull(TokenQuantity)) > 0, real(null), sumif(TokenQuantity, IsTokenMeter)),
+    DailyCost = sumif(EffectiveCost, IsTokenMeter),
+    NonTokenDailyCost = sumif(EffectiveCost, not(IsTokenMeter))
     by Day = bin(ChargePeriodStart, 1d), BillingCurrency
-| extend CostPer1KTokens = iff(DailyTokens == 0, 0.0, DailyCost / DailyTokens * 1000)
+| extend CostPer1KTokens = iff(isnull(DailyTokens) or DailyTokens == 0, real(null), DailyCost / DailyTokens * 1000)
 | order by Day asc, BillingCurrency asc
