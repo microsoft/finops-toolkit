@@ -57,8 +57,10 @@ Describe 'SreAgentTemplate' {
         }
 
         It 'Should not have carriage returns in the generated template' -Skip:(-not $hasBicep) {
-            $null = & pwsh -NoProfile -File (Join-Path $repoRoot 'src/scripts/Build-Toolkit.ps1') sre-agent 2>&1
             $path = Join-Path $repoRoot 'release/sre-agent/azuredeploy.json'
+            Remove-Item (Split-Path $path) -Recurse -Force -ErrorAction SilentlyContinue
+            $null = & pwsh -NoProfile -File (Join-Path $repoRoot "src/scripts/Build-Toolkit.ps1") sre-agent 2>&1
+            $LASTEXITCODE | Should -Be 0
             Test-Path $path | Should -BeTrue
             $json = Get-Content -Raw $path | ConvertFrom-Json -Depth 100
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'CRLF in embedded scripts breaks bash on the deployment script container'

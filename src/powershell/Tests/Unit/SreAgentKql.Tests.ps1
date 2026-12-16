@@ -28,7 +28,7 @@ Describe 'SreAgentKql' {
     BeforeAll {
         $bareJoinPattern = [regex]'\|\s*join\b(?![^(\r\n]*\bkind\s*=)'
         $cmp = '==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith'
-        $caseFoldPattern = [regex]"(tolower|toupper)\([^)]*\)\s*($cmp)|($cmp)\s*(tolower|toupper)\("
+        $caseFoldPattern = [regex]"(tolower|toupper)\((?:[^()]|\([^()]*\))*\)\s*($cmp|!?in~?)|($cmp|!?in~?)\s*(tolower|toupper)\("
         $containsPattern = [regex]"!?contains(?:_cs)?\s+['`"](?<needle>[^'`"]*)['`"]"
         $leftOuterPattern = [regex]'\|\s*join\s+kind\s*=\s*leftouter\b'
         $queryCount = @(Get-Content -Raw (Join-Path (Resolve-Path "$PSScriptRoot/../../../..").Path "src/templates/sre-agent/extras-hub.json") | ConvertFrom-Json -Depth 100 | ForEach-Object { $_.tools } | Where-Object { $_.spec.type -eq "KustoTool" }).Count
@@ -41,7 +41,7 @@ Describe 'SreAgentKql' {
             "tagging-policy-compliance" = "Pre-existing in PR 2433: catalog uses lookup; align the embedded query"
         }
         # Key = tool name; value = allowed needles.
-        $containsAllowlist = @{}
+        $containsAllowlist = @{}  # tool name -> allowed needles. Add a comment with the reason on each entry.
     }
 
     It 'Should find the embedded KQL tools' {

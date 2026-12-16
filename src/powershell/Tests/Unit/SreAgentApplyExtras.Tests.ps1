@@ -16,7 +16,7 @@
 Describe 'SreAgentApplyExtras' {
 
     BeforeDiscovery {
-        $canRun = (Get-Command bash -ErrorAction SilentlyContinue) -and (Get-Command jq -ErrorAction SilentlyContinue)
+        $canRun = (-not $IsWindows) -and (Get-Command bash -ErrorAction SilentlyContinue) -and (Get-Command jq -ErrorAction SilentlyContinue)
     }
 
     BeforeAll {
@@ -137,6 +137,7 @@ exit 0
     }
 
     AfterAll {
+        Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter "sre-case-*" -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $script:binDir -ErrorAction SilentlyContinue
     }
 
@@ -170,6 +171,7 @@ exit 0
                 tags = @{ 'finops-toolkit-cost-source' = 'Hub'; 'finops-toolkit-hub-cluster' = 'https://Old.EastUS.kusto.windows.net/hub' }
             }
             $r = Invoke-Apply -Agent $agent -Env @{ costSourceMode = 'Hub'; finopsHubClusterUri = 'https://old.eastus.kusto.windows.net/Hub' }
+            $r.ExitCode | Should -Be 0 -Because $r.Output
             $r.Output | Should -Not -Match 'different FinOps hub cluster'
         }
     }
