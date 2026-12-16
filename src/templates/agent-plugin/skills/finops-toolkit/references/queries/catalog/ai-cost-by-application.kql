@@ -8,39 +8,17 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents a tagged Azure OpenAI token-meter cost grouping and cost metrics.
-//   Non-token costs are reported separately without usage. An unknown token scale leaves TokenCount and its rate null.
+//   Each row represents a tagged Azure OpenAI cost grouping with token count and cost metrics.
 // Usage:
-//   Use this query to allocate Azure OpenAI token usage and cost to applications, teams, and environments.
-// Last Updated: 2026-12-15
+//   Use this query to allocate Azure OpenAI usage and cost to applications, teams, and environments.
+// Last Updated: 2026-05-26
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where ServiceName =~ "Azure AI Services" or ServiceName has "OpenAI"
-| extend Meter = case(
-    isnotempty(tostring(column_ifexists("SkuMeter", ""))), tostring(column_ifexists("SkuMeter", "")),
-    isnotempty(tostring(column_ifexists("x_SkuMeterName", ""))), tostring(column_ifexists("x_SkuMeterName", "")),
-    x_SkuMeterSubcategory !has "OpenAI" and x_SkuMeterSubcategory has "Tokens", x_SkuMeterSubcategory,
-    extract(@"(?i)^.+?\s+-\s+(.+)\s+-\s+[^-]+$", 1, x_SkuDescription))
-| where x_SkuDescription has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or Meter has "OpenAI"
-    or (ServiceName =~ "Azure AI Services" and Meter matches regex @"(?i)(^|[^a-z0-9])(?:gpt|o[134](?:-|\s|$)|text-embedding|dall-e|whisper)")
-| extend IsTokenMeter =
-    (Meter has "Tokens" or Meter has "Token" or ConsumedUnit in~ ("Token", "Tokens") or PricingUnit in~ ("Token", "Tokens"))
-    and iff(isnotempty(ConsumedUnit), ConsumedUnit in~ ("Unit", "Units", "Token", "Tokens"), isempty(PricingUnit) or PricingUnit in~ ("Unit", "Units", "Token", "Tokens"))
-| extend UnitScale = case(
-    not(IsTokenMeter), real(null),
-    ConsumedUnit in~ ("Token", "Tokens"), 1.0,
-    isempty(ConsumedUnit) and PricingUnit in~ ("Token", "Tokens"), 1.0,
-    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*m(?:illion)?([^a-z0-9]|$)", 1000000.0,
-    x_PricingUnitDescription matches regex @"(?i)(^|[^a-z0-9])1\s*k(?:thousand)?([^a-z0-9]|$)", 1000.0,
-    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*m\s+tokens?([^a-z0-9]|$)", 1000000.0,
-    Meter matches regex @"(?i)(^|[^a-z0-9])1\s*k\s+tokens?([^a-z0-9]|$)", 1000.0,
-    x_PricingUnitDescription in~ ("1", "1 Token", "1 Tokens", "Token", "Tokens"), 1.0,
-    real(null))
-| extend TokenQuantity = iff(isnull(UnitScale) or isnull(ConsumedQuantity), real(null), ConsumedQuantity * UnitScale)
+| where x_SkuMeterSubcategory has "OpenAI"
 | extend Application = tostring(Tags["application"])
 | extend CostCenter = case(
     isnotempty(tostring(Tags["cost-center"])), tostring(Tags["cost-center"]),
@@ -49,11 +27,9 @@ Costs()
 | extend Environment = tostring(Tags["environment"])
 | extend Team = tostring(Tags["team"])
 | summarize
-    TokenCount = iff(countif(IsTokenMeter) == 0 or countif(IsTokenMeter and isnull(TokenQuantity)) > 0, real(null), sumif(TokenQuantity, IsTokenMeter)),
-    EffectiveCost = sumif(EffectiveCost, IsTokenMeter),
-    BilledCost = sumif(BilledCost, IsTokenMeter),
-    NonTokenEffectiveCost = sumif(EffectiveCost, not(IsTokenMeter)),
-    NonTokenBilledCost = sumif(BilledCost, not(IsTokenMeter))
+    TokenCount = sum(ConsumedQuantity),
+    EffectiveCost = sum(EffectiveCost),
+    BilledCost = sum(BilledCost)
     by BillingCurrency, Application, CostCenter, Team, Environment, ResourceName, x_SkuMeterSubcategory
-| extend CostPer1KTokens = iff(isnull(TokenCount) or TokenCount == 0, real(null), EffectiveCost / TokenCount * 1000)
-| order by EffectiveCost desc, BillingCurrency asc
+| extend CostPer1KTokens = iff(TokenCount == 0, 0.0, EffectiveCost / TokenCount * 1000)
+| order by EffectiveCost desc
