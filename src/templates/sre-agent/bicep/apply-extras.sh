@@ -839,7 +839,9 @@ if [[ "$tp_has" == "true" ]]; then
     if [[ "$tp_code" =~ ^2 ]]; then
       echo "  ok toolPermissions"
     else
-      echo "  FAILED — PUT settings/global (HTTP ${tp_code})"
+      rm -f /tmp/tp_body.json
+      echo "  FAILED — PUT settings/global (HTTP ${tp_code})" >&2
+      exit 1
     fi
     rm -f /tmp/tp_body.json
   else
@@ -980,9 +982,8 @@ if [[ "$count" -gt 0 ]]; then
         echo "  ok connectorV2/connection/${cv2_conn}"
       fi
       if [[ ! "$conn_code" =~ ^2 ]]; then
-        echo "  FAILED — PUT connection/${cv2_conn} (HTTP ${conn_code})"
-        echo "    $(echo "$conn_result" | sed '$d' | head -2)"
-        continue
+        echo "  FAILED — PUT connection/${cv2_conn} (HTTP ${conn_code})" >&2
+        exit 1
       fi
 
       # Step 2: Grant the runtime identity invoke access to the connection
@@ -993,9 +994,8 @@ if [[ "$count" -gt 0 ]]; then
       if [[ "$policy_code" =~ ^2 ]]; then
         echo "  ok connectorV2/accessPolicy/${cv2_conn}-policy"
       else
-        echo "  FAILED — PUT accessPolicies/${cv2_conn}-policy (HTTP ${policy_code})"
-        echo "    $(echo "$policy_result" | sed '$d' | head -2)"
-        continue
+        echo "  FAILED — PUT accessPolicies/${cv2_conn}-policy (HTTP ${policy_code})" >&2
+        exit 1
       fi
 
       # Step 3: Create MCP server config (links connection to MCP tools)
@@ -1012,8 +1012,8 @@ if [[ "$count" -gt 0 ]]; then
       if [[ "$mcp_code" =~ ^2 ]]; then
         echo "  ok connectorV2/mcpserver/${cv2_conn}"
       else
-        echo "  FAILED — PUT mcpservers/${cv2_conn} (HTTP ${mcp_code})"
-        echo "    $(echo "$mcp_result" | sed '$d' | head -2)"
+        echo "  FAILED — PUT mcpservers/${cv2_conn} (HTTP ${mcp_code})" >&2
+        exit 1
       fi
 
       # Step 4: Report when the connection still needs OAuth consent
@@ -1105,17 +1105,6 @@ if [[ "$count" -gt 0 ]]; then
     for i in $(seq 0 $((count - 1))); do
       name=$(jq -r --argjson i "$i" '.tools[$i].metadata.name' "$FILE")
       props=$(jq -c --argjson i "$i" '.tools[$i].spec' "$FILE")
-      if [[ "$name" == "data-freshness-check" ]]; then
-        hub_uri=${finopsHubClusterUri:?The Hub profile requires the deployment-configured database URI.}
-        if [[ ! "$hub_uri" =~ ^https://[a-z0-9][a-z0-9.-]*\.kusto\.windows\.net/[Hh][Uu][Bb]$ ]]; then
-          echo "The Hub profile requires a public Azure Data Explorer Hub database URI." >&2
-          exit 1
-        fi
-        props=$(jq -ce --arg uri "$hub_uri" '
-          select(.functionCode | contains("\"__FINOPS_HUB_DATABASE_URI__\"")) |
-          .functionCode |= sub("\"__FINOPS_HUB_DATABASE_URI__\""; ($uri | @json))
-        ' <<< "$props")
-      fi
       object_type=$(jq -r --argjson i "$i" '.tools[$i].kind // "Tool"' "$FILE")
       dataplane_put_extended "tools" "$name" "$object_type" "[]" "$props"
     done
