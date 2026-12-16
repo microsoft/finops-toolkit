@@ -101,6 +101,7 @@ Re-running the template recreates the apply identity and role assignments automa
 | `targetResourceGroups` | No | Resource groups the agent can observe |
 | `finopsHubClusterUri` | Hub only | FinOps hub Data Explorer database URI ending in `/Hub` |
 | `finopsHubResourceGroupName` | Hub only | Resource group containing the Data Explorer cluster |
+| `skipRoleAssignments` | No | Skips role assignments for the deployer and runtime identities, including Hub database grants. Use only if that access is already configured. The setup identity still receives its deployment-time roles. |
 | `defaultModelProvider` | No | `MicrosoftFoundry` or `Anthropic` |
 | `defaultModelName` | No | Model name; defaults to `Automatic` |
 | `enableDefaultTelemetry` | No | Enables anonymous deployment telemetry by default. Set to `false` to opt out. |

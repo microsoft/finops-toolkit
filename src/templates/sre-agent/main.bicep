@@ -60,7 +60,7 @@ param tags object = {}
 @description('Optional. Resource ID of an existing UAMI. If provided, skips creating a new one.')
 param existingManagedIdentityId string = ''
 
-@description('Optional. Skip all role assignments. Use on redeploy or when RBAC is pre-configured to avoid RoleAssignmentExists errors.')
+@description('Optional. Skip deployer and runtime role assignments and Hub database grants when access is preconfigured. The setup identity still needs its deployment-time roles.')
 param skipRoleAssignments bool = false
 
 @description('Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one.')
@@ -201,7 +201,7 @@ module extensions 'bicep/agent-extensions.bicep' = {
 }
 
 // Let the agent identity read the FinOps hub Data Explorer cluster.
-module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub') {
+module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub' && !skipRoleAssignments) {
   name: 'kusto-${uniqueString(deployment().name)}'
   scope: resourceGroup(subscriptionId, hubResourceGroupName)
   params: {
@@ -233,7 +233,6 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
-    finopsHubClusterUri: finopsHubClusterUri
   }
   dependsOn: [ core, extensions, kustoAccess ]
 }

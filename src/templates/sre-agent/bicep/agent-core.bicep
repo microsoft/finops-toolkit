@@ -23,7 +23,7 @@ param existingManagedIdentityId string = ''
 @description('Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one.')
 param existingAgentAppInsightsId string = ''
 
-@description('Optional. Skip all role assignments. Set to true when RBAC is pre-configured or on redeploy to avoid RoleAssignmentExists errors.')
+@description('Optional. Skip Azure role assignments for the deployer and runtime identities when access is already configured.')
 param skipRoleAssignments bool = false
 
 @description('Optional. Full ARM resource ID of a delegated subnet (Microsoft.App/environments) for VNet integration. Leave empty for no VNet.')
@@ -167,7 +167,7 @@ resource sreAgent 'Microsoft.App/agents@2026-07-01' = {
 // The agent uses system MI for connector queries (App Insights, Log Analytics).
 // Same roles as UAMI: Reader + Log Analytics Reader + Contributor (if High).
 
-module targetRbacSystemMi 'role-assignments-target.bicep' = [for (rg, i) in targetResourceGroups: {
+module targetRbacSystemMi 'role-assignments-target.bicep' = [for (rg, i) in targetResourceGroups: if (!skipRoleAssignments) {
   name: 'rbac-smi-${i}-${uniqueString(deployment().name)}'
   scope: resourceGroup(subscriptionId, rg)
   params: {

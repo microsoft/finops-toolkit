@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4275607504114830965"
+      "templateHash": "12422238587960479883"
     }
   },
   "parameters": {
@@ -118,7 +118,7 @@
       "type": "bool",
       "defaultValue": false,
       "metadata": {
-        "description": "Optional. Skip all role assignments. Use on redeploy or when RBAC is pre-configured to avoid RoleAssignmentExists errors."
+        "description": "Optional. Skip deployer and runtime role assignments and Hub database grants when access is preconfigured. The setup identity still needs its deployment-time roles."
       }
     },
     "existingAgentAppInsightsId": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-93de389137c7.zip",
-      "sha256": "93de389137c796a9d382886dc328f1d0d4f684a81402535549540be8930bae17"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-d49ab3ffdb5d.zip",
+      "sha256": "d49ab3ffdb5d6202d9d442e5bff41934d387d1c175b5721b3476ef888320f553"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -355,7 +355,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "1834444528703397096"
+              "templateHash": "4255341667607548590"
             }
           },
           "parameters": {
@@ -427,7 +427,7 @@
               "type": "bool",
               "defaultValue": false,
               "metadata": {
-                "description": "Optional. Skip all role assignments. Set to true when RBAC is pre-configured or on redeploy to avoid RoleAssignmentExists errors."
+                "description": "Optional. Skip Azure role assignments for the deployer and runtime identities when access is already configured."
               }
             },
             "vnetSubnetId": {
@@ -685,6 +685,7 @@
                 "name": "targetRbacSystemMi",
                 "count": "[length(parameters('targetResourceGroups'))]"
               },
+              "condition": "[not(parameters('skipRoleAssignments'))]",
               "type": "Microsoft.Resources/deployments",
               "apiVersion": "2025-04-01",
               "name": "[format('rbac-smi-{0}-{1}', copyIndex(), uniqueString(deployment().name))]",
@@ -900,7 +901,7 @@
       ]
     },
     {
-      "condition": "[equals(parameters('costSourceMode'), 'Hub')]",
+      "condition": "[and(equals(parameters('costSourceMode'), 'Hub'), not(parameters('skipRoleAssignments')))]",
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('kusto-{0}', uniqueString(deployment().name))]",
@@ -1016,7 +1017,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "11684033898109081168"
+              "templateHash": "9474363395116068798"
             }
           },
           "parameters": {
@@ -1061,13 +1062,6 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
-              }
-            },
-            "finopsHubClusterUri": {
-              "type": "string",
-              "defaultValue": "",
-              "metadata": {
-                "description": "Conditional. FinOps hub Data Explorer database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1162,10 +1156,6 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
-                  },
-                  {
-                    "name": "finopsHubClusterUri",
-                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },
@@ -1224,9 +1214,6 @@
           },
           "costSourceMode": {
             "value": "[parameters('costSourceMode')]"
-          },
-          "finopsHubClusterUri": {
-            "value": "[parameters('finopsHubClusterUri')]"
           }
         },
         "template": {
@@ -1236,7 +1223,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "11684033898109081168"
+              "templateHash": "9474363395116068798"
             }
           },
           "parameters": {
@@ -1281,13 +1268,6 @@
               ],
               "metadata": {
                 "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
-              }
-            },
-            "finopsHubClusterUri": {
-              "type": "string",
-              "defaultValue": "",
-              "metadata": {
-                "description": "Conditional. FinOps hub Data Explorer database URI for the Hub profile."
               }
             },
             "forceUpdateTag": {
@@ -1382,10 +1362,6 @@
                   {
                     "name": "costSourceMode",
                     "value": "[parameters('costSourceMode')]"
-                  },
-                  {
-                    "name": "finopsHubClusterUri",
-                    "value": "[parameters('finopsHubClusterUri')]"
                   }
                 ]
               },
