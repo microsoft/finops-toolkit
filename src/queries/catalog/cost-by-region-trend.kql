@@ -8,15 +8,15 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents a region and billing currency with its total effective cost for the period.
+//   Each row represents a region with its total effective cost for the period.
 // Usage:
 //   Use this query to analyze and optimize regional Azure spend.
+// Last Tested: 2025-05-17
 // =========================================================================
 
 let startDate = startofmonth(ago(30d)); // Set default as needed
 let endDate = startofmonth(now());
 Costs()
-| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, RegionName
-| order by BillingCurrency asc, EffectiveCost desc
+| summarize EffectiveCost = sum(EffectiveCost) by RegionName
+| order by EffectiveCost desc

@@ -8,22 +8,20 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(390d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row compares billed and effective cost to the previous calendar month in the same billing currency.
-//   The percentage is empty when there is no previous month in the data or its cost is zero.
+//   Each row represents a month with percent change in billed and effective cost from the previous month.
+//   The change percentage is empty for the first month and for months that follow a month with zero cost.
 // Usage:
 //   Use this query to monitor cost volatility, trend direction, and to quickly spot anomalous changes in monthly Azure costs.
+// Last Tested: 2025-05-17
 // =========================================================================
 let startDate = startofmonth(ago(390d)); // Default: last 13 months
 let endDate = startofmonth(now());
 Costs()
-| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize BilledCost = sum(BilledCost), EffectiveCost = sum(EffectiveCost) by BillingCurrency, ChargePeriodStart = startofmonth(ChargePeriodStart)
-| order by BillingCurrency asc, ChargePeriodStart asc
-| extend HasPreviousMonth = prev(BillingCurrency) == BillingCurrency
-    and prev(ChargePeriodStart) == datetime_add('month', -1, ChargePeriodStart)
-| extend PreviousBilledCost = iff(HasPreviousMonth, prev(BilledCost), real(null)),
-         PreviousEffectiveCost = iff(HasPreviousMonth, prev(EffectiveCost), real(null))
-| project BillingCurrency, ChargePeriodStart,
-    BilledCostChangePct = iff(PreviousBilledCost == 0.0, real(null), (BilledCost - PreviousBilledCost) * 100.0 / PreviousBilledCost),
-    EffectiveCostChangePct = iff(PreviousEffectiveCost == 0.0, real(null), (EffectiveCost - PreviousEffectiveCost) * 100.0 / PreviousEffectiveCost)
+| summarize BilledCost = sum(BilledCost), EffectiveCost = sum(EffectiveCost) by ChargePeriodStart = startofmonth(ChargePeriodStart)
+| order by ChargePeriodStart asc
+| extend PreviousBilledCost = prev(BilledCost)
+| extend PreviousEffectiveCost = prev(EffectiveCost)
+| project ChargePeriodStart,
+    BilledCostChangePct = iff(isempty(PreviousBilledCost) or PreviousBilledCost == 0.0, real(null), toreal((BilledCost - PreviousBilledCost) * 100.0 / PreviousBilledCost)),
+    EffectiveCostChangePct = iff(isempty(PreviousEffectiveCost) or PreviousEffectiveCost == 0.0, real(null), toreal((EffectiveCost - PreviousEffectiveCost) * 100.0 / PreviousEffectiveCost))
