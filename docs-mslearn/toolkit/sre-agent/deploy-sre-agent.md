@@ -3,7 +3,7 @@ title: Deploy Azure SRE Agent for FinOps
 description: Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/15/2026
+ms.date: 12/16/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -19,7 +19,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 - An Azure subscription and permission to deploy to the agent's resource group and create role assignments on the scopes you select.
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
-- For **FinOps hubs**, an existing [FinOps hub](deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. The identity running the deployment needs permission to create principal assignments on the hub's `Hub` and `Ingestion` databases (`Microsoft.Kusto/clusters/databases/principalAssignments/write`). This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
+- For **FinOps hubs**, an existing [FinOps hub](../hubs/deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. The identity running the deployment needs permission to create principal assignments on the hub's `Hub` and `Ingestion` databases (`Microsoft.Kusto/clusters/databases/principalAssignments/write`). This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
 
 ## Deploy from the Azure portal
 
@@ -76,6 +76,6 @@ Rerunning the deployment recreates the identity and role assignments automatical
 
 ## Related content
 
-- [Configure scopes for FinOps hubs](configure-scopes.md)
-- [Configure and use AI agents](configure-ai.md)
+- [Configure scopes for FinOps hubs](../hubs/configure-scopes.md)
+- [Configure and use AI agents](../hubs/configure-ai.md)
 - [Schedule tasks with Azure SRE Agent](/azure/sre-agent/scheduled-tasks)

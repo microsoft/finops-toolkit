@@ -3,7 +3,7 @@ title: Configure AI agents for FinOps hubs
 description: Learn how to configure an AI agent to connect to your FinOps hub instance.
 author: flanakin
 ms.author: micflan
-ms.date: 12/15/2026
+ms.date: 12/16/2026
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -67,7 +67,7 @@ For step-by-step instructions, see [Configure a FinOps hub agent in Microsoft Co
 
 ## Deploy Azure SRE Agent
 
-To run scheduled cost reviews or investigate Azure cost changes, [deploy Azure SRE Agent for FinOps](deploy-sre-agent.md). Select the **FinOps hubs** profile to connect it to an existing hub backed by Azure Data Explorer.
+To run scheduled cost reviews or investigate Azure cost changes, [deploy Azure SRE Agent for FinOps](../sre-agent/deploy-sre-agent.md). Select the **FinOps hubs** profile to connect it to an existing hub backed by Azure Data Explorer.
 
 ## Connect from other AI platforms
 
