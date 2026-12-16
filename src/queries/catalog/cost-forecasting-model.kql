@@ -8,10 +8,11 @@ let startDate = startofmonth(ago(365d)); // Default: last 12 months
 let endDate = startofmonth(now());
 let forecastPeriods = 90;
 let interval = 1d;
+let forecastEnd = endDate + forecastPeriods * interval;
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | summarize EffectiveCost = sum(EffectiveCost) by bin(ChargePeriodStart, interval)
-| make-series EffectiveCostSeries = sum(EffectiveCost) on ChargePeriodStart from startDate to endDate step interval
+| make-series EffectiveCostSeries = sum(EffectiveCost) on ChargePeriodStart from startDate to forecastEnd step interval
 | extend forecast = series_decompose_forecast(EffectiveCostSeries, forecastPeriods)
 | project ChargePeriodStart, EffectiveCostSeries, forecast
 // | render timechart

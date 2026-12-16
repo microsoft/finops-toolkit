@@ -1283,7 +1283,7 @@
         "connector": "finops-hub-kusto",
         "description": "Runs the cost forecasting model FinOps Hub catalog query.",
         "database": "Hub",
-        "query": "let startDate = startofmonth(ago(365d)); // Default: last 12 months\nlet endDate = startofmonth(now());\nlet forecastPeriods = 90;\nlet interval = 1d;\nCosts()\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| summarize EffectiveCost = sum(EffectiveCost) by bin(ChargePeriodStart, interval)\n| make-series EffectiveCostSeries = sum(EffectiveCost) on ChargePeriodStart from startDate to endDate step interval\n| extend forecast = series_decompose_forecast(EffectiveCostSeries, forecastPeriods)\n| project ChargePeriodStart, EffectiveCostSeries, forecast\n// | render timechart"
+        "query": "// Cost Forecasting (Custom Date Range, Next 3 Months)\n// Forecasts future cost using time series decomposition and forecasting.\n// Parameters: startDate, endDate, forecastPeriods (default: 90), interval (default: 1d)\n// Author: FinOps Toolkit Team\n// Last Tested: 2025-05-17\n//\nlet startDate = startofmonth(ago(365d)); // Default: last 12 months\nlet endDate = startofmonth(now());\nlet forecastPeriods = 90;\nlet interval = 1d;\nlet forecastEnd = endDate + forecastPeriods * interval;\nCosts()\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| summarize EffectiveCost = sum(EffectiveCost) by bin(ChargePeriodStart, interval)\n| make-series EffectiveCostSeries = sum(EffectiveCost) on ChargePeriodStart from startDate to forecastEnd step interval\n| extend forecast = series_decompose_forecast(EffectiveCostSeries, forecastPeriods)\n| project ChargePeriodStart, EffectiveCostSeries, forecast\n// | render timechart"
       }
     },
     {
@@ -1414,7 +1414,7 @@
         "connector": "finops-hub-kusto",
         "description": "Check the row count and freshness of the Costs, Prices, Recommendations, and Transactions functions in the configured FinOps hub. Distinguishes empty and stale datasets; a query failure is not a freshness result.",
         "database": "Hub",
-        "query": "union\n    (Costs() | summarize row_count = count(), latest_data_date = max(ChargePeriodStart) | extend dataset = 'Costs', latest_ingestion_time = datetime(null)),\n    (Prices() | summarize row_count = count(), latest_data_date = max(x_EffectivePeriodStart) | extend dataset = 'Prices', latest_ingestion_time = datetime(null)),\n    (Recommendations() | summarize row_count = count() | extend dataset = 'Recommendations', latest_data_date = datetime(null), latest_ingestion_time = datetime(null)),\n    (Transactions() | extend IngestionTime = todatetime(column_ifexists('x_IngestionTime', datetime(null))) | summarize row_count = count(), latest_data_date = max(ChargePeriodStart), latest_ingestion_time = max(IngestionTime) | extend dataset = 'Transactions')\n| extend staleness_days = round((now() - latest_data_date) / 1d, 2), has_data = row_count > 0\n| extend is_stale = not(has_data) or (dataset != 'Recommendations' and (isnull(staleness_days) or staleness_days > 3))\n| extend diagnostic_code = case(not(has_data), strcat(toupper(dataset), '_ZERO_ROWS'), is_stale, strcat(toupper(dataset), '_STALE'), 'OK')\n| project function_name = strcat(dataset, '()'), row_count, latest_data_date, latest_ingestion_time, staleness_days, has_data, is_stale, diagnostic_code"
+        "query": "union\n    (Costs() | summarize row_count = count(), latest_data_date = max(ChargePeriodStart) | extend dataset = 'Costs', latest_ingestion_time = datetime(null)),\n    (Prices() | summarize row_count = count(), latest_effective_date = max(x_EffectivePeriodStart) | extend dataset = 'Prices', latest_data_date = datetime(null), latest_ingestion_time = datetime(null)),\n    (Recommendations() | summarize row_count = count() | extend dataset = 'Recommendations', latest_data_date = datetime(null), latest_ingestion_time = datetime(null)),\n    (Transactions() | extend IngestionTime = todatetime(column_ifexists('x_IngestionTime', datetime(null))) | summarize row_count = count(), latest_data_date = max(ChargePeriodStart), latest_ingestion_time = max(IngestionTime) | extend dataset = 'Transactions')\n| extend staleness_days = round((now() - latest_data_date) / 1d, 2), has_data = row_count > 0\n| extend is_stale = not(has_data) or (dataset in ('Costs', 'Transactions') and (isnull(staleness_days) or staleness_days > 3))\n| extend diagnostic_code = case(not(has_data), strcat(toupper(dataset), '_ZERO_ROWS'), is_stale, strcat(toupper(dataset), '_STALE'), dataset == 'Prices', 'PRICES_FRESHNESS_UNKNOWN', 'OK')\n| project function_name = strcat(dataset, '()'), row_count, latest_data_date, latest_effective_date, latest_ingestion_time, staleness_days, has_data, is_stale, diagnostic_code"
       }
     },
     {
@@ -2555,7 +2555,14 @@
       "UpdateCardInConversation",
       "GetMessagesFromChannel"
     ],
-    "ask": [],
+    "ask": [
+      "deploy-budget",
+      "deploy-bulk-budgets",
+      "deploy-anomaly-alert",
+      "deploy-bulk-anomaly-alerts",
+      "suppress-advisor-recommendations",
+      "azure-resource-manager-mcp_create_budget"
+    ],
     "deny": []
   },
   "toolOverrides": [
