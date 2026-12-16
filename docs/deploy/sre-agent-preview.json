@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "619426140409527670"
+      "templateHash": "15152492540511324873"
     }
   },
   "parameters": {
@@ -237,8 +237,8 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-fc5d91bda31f.zip",
-      "sha256": "fc5d91bda31f367936f6da930745052531377afa4662e5b4032e371214e5fc49"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-99c7c36d6b90.zip",
+      "sha256": "99c7c36d6b908871a9adefd94c0fa263918ed3dce59642dfc5f0f8a963cbc2ce"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
