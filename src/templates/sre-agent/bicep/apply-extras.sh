@@ -5,13 +5,11 @@
 #
 # Two auth paths:
 #
-#   1. ARM sub-resources (connectors, incidentFilters, scheduledTasks,
-#      commonPrompts) — uses `az rest` with management-plane token.
-#      Works in Cloud Shell and CI/CD pipelines.
+#   1. ARM resources (such as connectors) use `az rest` with a management-plane token.
 #
-#   2. Data-plane only (httpTriggers, repos, knowledge upload)
-#      — requires token for audience https://azuresre.dev.
-#      If items are skipped because no token is available, setup fails.
+#   2. Data-plane resources (such as scheduled tasks, plug-ins, and repos)
+#      require a token for the audience https://azuresre.dev.
+#      Native and Hub setup stop before making changes if this token is unavailable.
 #
 # Auth:
 #   ARM calls         → `az login` (control-plane token, always available)
@@ -28,9 +26,12 @@
 #   ADO — set $ADO_PAT, $ADO_USE_AAD=1, or $ADO_USE_MI=1 (with $ADO_ORG).
 #
 # Usage:
-#   ./apply-extras.sh <subscription-id> <resource-group> <agent-name> [extras-file-or-config-dir]
+#   costSourceMode=Native ./apply-extras.sh <subscription-id> <resource-group> <agent-name> extras-native.json
+#   costSourceMode=Hub finopsHubClusterUri=https://example-cluster.eastus2.kusto.windows.net/Hub \
+#     ./apply-extras.sh <subscription-id> <resource-group> <agent-name> extras-hub.json
 #
-# The 4th argument is a preassembled extras JSON file.
+# For a manual rerun, use the deployed costSourceMode and its matching extras JSON file.
+# Set finopsHubClusterUri to the deployed database URI for Hub only.
 
 set -euo pipefail
 
@@ -69,15 +70,21 @@ echo "Agent endpoint: ${AGENT_ENDPOINT}"
 # ---------------------------------------------------------------------------
 DP_TOKEN_AVAILABLE=false
 DP_SKIPPED_ITEMS=()
+_dp_token() { az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv 2>/dev/null; }
 for attempt in $(seq 1 12); do
-  if az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv > /dev/null 2>&1; then
+  if token=$(_dp_token) && [[ "$token" == *[![:space:]]* ]]; then
     DP_TOKEN_AVAILABLE=true
     echo "Data-plane:     token available"
     break
   fi
   [[ "$attempt" -eq 12 ]] || sleep 5
 done
+unset token
 if [[ "$DP_TOKEN_AVAILABLE" != true ]]; then
+  if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
+    echo "FAILED — The ${costSourceMode} profile requires an Azure SRE Agent data-plane token (audience https://azuresre.dev). Restore data-plane access and rerun setup." >&2
+    exit 1
+  fi
   echo "Data-plane:     token unavailable; setup will fail if any profile items are skipped." >&2
 fi
 
@@ -210,27 +217,34 @@ dataplane_post_json() {
   fi
 }
 
-# Reusable: get a data-plane bearer (defined here so multipart helper can use it)
-_dp_token() { az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv 2>/dev/null; }
-
-dataplane_json() {
-  local method="$1" url="$2" body="${3:-}" token body_file result status attempt
-  token=$(_dp_token)
-  body_file=$(mktemp)
-  printf '%s' "$body" > "$body_file"
+dataplane_request() {
+  local method="$1" url="$2" token result status attempt
+  shift 2
+  if ! token=$(_dp_token) || [[ "$token" != *[![:space:]]* ]]; then
+    echo "FAILED — Could not get an Azure SRE Agent data-plane token." >&2
+    return 1
+  fi
   for attempt in $(seq 1 12); do
     result=$(curl -sS -w "\n%{http_code}" -X "$method" "$url" \
-      -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" \
-      --data-binary "@${body_file}") || { rm -f "$body_file"; return 1; }
-    status=$(printf '%s\n' "$result" | tail -1)
+      -H "Authorization: Bearer ${token}" "$@") || return 1
+    status=${result##*$'\n'}
     if [[ "$method" == GET && ( "$status" == 503 || "$status" == 429 ) && "$attempt" -lt 12 ]]; then
       sleep 5
     else
       break
     fi
   done
+  printf '%s\n' "$result"
+}
+
+dataplane_json() {
+  local method="$1" url="$2" body="${3:-}" body_file result status
+  body_file=$(mktemp)
+  printf '%s' "$body" > "$body_file"
+  result=$(dataplane_request "$method" "$url" -H "Content-Type: application/json" \
+    --data-binary "@${body_file}") || { rm -f "$body_file"; return 1; }
   rm -f "$body_file"
-  status=$(printf '%s\n' "$result" | tail -1)
+  status=${result##*$'\n'}
   if [[ ! "$status" =~ ^2 ]]; then
     printf 'FAILED - %s %s (HTTP %s)\n%s\n' "$method" "$url" "$status" "$(printf '%s\n' "$result" | sed '$d')" >&2
     return 1
@@ -271,13 +285,13 @@ INSTALLED_PROFILE=""
 INSTALLED_CLUSTER=""
 REQUESTED_CLUSTER=""
 set_profile_tags() {
-  local profile_tags tag_file
+  local setup_complete="${1:-false}" profile_tags tag_file
   profile_tags=$(jq -c --arg profile "${costSourceMode:-}" --arg profile_tag "$PROFILE_TAG" \
     --arg cluster_tag "$CLUSTER_TAG" --arg cluster "$REQUESTED_CLUSTER" \
-    --arg health_tag "$HEALTH_TAG" \
+    --arg health_tag "$HEALTH_TAG" --argjson setup_complete "$setup_complete" \
     '(.tags // {}) | if $profile != "" then .[$profile_tag] = $profile else . end |
       if $profile == "Hub" and $cluster != "" then .[$cluster_tag] = $cluster else . end |
-      del(.[$health_tag])' <<< "$AGENT_JSON")
+      if $setup_complete then del(.[$health_tag]) else . end' <<< "$AGENT_JSON")
   if [[ "$profile_tags" != "$(jq -c '.tags // {}' <<< "$AGENT_JSON")" ]]; then
     tag_file=$(mktemp)
     jq -n --argjson tags "$profile_tags" '{tags:$tags}' > "$tag_file"
@@ -316,7 +330,7 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
       exit 1
     fi
   fi
-  if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+  if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" ]]; then
     existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
     has_hub_health_task=$(jq -r 'if (.value | type) != "array" or (.nextLink // "") != "" then
       error("Could not verify the full list of existing scheduled tasks.") else
@@ -339,7 +353,7 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
     fi
     if [[ -z "$INSTALLED_CLUSTER" && "$kusto_connector" != null ]]; then
       INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$kusto_connector")
-      if [[ -z "$INSTALLED_CLUSTER" && "$DP_TOKEN_AVAILABLE" == true ]]; then
+      if [[ -z "$INSTALLED_CLUSTER" ]]; then
         existing_kusto=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/connectors/finops-hub-kusto")
         INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$existing_kusto")
       fi
@@ -358,6 +372,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
         exit 1
       fi
     fi
+  fi
+  # Record the profile before any recipe changes so a partial setup can only be retried in that profile.
+  set_profile_tags
+  if [[ "$costSourceMode" == Hub ]]; then
     hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
       '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
     arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
@@ -419,16 +437,6 @@ install_plugin() {
     fi
     body=$(printf '%s' "$spec" | jq -c '{sourceUrl,pathInRepo:(.pathInRepo // "")}')
     install_url="${AGENT_ENDPOINT}/api/v2/plugins/install-direct"
-  else
-    marketplace=$(printf '%s' "$spec" | jq -er '.marketplaceName | select(length > 0) | @uri')
-    install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
-    actual=$(dataplane_json GET "${install_url}/skills")
-    printf '%s\n%s\n' "$spec" "$actual" | jq -es '
-      (.[1].skills | map(if type == "string" then . else .name end) | unique) as $actual |
-      all(.[0].expectedSkills[]; . as $skill | $actual | index($skill) != null)
-    ' >/dev/null || { echo "Plugin $name does not expose the required skills" >&2; return 1; }
-    install_url="${install_url}/install"
-    body='{"autoUpdate":false}'
   fi
   current=$(dataplane_json GET "$url")
   if test_plugin_installation "$current" "$spec" "$commit"; then
@@ -447,6 +455,17 @@ install_plugin() {
       echo "Installation $name exists with unexpected skills or pinning" >&2
       return 1
     fi
+  fi
+  if [[ "$operation" == "install-from-marketplace" ]]; then
+    marketplace=$(printf '%s' "$spec" | jq -er '.marketplaceName | select(length > 0) | @uri')
+    install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
+    actual=$(dataplane_json GET "${install_url}/skills")
+    printf '%s\n%s\n' "$spec" "$actual" | jq -es '
+      (.[1].skills | map(if type == "string" then . else .name end) | unique) as $actual |
+      all(.[0].expectedSkills[]; . as $skill | $actual | index($skill) != null)
+    ' >/dev/null || { echo "Plugin $name does not expose the required skills" >&2; return 1; }
+    install_url="${install_url}/install"
+    body='{"autoUpdate":false}'
   fi
   dataplane_json POST "$install_url" "$body" >/dev/null
   for attempt in $(seq 1 12); do
@@ -623,8 +642,7 @@ if [[ "$count" -gt 0 ]]; then
       spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
       task_name=$(printf '%s' "$name" | jq -sRr @uri)
       task_url="${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}"
-      existing_task=$(curl -sS -i -w "\n%{http_code}" "$task_url" \
-        -H "Authorization: Bearer $(_dp_token)")
+      existing_task=$(dataplane_request GET "$task_url" -i)
       task_code=$(printf '%s\n' "$existing_task" | tail -1)
       task_status=""
       case "$task_code" in
@@ -1560,7 +1578,7 @@ if [[ ${#DP_SKIPPED_ITEMS[@]} -gt 0 ]]; then
 fi
 
 if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
-  set_profile_tags
+  set_profile_tags true
 fi
 
 echo ""

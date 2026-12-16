@@ -7,18 +7,19 @@ The template uses one infrastructure deployment and one packaged configuration f
 ## Prerequisites
 
 - An Azure subscription with permission to deploy to the agent's resource group and create role assignments on the scopes you select
+- Permission for the deploying identity to create a deployment script and its temporary storage account and container group. The required permissions include `Microsoft.Resources/deploymentScripts/write` and `Microsoft.ContainerInstance/containerGroups/write`. Azure Policy must allow Shared Key access on the temporary storage account. See [Minimum permissions for deployment scripts](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-script-bicep#configure-the-minimum-permissions).
 - A supported Azure SRE Agent region
 - For the `Hub` profile, an existing FinOps hub with its Azure Data Explorer cluster URI and resource group
 
 ## Deploy with the Azure CLI
 
-Create or select a resource group. Build the toolkit template by following the [validation instructions](#validation), then deploy the generated ARM template from the repository root. The `costSourceMode` parameter accepts `Native` or `Hub`.
+Create or select a resource group. Use the published template URI in the following examples. The template references its matching recipe archive. To deploy the preview instead, use the deployment link in the [v16 preview release notes](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview). The `costSourceMode` parameter accepts `Native` or `Hub`.
 
 ```bash
 az deployment group create \
   --resource-group finops-sre-rg \
   --name finops-sre-agent \
-  --template-file release/sre-agent/azuredeploy.json \
+  --template-uri https://raw.githubusercontent.com/microsoft/finops-toolkit/main/docs/deploy/sre-agent-latest.json \
   --parameters \
     agentName=finops-sre \
     location=eastus2 \
@@ -31,7 +32,7 @@ For the `Hub` profile, deploy the agent to a separate resource group in the same
 az deployment group create \
   --resource-group finops-sre-rg \
   --name finops-sre-agent \
-  --template-file release/sre-agent/azuredeploy.json \
+  --template-uri https://raw.githubusercontent.com/microsoft/finops-toolkit/main/docs/deploy/sre-agent-latest.json \
   --parameters \
     agentName=finops-sre \
     location=eastus2 \
@@ -69,7 +70,9 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 
 New scheduled automations, including `HubsHealthCheck`, are paused by default. Enable the automations you want to run after reviewing their permissions, schedules, and delivery behavior.
 
-On redeployment, existing schedules retain their active or paused state. Deploy a new agent to change cost source profiles or Hub clusters. Existing database grants aren't removed when a different cluster is selected. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
+The recipe owns the agent configuration. Redeployment reapplies the selected profile's schedule definitions, prompts, subagents, and tool settings. For the `Native` profile, redeployment also reapplies the agent's custom instructions. Changes you make to those settings can be overwritten.
+
+Operators control permissions, connector security settings, and whether schedules are active or paused. Existing schedules retain their active or paused state on redeployment. Deploy a new agent to change cost source profiles or Hub clusters. Existing database grants aren't removed when a different cluster is selected. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
@@ -92,6 +95,8 @@ To assign roles after deployment, make sure you have the required assignment per
 ## Post-deployment setup
 
 ### Authorize Microsoft Teams
+
+If you plan to use Teams for scheduled delivery, complete this authorization after deployment.
 
 1. Open [Azure SRE Agent](https://sre.azure.com).
 2. Select the deployed agent, then open **Builder** > **Connectors**.
@@ -148,4 +153,4 @@ jq -e . release/sre-agent/createUiDefinition.json >/dev/null
 jq -e . release/sre-agent/extras-{native,hub}.json >/dev/null
 ```
 
-The build creates the recipe ZIP and embeds its URL and SHA-256 in the deployment template. Packaging copies that same ZIP to `release/` for upload. Publish the template and its matching `sre-agent-recipe-<sha256>.zip` together. Prerelease builds use the `v<version>-preview` release tag. Keep earlier recipe assets available while their templates are still in use.
+The build creates the recipe ZIP and embeds its URL and SHA-256 in the deployment template. A local build isn't a deployment source unless its exact recipe archive is available at the URL embedded in the template. Packaging copies that same ZIP to `release/` for upload. Publish the template and its matching `sre-agent-recipe-<sha256>.zip` together. Prerelease builds use the `v<version>-preview` release tag. Keep earlier recipe assets available while their templates are still in use.
