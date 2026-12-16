@@ -18,6 +18,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 ## Prerequisites
 
 - An Azure subscription and permission to deploy to the agent's resource group and create role assignments on the scopes you select.
+- Permission for the deploying identity to create a deployment script and its temporary storage account and container group. The required permissions include `Microsoft.Resources/deploymentScripts/write` and `Microsoft.ContainerInstance/containerGroups/write`. Azure Policy must allow Shared Key access on the temporary storage account. See [Minimum permissions for deployment scripts](/azure/azure-resource-manager/bicep/deployment-script-bicep#configure-the-minimum-permissions).
 - A [supported Azure SRE Agent region](/azure/sre-agent/supported-regions).
 - For **FinOps hubs**, an existing [FinOps hub](../hubs/deploy.md) backed by Azure Data Explorer in the same Azure public cloud subscription as the agent, with configured scopes and ingested cost data. The identity running the deployment needs permission to create principal assignments on the hub's `Hub` and `Ingestion` databases (`Microsoft.Kusto/clusters/databases/principalAssignments/write`). This deployment doesn't support hubs backed by Microsoft Fabric or hubs in sovereign clouds.
 
@@ -25,9 +26,9 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 [![Deploy to Azure](https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true)][deploy-to-azure]
 
-[deploy-to-azure]: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2F2a4f179ebf378b36df089fee0aeaaef83bb63f60%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2F2a4f179ebf378b36df089fee0aeaaef83bb63f60%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json
+[deploy-to-azure]: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fmain%2Fdocs%2Fdeploy%2Fsre-agent-latest.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fmain%2Fdocs%2Fdeploy%2Fsre-agent-latest.ui.json
 
-1. [Deploy to Azure][deploy-to-azure].
+1. Select [**Deploy to Azure**][deploy-to-azure].
 2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
 3. On the **Configuration** tab, select **Microsoft Cost Management** or **FinOps hubs** in **Cost data source**.
 4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. The agent and the hub must be in different resource groups.
@@ -45,7 +46,7 @@ The recipe owns the agent configuration. Operators control what the agent can co
 
 The recipe configures scheduled tasks so they can run. Operators decide which schedules run by enabling or pausing them. The active or paused state of existing schedules is an operator setting, not a recipe default to reapply on redeployment.
 
-Redeployment reapplies the selected profile's tool settings. If you disable a tool that the profile enables, redeployment enables it again. Redeployment preserves existing Microsoft Teams connector settings, including approval requirements and destination restrictions. The recipe supplies defaults only when it creates those connector resources.
+Redeployment reapplies the selected profile's schedule definitions, prompts, subagents, and tool settings. If you disable a tool that the profile enables, redeployment enables it again. For **Microsoft Cost Management**, redeployment also reapplies the agent's custom instructions. Redeployment preserves existing Microsoft Teams connector settings, including approval requirements and destination restrictions. The recipe supplies defaults only when it creates those connector resources.
 
 If you redeploy a Hub agent from an older preview, remove the legacy `azure-mcp-server` connector if it was installed by that preview. The current profile uses its configured Kusto connection instead.
 
@@ -89,3 +90,4 @@ Rerunning the deployment recreates the identity and role assignments automatical
 - [Configure scopes for FinOps hubs](../hubs/configure-scopes.md)
 - [Configure and use AI agents](../hubs/configure-ai.md)
 - [Schedule tasks with Azure SRE Agent](/azure/sre-agent/scheduled-tasks)
+- [Authorize Microsoft Teams for scheduled delivery (optional)](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#authorize-microsoft-teams)
