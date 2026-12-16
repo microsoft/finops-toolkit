@@ -12,7 +12,7 @@ BeforeAll {
         [IO.File]::WriteAllText("$root/templates/demo/a.json", "{`r`n}`r`n")
         [IO.File]::WriteAllText("$root/templates/demo/bicep/run.sh", "#!/bin/sh`r`n")
         '{ "uri": "old", "sha256": "old" }' | Out-File "$root/templates/demo/pin.json"
-        '{ "archives": [ { "name": "demo-{tag}.zip", "files": [ { "source": "a.json" }, { "source": "bicep/run.sh", "destination": "run.sh" } ], "pin": { "file": "pin.json" } } ] }' | Out-File "$root/templates/demo/.build.config"
+        '{ "archives": [ { "name": "demo-recipe-{tag}.zip", "files": [ { "source": "a.json" }, { "source": "bicep/run.sh", "destination": "run.sh" } ], "pin": { "file": "pin.json" } } ] }' | Out-File "$root/templates/demo/.build.config"
         return $root
     }
 }
@@ -25,7 +25,7 @@ Describe 'Build-Archives' {
         $r = & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out"
         $pin = Get-Content "$($script:fx)/templates/demo/pin.json" -Raw | ConvertFrom-Json
         $pin.sha256 | Should -Be (Get-FileHash $r.Path -Algorithm SHA256).Hash.ToLower()
-        $pin.uri | Should -Match '/releases/download/v\d+[^/]*/demo-v\d+[^/]*\.zip$'
+        $pin.uri | Should -Match '/releases/download/v\d+[^/]*/demo-recipe-v\d+[^/]*\.zip$'
         $pin.uri | Should -Not -Match 'latest'
     }
 
@@ -51,6 +51,28 @@ Describe 'Build-Archives' {
         { & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" -Check } | Should -Not -Throw
         [IO.File]::WriteAllText("$($script:fx)/templates/demo/a.json", '{ "changed": true }')
         { & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" -Check 6>$null } | Should -Throw
+    }
+
+    It 'Rejects an archive name that collides with the template package' {
+        '{ "archives": [ { "name": "demo-{tag}.zip", "files": [ { "source": "a.json" } ] } ] }' | Out-File "$($script:fx)/templates/demo/.build.config"
+        { & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" } | Should -Throw '*collides*'
+    }
+
+    It 'Keeps destinations that differ only by case' {
+        '{ "archives": [ { "name": "demo-recipe-{tag}.zip", "files": [ { "source": "a.json", "destination": "A.json" }, { "source": "a.json", "destination": "a.json" } ] } ] }' | Out-File "$($script:fx)/templates/demo/.build.config"
+        $r = & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($r.Path)
+        try { ($zip.Entries.FullName -join ',') | Should -Be 'A.json,a.json' }
+        finally { $zip.Dispose() }
+    }
+
+    It 'Writes to a relative -OutDir after Set-Location' {
+        Push-Location $script:fx
+        try { $r = & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir 'rel-out' }
+        finally { Pop-Location }
+        $r.Path | Should -Be (Join-Path $script:fx 'rel-out' $r.Name)
+        Test-Path $r.Path | Should -BeTrue
     }
 }
 
