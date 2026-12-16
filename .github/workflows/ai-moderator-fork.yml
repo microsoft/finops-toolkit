@@ -12,7 +12,37 @@ jobs:
     if: github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
+      - name: Check moderation exemptions for the original author
+        id: author
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const author = context.payload.pull_request.user.login;
+            const login = author.toLowerCase().replace(/\[bot\]$/, '');
+            if (['copilot', 'dependabot'].includes(login)) {
+              core.info('Skipping moderation for an exempt PR author.');
+              core.setOutput('moderate', 'false');
+              return;
+            }
+            let data;
+            try {
+              ({ data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                ...context.repo,
+                username: author,
+              }));
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.info('PR author has no collaborator permission record.');
+              core.setOutput('moderate', 'true');
+              return;
+            }
+            const normalize = role => ({ maintain: 'maintainer' })[role] || role;
+            const role = normalize(data.role_name || data.permission);
+            const standard = ['admin', 'maintainer', 'write', 'triage', 'read', 'none'];
+            const effectiveRole = standard.includes(role) ? role : normalize(data.permission);
+            core.setOutput('moderate', String(!['admin', 'maintainer', 'write', 'triage'].includes(effectiveRole)));
       - name: Dispatch trusted moderation for the fork pull request
+        if: steps.author.outputs.moderate == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

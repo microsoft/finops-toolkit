@@ -6,6 +6,7 @@ on:
       - '.github/aw/**'
       - '.github/workflows/*.md'
       - '.github/workflows/*.lock.yml'
+      - '.github/workflows/ai-moderator-fork.yml'
       - '.github/workflows/agentic-workflows-tests.yml'
   workflow_dispatch:
 

@@ -81,7 +81,7 @@ At the start of every run (before scanning commits or pull requests), you MUST l
    ```bash
    date -u -d "7 days ago" +%Y-%m-%d
    ```
-2. Because the workspace checkout uses `fetch-depth: 1` (shallow clone), do NOT rely on local `git log` alone. Use the GitHub MCP tools (`search_pull_requests` with `query: "repo:${{ github.repository }} is:pr is:merged merged:>=<cutoff>"`, `list_commits` with `sha: "dev"` and `since: "<cutoff>T00:00:00Z"`, `pull_request_read`, and `get_commit`) to inspect up to 15 recently merged user-facing pull requests and commits on `dev` in `${{ github.repository }}`.
+2. Because the workspace checkout uses `fetch-depth: 1` (shallow clone), do NOT rely on local `git log` alone. Use the GitHub MCP tools (`search_pull_requests` with `query: "repo:${{ github.repository }} is:pr is:merged base:dev merged:>=<cutoff>"`, `list_commits` with `sha: "dev"` and `since: "<cutoff>T00:00:00Z"`, `pull_request_read`, and `get_commit`) to inspect up to 15 recently merged user-facing pull requests and commits on `dev` in `${{ github.repository }}`.
 3. For each merged pull request or commit, identify user-facing changes that affect documentation:
    - **Features added:** New PowerShell cmdlets/parameters, Bicep template parameters, FinOps hubs capabilities, workbooks, Power BI reports, or open-data datasets.
    - **Features modified or deprecated:** Changed defaults, updated deployment steps, renamed parameters, or deprecated options.

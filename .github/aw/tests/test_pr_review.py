@@ -25,6 +25,12 @@ class PrReviewShellPolicyTests(unittest.TestCase):
         for command in ("git:*", "git", "find", "sed"):
             self.assertNotIn(command, permissions)
 
+    def test_docs_activity_search_is_scoped_to_dev(self):
+        source = (WORKFLOWS / "docs-updater.md").read_text(encoding="utf-8")
+        query = re.search(r'`search_pull_requests` with `query: "([^"]+)"', source).group(1)
+        self.assertIn("base:dev", query.split())
+        self.assertIn("is:merged", query.split())
+
 
 if __name__ == "__main__":
     unittest.main()
