@@ -77,6 +77,15 @@ Prices_transform_v1_4()
     let riMeters = prices | where x_SkuPriceType == 'ReservedInstance' | distinct x_SkuMeterId;
     let spMeters = prices | where x_SkuPriceType == 'SavingsPlan' | distinct x_SkuMeterId;
     //
+    // The PricingUnits open data is applied with an array index instead of `lookup`.
+    // A join on the full row set roughly doubles the memory the update policy needs, so large
+    // price sheet files fail to ingest on small clusters with "Engine under memory pressure" (#2475).
+    // make_list() skips null values. The block size goes in as a string so the three lists stay aligned.
+    let pricingUnits = materialize(PricingUnits | summarize tmp_Keys = make_list(x_PricingUnitDescription), tmp_Sizes = make_list(tostring(x_PricingBlockSize)), tmp_Units = make_list(PricingUnit));
+    let pricingUnitKeys = toscalar(pricingUnits | project tmp_Keys);
+    let pricingUnitSizes = toscalar(pricingUnits | project tmp_Sizes);
+    let pricingUnitNames = toscalar(pricingUnits | project tmp_Units);
+    //
     // Copy list/base/contracted prices from on-demand SKUs
     prices
     | where x_SkuPriceType == 'SavingsPlan'
@@ -111,8 +120,10 @@ Prices_transform_v1_4()
     | extend x_CommitmentDiscountNormalizedRatio = real(null)
     //
     // Add PricingUnit and x_PricingBlockSize
-    // TODO: Compare join vs. lookup perf -- | lookup kind=leftouter (PricingUnits) on x_PricingUnitDescription | project-away x_PricingUnitDescription1
-    | lookup kind=leftouter (PricingUnits) on x_PricingUnitDescription
+    | extend tmp_PricingUnitIndex = array_index_of(pricingUnitKeys, x_PricingUnitDescription)
+    | extend x_PricingBlockSize = iff(tmp_PricingUnitIndex >= 0, toreal(pricingUnitSizes[tmp_PricingUnitIndex]), real(null))
+    | extend PricingUnit = iff(tmp_PricingUnitIndex >= 0, tostring(pricingUnitNames[tmp_PricingUnitIndex]), '')
+    | project-away tmp_PricingUnitIndex
     //
     | extend x_EffectiveUnitPrice = iff(x_SkuPriceType == 'SavingsPlan', UnitPrice, real(null))  // Savings plan prices are for the effective price, not the contracted price
     | extend x_EffectiveUnitPriceDiscount = ContractedUnitPrice - x_EffectiveUnitPrice
