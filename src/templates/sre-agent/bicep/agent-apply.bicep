@@ -22,6 +22,9 @@ param recipeArchiveSha256 string
 @allowed(['Native', 'Hub'])
 param costSourceMode string
 
+@description('Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile.')
+param finopsHubClusterUri string = ''
+
 @description('Optional. Forces the script to run again when the value changes. Default = every deployment.')
 param forceUpdateTag string = utcNow()
 
@@ -107,6 +110,10 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       {
         name: 'costSourceMode'
         value: costSourceMode
+      }
+      {
+        name: 'finopsHubClusterUri'
+        value: finopsHubClusterUri
       }
     ]
   }
