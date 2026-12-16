@@ -118,10 +118,10 @@ _Released November 2026_
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
 
-### [Azure SRE Agent](hubs/deploy-sre-agent.md) v16
+### [Azure SRE Agent](sre-agent/deploy-sre-agent.md) v16
 
 - **Added**
-  - Added a unified Azure SRE Agent deployment for Azure Cost Management and FinOps hubs, with a portal deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
+  - Added a unified Azure SRE Agent deployment for Azure Cost Management and FinOps hubs, with a deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
 
 ### [Power BI reports](power-bi/reports.md) v16
 

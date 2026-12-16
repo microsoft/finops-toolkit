@@ -142,8 +142,6 @@
           href: toolkit/hubs/configure-row-level-security.md
         - name: Configure AI agents
           href: toolkit/hubs/configure-ai.md
-        - name: Deploy Azure SRE Agent
-          href: toolkit/hubs/deploy-sre-agent.md
         - name: Configure AI in Copilot Studio
           href: toolkit/hubs/configure-ai-copilot-studio.md
         - name: Configure remote hubs
@@ -228,6 +226,10 @@
           href: toolkit/optimization-engine/reference.md
     - name: Agent plugins
       href: toolkit/agent-plugin/finops-toolkit-agent-plugin-overview.md
+    - name: Azure SRE Agent for FinOps
+      items:
+        - name: Deploy Azure SRE Agent
+          href: toolkit/sre-agent/deploy-sre-agent.md
     - name: PowerShell
       items:
         - name: All commands

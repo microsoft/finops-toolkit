@@ -46,7 +46,7 @@ The template pins the recipe archive and its checksum. The deployment script ver
 
 On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs**. For **FinOps hubs**, select the existing Data Explorer cluster in the selected subscription. The form derives the Hub database URI and the cluster's resource group from your selection. To keep permissions separate, deploy the agent to a different resource group from the hub.
 
-For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/hubs/deploy-sre-agent.md).
+For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/sre-agent/deploy-sre-agent.md).
 
 The Hub profile manages the `finops-hub-kusto` connector so queries use the same database endpoint and identity as the deployment's Viewer grants. Don't override this connector with the `connectors` parameter.
 
