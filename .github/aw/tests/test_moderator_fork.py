@@ -47,7 +47,10 @@ run(context, github, core).then(() => {
         )
 
     def test_bot_authors_are_exempt_without_permission_lookup(self):
-        for author in ("Copilot", "copilot[bot]", "dependabot[bot]"):
+        for author in (
+            "Copilot", "copilot[bot]", "copilot-swe-agent", "copilot-swe-agent[bot]",
+            "@app/copilot-swe-agent", "dependabot[bot]",
+        ):
             with self.subTest(author=author):
                 result = self.check_author(author)
                 self.assertEqual(result.returncode, 0, result.stderr)

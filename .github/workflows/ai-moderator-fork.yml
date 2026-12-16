@@ -19,7 +19,7 @@ jobs:
           script: |
             const author = context.payload.pull_request.user.login;
             const login = author.toLowerCase().replace(/\[bot\]$/, '');
-            if (['copilot', 'dependabot'].includes(login)) {
+            if (['copilot', 'copilot-swe-agent', '@app/copilot-swe-agent', 'dependabot'].includes(login)) {
               core.info('Skipping moderation for an exempt PR author.');
               core.setOutput('moderate', 'false');
               return;
