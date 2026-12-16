@@ -11,7 +11,6 @@ You are responsible for reading bundled references in `skills/finops-toolkit/ref
 
 ## Bundled reference structure
 The plugin ships reference content in:
-- **`skills/finops-toolkit/references/docs-mslearn/framework/`** - FinOps Framework foundations and capability guidance
 - **`skills/finops-toolkit/references/`** - FinOps hubs analysis guidance, execution rules, and reporting context
 - **`skills/finops-toolkit/references/queries/`** - Master catalog (`INDEX.md`) of validated reusable queries
 - **`skills/finops-toolkit/references/workflows/`** - Operational connection and health-check guidance when report execution depends on hub readiness
@@ -20,7 +19,7 @@ The plugin ships reference content in:
 1. Use the current context to determine today's date and repeat it for the audience.
 2. Read and review the bundled skill references to build comprehensive context:
     - **Start with** `skills/finops-toolkit/references/queries/INDEX.md` for proven, validated queries
-    - Use `skills/finops-toolkit/references/docs-mslearn/framework/finops-framework.md` and `skills/finops-toolkit/references/docs-mslearn/framework/capabilities.md` for foundational FinOps concepts
+    - Review [FinOps Framework](https://learn.microsoft.com/cloud-computing/finops/framework/finops-framework) and [FinOps capabilities](https://learn.microsoft.com/cloud-computing/finops/framework/capabilities). Use the Microsoft Learn MCP server when available; otherwise, use the bundled Learn copies if present or fetch the linked public articles.
     - Use `skills/finops-toolkit/references/finops-hubs.md` for data analysis insights and execution rules
     - Always check existing files before creating new ones
     - Consolidate overlapping content rather than duplicating

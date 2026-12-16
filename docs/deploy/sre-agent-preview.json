@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "6864877558481464154"
+      "templateHash": "619426140409527670"
     }
   },
   "parameters": {
@@ -50,7 +50,7 @@
       "type": "array",
       "defaultValue": [],
       "metadata": {
-        "description": "Required. Resource groups the agent is granted access to (read or act, depending on accessLevel)."
+        "description": "Optional. Resource groups the agent can read. The template does not grant write access to these groups."
       }
     },
     "accessLevel": {
@@ -61,7 +61,7 @@
         "Low"
       ],
       "metadata": {
-        "description": "Optional. Low = read-only investigation. High = can take actions on target RGs."
+        "description": "Optional. Low restricts agent capabilities. High permits actions if an administrator has independently granted the required Azure permissions."
       }
     },
     "actionMode": {
@@ -111,7 +111,7 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Optional. Resource ID of an existing UAMI. If provided, skips creating a new one."
+        "description": "Optional. Resource ID of an existing UAMI. Configure its target resource group and deployment group permissions separately."
       }
     },
     "skipRoleAssignments": {
@@ -237,24 +237,26 @@
   "variables": {
     "$fxv#0": "16.0-dev\n",
     "$fxv#1": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-2681959263ce.zip",
-      "sha256": "2681959263ce9e8d90f7ea2efb0e81fb098a100f2f7e94532ba557e29f81639e"
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-v16-preview-recipe-fc5d91bda31f.zip",
+      "sha256": "fc5d91bda31f367936f6da930745052531377afa4662e5b4032e371214e5fc49"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
     "hubResourceGroupName": "[if(and(equals(parameters('costSourceMode'), 'Hub'), or(empty(parameters('finopsHubResourceGroupName')), equals(toLower(parameters('finopsHubResourceGroupName')), toLower(variables('agentResourceGroupName'))))), fail('For the Hub profile, specify a FinOps hub resource group different from the agent resource group.'), parameters('finopsHubResourceGroupName'))]",
+    "hubUriParts": "[split(toLower(parameters('finopsHubClusterUri')), '/')]",
+    "hubHostParts": "[split(coalesce(tryGet(variables('hubUriParts'), 2), ''), '.')]",
+    "hubClusterName": "[variables('hubHostParts')[0]]",
+    "hubClusterRegion": "[coalesce(tryGet(variables('hubHostParts'), 1), '')]",
+    "hubDnsCharacters": "abcdefghijklmnopqrstuvwxyz0123456789-",
+    "hubDnsLabels": "[format('{0}{1}', variables('hubClusterName'), variables('hubClusterRegion'))]",
+    "validHubDns": "[empty(filter(range(0, length(variables('hubDnsLabels'))), lambda('i', not(contains(variables('hubDnsCharacters'), substring(variables('hubDnsLabels'), lambdaVariables('i'), 1))))))]",
+    "expectedHubUri": "[format('https://{0}.{1}.kusto.windows.net/Hub', variables('hubClusterName'), variables('hubClusterRegion'))]",
+    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(and(and(and(not(empty(variables('hubClusterName'))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')))]",
+    "hubConnectors": "[if(not(equals(parameters('costSourceMode'), 'Hub')), parameters('connectors'), if(empty(filter(parameters('connectors'), lambda('connector', equals(toLower(lambdaVariables('connector').name), 'finops-hub-kusto')))), concat(createArray(createObject('name', 'finops-hub-kusto', 'properties', createObject('dataConnectorType', 'Kusto', 'dataSource', variables('hubUri'), 'identity', 'system'))), parameters('connectors')), fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')))]",
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
     "finOpsToolkitVersion": "[trim(variables('$fxv#0'))]",
-    "recipe": "[variables('$fxv#1')]",
-    "finopsHubConnector": {
-      "name": "finops-hub-kusto",
-      "properties": {
-        "dataConnectorType": "Kusto",
-        "dataSource": "[parameters('finopsHubClusterUri')]",
-        "identity": "system"
-      }
-    }
+    "recipe": "[variables('$fxv#1')]"
   },
   "resources": [
     {
@@ -355,7 +357,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "4255341667607548590"
+              "templateHash": "3532230516116994417"
             }
           },
           "parameters": {
@@ -413,7 +415,7 @@
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Optional. Resource ID of an existing User-Assigned Managed Identity. If provided, skips creating a new one."
+                "description": "Optional. Resource ID of an existing User-Assigned Managed Identity with preconfigured permissions."
               }
             },
             "existingAgentAppInsightsId": {
@@ -614,10 +616,7 @@
                 },
                 "mode": "Incremental",
                 "parameters": {
-                  "principalId": "[if(empty(parameters('existingManagedIdentityId')), createObject('value', reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), '2024-11-30').principalId), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingManagedIdentityId'), '/')[2], split(parameters('existingManagedIdentityId'), '/')[4]), 'Microsoft.ManagedIdentity/userAssignedIdentities', last(split(parameters('existingManagedIdentityId'), '/'))), '2024-11-30').principalId))]",
-                  "accessLevel": {
-                    "value": "[parameters('accessLevel')]"
-                  }
+                  "principalId": "[if(empty(parameters('existingManagedIdentityId')), createObject('value', reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), '2024-11-30').principalId), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingManagedIdentityId'), '/')[2], split(parameters('existingManagedIdentityId'), '/')[4]), 'Microsoft.ManagedIdentity/userAssignedIdentities', last(split(parameters('existingManagedIdentityId'), '/'))), '2024-11-30').principalId))]"
                 },
                 "template": {
                   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -626,19 +625,12 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.49.2.45890",
-                      "templateHash": "10567931726508330020"
+                      "templateHash": "15853296688431842063"
                     }
                   },
                   "parameters": {
                     "principalId": {
                       "type": "string"
-                    },
-                    "accessLevel": {
-                      "type": "string",
-                      "allowedValues": [
-                        "High",
-                        "Low"
-                      ]
                     }
                   },
                   "resources": [
@@ -658,17 +650,6 @@
                       "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
                       "properties": {
                         "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
-                        "principalId": "[parameters('principalId')]",
-                        "principalType": "ServicePrincipal"
-                      }
-                    },
-                    {
-                      "condition": "[equals(parameters('accessLevel'), 'High')]",
-                      "type": "Microsoft.Authorization/roleAssignments",
-                      "apiVersion": "2022-04-01",
-                      "name": "[guid(resourceGroup().id, parameters('principalId'), 'b24988ac-6180-42a0-ab88-20f7382dd24c')]",
-                      "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }
@@ -699,9 +680,6 @@
                 "parameters": {
                   "principalId": {
                     "value": "[reference(resourceId('Microsoft.App/agents', parameters('agentName')), '2026-07-01', 'full').identity.principalId]"
-                  },
-                  "accessLevel": {
-                    "value": "[parameters('accessLevel')]"
                   }
                 },
                 "template": {
@@ -711,19 +689,12 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.49.2.45890",
-                      "templateHash": "10567931726508330020"
+                      "templateHash": "15853296688431842063"
                     }
                   },
                   "parameters": {
                     "principalId": {
                       "type": "string"
-                    },
-                    "accessLevel": {
-                      "type": "string",
-                      "allowedValues": [
-                        "High",
-                        "Low"
-                      ]
                     }
                   },
                   "resources": [
@@ -743,17 +714,6 @@
                       "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
                       "properties": {
                         "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
-                        "principalId": "[parameters('principalId')]",
-                        "principalType": "ServicePrincipal"
-                      }
-                    },
-                    {
-                      "condition": "[equals(parameters('accessLevel'), 'High')]",
-                      "type": "Microsoft.Authorization/roleAssignments",
-                      "apiVersion": "2022-04-01",
-                      "name": "[guid(resourceGroup().id, parameters('principalId'), 'b24988ac-6180-42a0-ab88-20f7382dd24c')]",
-                      "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }
@@ -805,7 +765,7 @@
             "value": "[parameters('agentName')]"
           },
           "connectors": {
-            "value": "[concat(if(equals(parameters('costSourceMode'), 'Hub'), createArray(variables('finopsHubConnector')), createArray()), parameters('connectors'))]"
+            "value": "[variables('hubConnectors')]"
           },
           "enableAppInsightsConnector": {
             "value": "[parameters('enableAppInsightsConnector')]"
@@ -915,7 +875,7 @@
         "mode": "Incremental",
         "parameters": {
           "clusterName": {
-            "value": "[split(split(parameters('finopsHubClusterUri'), '/')[2], '.')[0]]"
+            "value": "[split(split(variables('hubUri'), '/')[2], '.')[0]]"
           },
           "principalId": {
             "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"

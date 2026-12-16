@@ -13,7 +13,9 @@ All KQL queries are located in `references/queries/`:
 | **Catalog** | `references/queries/catalog/*.kql` | Actual query files to execute |
 | **Schema** | `references/queries/finops-hub-database-guide.md` | Database schema and column definitions |
 
-**To execute a query:**
+**In Azure SRE Agent**, use the matching deployed Kusto tool and the configured `finops-hub-kusto` connection. The following MCP instructions apply to CLI and marketplace environments.
+
+**To execute a query with MCP:**
 1. Read the .kql file from `references/queries/catalog/[name].kql`
 2. Substitute parameters (startDate, endDate, N, etc.)
 3. Get environment config from `.ftk/environments.local.md` (cluster-uri, tenant, subscription, resource-group)

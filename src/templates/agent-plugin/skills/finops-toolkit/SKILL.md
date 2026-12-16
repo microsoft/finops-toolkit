@@ -61,9 +61,9 @@ Columns prefixed with `x_` are toolkit enrichments added during ingestion (e.g.,
 - Always include `tenant` — cross-tenant (B2B) scenarios fail without it
 - Always include `subscription` — required by the MCP tool contract
 
-Environment settings are read from `.ftk/environments.local.md` at the project root. Use the `default` environment unless the user specifies one. See `references/settings-format.md` for the file format.
+In Azure SRE Agent, use the deployed FinOps Hub Kusto tools with the configured `finops-hub-kusto` connector. Don't create another connector or request a new credential to run a Hub query.
 
-Use the `azure-mcp-server` tool with command `kusto_query` for all live Hub queries.
+In CLI and marketplace environments, read `.ftk/environments.local.md` at the project root. Use the `default` environment unless the user specifies one. See `references/settings-format.md` for the file format. Use the `azure-mcp-server` tool with command `kusto_query`:
 
 ```json
 {

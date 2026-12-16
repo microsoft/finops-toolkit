@@ -17,7 +17,7 @@ param defaultModelProvider string = 'MicrosoftFoundry'
 param defaultModelName string = 'Automatic'
 param tags object = {}
 
-@description('Optional. Resource ID of an existing User-Assigned Managed Identity. If provided, skips creating a new one.')
+@description('Optional. Resource ID of an existing User-Assigned Managed Identity with preconfigured permissions.')
 param existingManagedIdentityId string = ''
 
 @description('Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one.')
@@ -99,7 +99,6 @@ module targetRbac 'role-assignments-target.bicep' = [for (rg, i) in targetResour
   scope: resourceGroup(subscriptionId, rg)
   params: {
     principalId: effectivePrincipalId
-    accessLevel: accessLevel
   }
 }]
 
@@ -165,14 +164,13 @@ resource sreAgent 'Microsoft.App/agents@2026-07-01' = {
 
 // ── RBAC for system-assigned identity on target RGs ──
 // The agent uses system MI for connector queries (App Insights, Log Analytics).
-// Same roles as UAMI: Reader + Log Analytics Reader + Contributor (if High).
+// Same read roles as the user-assigned identity.
 
 module targetRbacSystemMi 'role-assignments-target.bicep' = [for (rg, i) in targetResourceGroups: if (!skipRoleAssignments) {
   name: 'rbac-smi-${i}-${uniqueString(deployment().name)}'
   scope: resourceGroup(subscriptionId, rg)
   params: {
     principalId: sreAgent.identity.principalId
-    accessLevel: accessLevel
   }
 }]
 

@@ -236,6 +236,37 @@ dataplane_json() {
   printf '%s\n' "$result" | sed '$d'
 }
 
+if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
+  # Profile-specific schedules and access aren't removed by incremental deployments.
+  connectors=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=2026-07-01" -o json)
+  profile_conflict=$(jq -er --arg mode "$costSourceMode" '
+    if (.value | type) != "array" or (.nextLink // "") != "" then
+      error("Could not verify the full list of existing connectors.")
+    else
+      [.value[].name | ascii_downcase] |
+      if $mode == "Native" then
+        any(.[]; . == "finops-hub-kusto" or . == "finops-hubs-teams")
+      else
+        any(.[]; . == "cost-management-teams")
+      end | tostring
+    end
+  ' <<< "$connectors")
+  if [[ "$profile_conflict" == false && "$costSourceMode" == Native && "$DP_TOKEN_AVAILABLE" == true ]]; then
+    existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
+    profile_conflict=$(jq -er '
+      if (.value | type) != "array" or (.nextLink // "") != "" then
+        error("Could not verify the full list of existing scheduled tasks.")
+      else
+        any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") | tostring
+      end
+    ' <<< "$existing_tasks")
+  fi
+  if [[ "$profile_conflict" == true ]]; then
+    echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
+    exit 1
+  fi
+fi
+
 custom_instructions=$(jq -c '.customInstructions | select(type == "string") | {instructions: .}' "$FILE")
 if [[ -n "$custom_instructions" ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == true ]]; then
@@ -516,15 +547,34 @@ if [[ "$count" -gt 0 ]]; then
     for i in $(seq 0 $((count - 1))); do
       name=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
       spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
+      task_name=$(printf '%s' "$name" | jq -sRr @uri)
+      existing_task=$(curl -sS -w "\n%{http_code}" \
+        "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}" \
+        -H "Authorization: Bearer $(_dp_token)")
+      task_code=$(printf '%s\n' "$existing_task" | tail -1)
+      task_status=""
+      case "$task_code" in
+        200)
+          if ! task_status=$(printf '%s\n' "$existing_task" | sed '$d' | jq -er '
+            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
+            echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
+            exit 1
+          fi
+          ;;
+        404) ;;
+        *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
+      esac
       # Normalize field names
-      props=$(jq -c --arg n "$name" '{
+      props=$(jq -c --arg n "$name" --arg status "$task_status" '{
         name: (.name // ""),
         description: (.description // ""),
         cronExpression: (.schedule // .cronExpression // ""),
         agentPrompt: (.prompt // .agentPrompt // ""),
         agent: (.handlingAgent // .agent // ""),
         agentMode: (.mode // .agentMode // "Review"),
-        status: (if (.enabled // ($n == "HubsHealthCheck")) then "Active" else "Paused" end)
+        status: (if $status != "" then $status
+                 elif (if has("enabled") then .enabled == true else $n == "HubsHealthCheck" end) then "Active"
+                 else "Paused" end)
       }' <<< "$spec")
       dataplane_put_extended "scheduledtasks" "$name" "ScheduledTask" "[]" "$props"
     done
@@ -815,35 +865,62 @@ fi
 # 4f-2. toolPermissions — data-plane PUT /api/v2/agent/settings/global
 # Body: { permissions: { allow: [...], ask: [...], deny: [...] } }
 # Requires If-Match header (optimistic concurrency) — GET first to get etag.
-# If no global-settings doc exists yet (bootstrap), use If-Match: *
+# If no global-settings document exists yet, create it conditionally.
 tp_has=$(jq 'has("toolPermissions") and (.toolPermissions | length > 0)' "$FILE")
 if [[ "$tp_has" == "true" ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
     echo "toolPermissions: configuring"
     TOKEN=$(_dp_token)
     # GET current to capture etag
-    tp_resp=$(curl -sS -D- -o /tmp/tp_body.json "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
-      -H "Authorization: Bearer ${TOKEN}" 2>/dev/null)
-    tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p' | head -1 || true)
-    if [[ -z "$tp_etag" ]]; then
-      tp_etag="*"  # bootstrap: no doc exists yet
+    tp_file=$(mktemp)
+    if ! tp_resp=$(curl -sS -w "\n%{http_code}" -D- -o "$tp_file" \
+      "${AGENT_ENDPOINT}/api/v2/agent/settings/global" -H "Authorization: Bearer ${TOKEN}"); then
+      rm -f "$tp_file"
+      exit 1
     fi
-    # Build body
-    tp_body=$(jq -c '{permissions: .toolPermissions}' "$FILE")
+    tp_get_code=$(printf '%s\n' "$tp_resp" | tail -1)
+    case "$tp_get_code" in
+      200)
+        tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
+        if [[ -z "$tp_etag" ]]; then
+          rm -f "$tp_file"
+          echo "FAILED — Global settings did not return an ETag. Existing tool permissions were not changed." >&2
+          exit 1
+        fi
+        tp_condition="If-Match: ${tp_etag}"
+        ;;
+      404) tp_condition="If-None-Match: *"; printf '%s\n' '{}' > "$tp_file" ;;
+      *) rm -f "$tp_file"; echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2; exit 1 ;;
+    esac
+    if ! tp_body=$(jq -ce --arg code "$tp_get_code" --slurpfile current "$tp_file" '
+      .toolPermissions as $recipe
+      | ($current[0].properties // $current[0]) as $settings
+      | ($settings.permissions // {}) as $existing
+      | (($existing.deny // []) + ($recipe.deny // []) | unique) as $deny
+      | (($existing.ask // []) + ($recipe.ask // []) | unique | . - $deny) as $ask
+      | $settings + {permissions: ($existing + {
+          deny: $deny,
+          ask: $ask,
+          allow: (if $code == "404" then ($recipe.allow // []) else ($existing.allow // []) end | unique | . - $deny - $ask)
+        })}
+    ' "$FILE"); then
+      rm -f "$tp_file"
+      echo "FAILED — Could not merge existing tool permissions." >&2
+      exit 1
+    fi
+    rm -f "$tp_file"
     tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
       -H "Authorization: Bearer ${TOKEN}" \
       -H "Content-Type: application/json" \
-      -H "If-Match: ${tp_etag}" \
+      -H "$tp_condition" \
       --data "$tp_body" 2>&1)
     tp_code=$(echo "$tp_result" | tail -1)
     if [[ "$tp_code" =~ ^2 ]]; then
       echo "  ok toolPermissions"
     else
-      rm -f /tmp/tp_body.json
       echo "  FAILED — PUT settings/global (HTTP ${tp_code})" >&2
       exit 1
     fi
-    rm -f /tmp/tp_body.json
   else
     echo "toolPermissions — ⚠ skipped (no data-plane token)"
     DP_SKIPPED_ITEMS+=("toolPermissions")

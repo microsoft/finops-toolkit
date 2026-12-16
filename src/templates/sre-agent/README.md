@@ -48,6 +48,8 @@ On the **Basics** tab, use Azure's **Resource group** picker to select or create
 
 For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/hubs/deploy-sre-agent.md).
 
+The Hub profile manages the `finops-hub-kusto` connector so queries use the same database endpoint and identity as the deployment's Viewer grants. Don't override this connector with the `connectors` parameter.
+
 ## Profiles
 
 | Profile | Cost data source | Hub inputs | Kusto access |
@@ -64,6 +66,10 @@ Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/Mic
 ## Automation state
 
 Scheduled automations are disabled by default. `HubsHealthCheck` remains enabled in the Hub profile. Enable other automations explicitly after reviewing their permissions, schedules, and delivery behavior.
+
+On redeployment, existing schedules retain their active or paused state, and tool approval and denial rules are preserved. Deploy a new agent to change cost source profiles. The setup script rejects a switch when it detects the other profile's connectors or the existing Hub health schedule. If deployment fails, review the Azure deployment record for resources that ARM created before recipe setup.
+
+The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
 The template doesn't grant subscription or billing-scope access. Before enabling a `Native` schedule, grant the required roles to the identity used by its tools. The Azure Resource Manager MCP connector uses the system-assigned identity (`agentPrincipalId`). Custom Python tools run in the agent sandbox. Their Azure access uses the user-assigned managed identity (`managedIdentityId`); grant roles there only when a schedule needs that tool path:
 
@@ -90,7 +96,7 @@ az role assignment delete --ids <applyRoleAssignmentIds>
 az identity delete --ids <applyIdentityId>
 ```
 
-Re-running the template recreates the apply identity and role assignments automatically if needed later.
+Rerunning the template recreates the apply identity and role assignments automatically if needed later.
 
 ## Main parameters
 
@@ -101,6 +107,7 @@ Re-running the template recreates the apply identity and role assignments automa
 | `targetResourceGroups` | No | Resource groups the agent can observe |
 | `finopsHubClusterUri` | Hub only | FinOps hub Data Explorer database URI ending in `/Hub` |
 | `finopsHubResourceGroupName` | Hub only | Resource group containing the Data Explorer cluster |
+| `existingManagedIdentityId` | No | Use an existing user-assigned managed identity. Set up its target group and deployment group permissions separately. |
 | `skipRoleAssignments` | No | Skips role assignments for the deployer and runtime identities, including Hub database grants. Use only if that access is already configured. The setup identity still receives its deployment-time roles. |
 | `defaultModelProvider` | No | `MicrosoftFoundry` or `Anthropic` |
 | `defaultModelName` | No | Model name; defaults to `Automatic` |
