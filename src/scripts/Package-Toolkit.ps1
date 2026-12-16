@@ -265,8 +265,8 @@ if ($CopyFiles -or $Build -or $Preview -or -not ($OpenPBI -or $ZipPBI))
     # Package templates
     $templates = Copy-TemplateFiles
 
-    # Rebuild release archives (the ZIP cleanup above removes them) and keep pins current
-    & "$PSScriptRoot/Build-Archives.ps1" -Template $Template -OutDir $relDir | ForEach-Object { Write-Host "✅ $($_.Name)" }
+    # Rebuild release archives (the ZIP cleanup above removes them); fail if pins are stale since templates are already compiled
+    & "$PSScriptRoot/Build-Archives.ps1" -Template $Template -OutDir $relDir -Check | ForEach-Object { Write-Host "✅ $($_.Name)" }
     Write-Host "✅ $($templates.Count) template$(if ($templates.Count -ne 1) { 's' })"
     Write-Host "ℹ️ Deployment files updated... Please commit the changes manually..."
 
