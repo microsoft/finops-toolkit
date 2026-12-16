@@ -53,6 +53,8 @@ steps:
         echo "no_files=true" >> $GITHUB_OUTPUT
         exit 0
       fi
+
+      python3 .github/aw/tests/test_link_checker.py
       
       # Extract all links from markdown files
       echo "## Links Found" >> /tmp/gh-aw/agent/link-check-results.md
@@ -62,6 +64,9 @@ steps:
       # mask matched Markdown link spans, and then extract bare HTTP(S) URLs.
       find docs docs-mslearn docs-wiki README.md -type f -name "*.md" -print0 2>/dev/null | python3 -c '
       import re, sys
+
+      def is_templated(url):
+          return bool(re.search(r"<[^<>\s]*(?:>|$)|\{[^{}]*(?:\}|$)|%3c[^%]*(?:%3e|$)|%7b[^%]*(?:%7d|$)", url, re.IGNORECASE))
 
       def extract_urls(text):
           urls = []
@@ -85,7 +90,7 @@ steps:
                       url = text[j + 1:end_angle].strip()
                       close_paren = text.find(")", end_angle + 1)
                       if close_paren != -1:
-                          if url.startswith(("http://", "https://")):
+                          if url.startswith(("http://", "https://")) and not is_templated(url):
                               urls.append(url)
                           spans_to_mask.append((idx, close_paren + 1))
                           i = close_paren + 1
@@ -111,7 +116,7 @@ steps:
                       depth += 1
                   m += 1
               if m < n and text[m] == ")":
-                  if url.startswith(("http://", "https://")):
+                  if url.startswith(("http://", "https://")) and not is_templated(url):
                       urls.append(url)
                   spans_to_mask.append((idx, m + 1))
                   i = m + 1
@@ -120,7 +125,8 @@ steps:
 
           # Match reference-style link definitions: [label]: url "optional title"
           for m in re.finditer(r"(?m)^\s*\[[^\]]+\]:\s*<?(https?://[^\s>\"\x27]+)>?", text):
-              urls.append(m.group(1))
+              if not is_templated(m.group(1)):
+                  urls.append(m.group(1))
               spans_to_mask.append((m.start(1), m.end(1)))
 
           chars = list(text)
@@ -129,8 +135,10 @@ steps:
                   chars[p] = " "
           masked = "".join(chars)
 
-          for m in re.finditer(r"https?://[^\s<>\"`\]]+", masked):
+          for m in re.finditer(r"https?://(?:<[^<>\s]+>|[^\s<>\"`\]])+", masked):
               raw = m.group(0)
+              if is_templated(raw):
+                  continue
               while raw:
                   if raw[-1] in ".,;:!?\x27":
                       raw = raw[:-1]
@@ -219,11 +227,16 @@ safe-outputs:
     draft: true
     max: 1
     allowed-files:
+      - "docs/*.md"
       - "docs/**/*.md"
+      - "docs-mslearn/*.md"
       - "docs-mslearn/**/*.md"
+      - "docs-wiki/*.md"
       - "docs-wiki/**/*.md"
       - "README.md"
-    protected-files: fallback-to-issue
+    protected-files:
+      policy: fallback-to-issue
+      exclude: ["/README.md"]
     if-no-changes: "warn"
   noop:
 source: githubnext/agentics/workflows/link-checker.md@b4e175bab6674279e0fe158f7dc877b77bc9d92f

@@ -13,18 +13,28 @@ on:
     lock-for-agent: true
   pull_request:
     types: [opened]
-    forks: "*"
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Fork pull request number supplied by the trusted bridge"
+        required: true
+        type: string
   skip-roles: [admin, maintainer, write, triage]
-  skip-bots: [github-actions, copilot, dependabot]
+  skip-bots: [copilot, dependabot]
+
+if: github.event_name == 'workflow_dispatch' || github.actor != 'github-actions[bot]'
 
 # # This workflow runs often, so you can use a small model to keep costs down.
 # engine:
 #   model: small
 
 concurrency:
-  group: "gh-aw-ai-moderator-${{ github.event.issue.number || github.event.pull_request.number }}"
-  job-discriminator: "${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}"
+  group: "gh-aw-ai-moderator-${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}"
+  job-discriminator: "${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}"
   cancel-in-progress: false
+  queue: max
+
+checkout: false
 
 tools:
   bash: ["cat", "ls", "find", "grep", "head", "tail", "wc"]
@@ -43,7 +53,7 @@ safe-outputs:
   add-labels:
     allowed: ["Moderation: Spam", "Moderation: Link spam", "Moderation: AI-generated", "Moderation: AI-inspected", "Needs: Attention 👋"]
     create-if-missing: true
-    target: "*"
+    target: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pr_number || 'triggering' }}"
   hide-comment:
     max: 5
     allowed-reasons: [spam]
@@ -60,7 +70,7 @@ You are an AI-powered moderation system that automatically detects spam, link sp
 
 1. Use the GitHub MCP server tools to fetch the original context (see github context), unsanitized content directly from GitHub API
 2. Do NOT use the pre-sanitized text from the activation job - fetch fresh content to analyze the original user input
-3. **For Pull Requests**: Use `pull_request_read` with method `get_diff` to fetch the PR diff and analyze the changes for spam patterns
+3. **For Pull Requests**: Use `pull_request_read` with method `get_diff` to fetch the PR diff and analyze the changes for spam patterns. For a `workflow_dispatch` run, use the `pr_number` input; never check out or execute fork code.
 
 ## Detection Tasks
 
@@ -119,7 +129,7 @@ Based on your analysis:
    - If AI-generated content is detected, use the `add-labels` safe output to add the `Moderation: AI-generated` label to the issue
    - Multiple labels can be added if multiple types are detected
    - **If no warnings or issues are found** and the content appears legitimate and on-topic, use the `add-labels` safe output to add the `Moderation: AI-inspected` label to indicate the issue has been reviewed and no threats were found
-   - **If workflow_dispatch** was used, ensure the labels are applied to the correct issue/PR as specified in the input URL when calling `add-labels`
+   - The safe output is fixed to the triggering issue or parent of a comment. Manual runs are fixed to the supplied PR number; never provide another target.
 
 2. **For Comments** (when comment ID is present):
    - If any type of spam, link spam, or AI-generated spam is detected:

@@ -42,11 +42,16 @@ safe-outputs:
     draft: true
     max: 1
     allowed-files:
+      - "docs/*.md"
       - "docs/**/*.md"
+      - "docs-mslearn/*.md"
       - "docs-mslearn/**/*.md"
+      - "docs-wiki/*.md"
       - "docs-wiki/**/*.md"
       - "README.md"
-    protected-files: fallback-to-issue
+    protected-files:
+      policy: fallback-to-issue
+      exclude: ["/README.md"]
     if-no-changes: "warn"
   noop:
 source: githubnext/agentics/workflows/doc-updater.md@b4e175bab6674279e0fe158f7dc877b77bc9d92f

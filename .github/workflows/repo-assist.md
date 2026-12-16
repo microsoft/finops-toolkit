@@ -76,6 +76,7 @@ steps:
 
       untriaged = []
       bugs = []
+      additional_bugs = []
       for issue in issues_sorted:
           label_names = [l.get('name', '') for l in issue.get('labels', [])]
           issue_type = (issue.get('issueType') or {}).get('name')
@@ -99,8 +100,11 @@ steps:
           }
           if needs_triage and len(untriaged) < 15:
               untriaged.append(summary)
-          if issue_type == 'Bug' and len(bugs) < 15:
-              bugs.append(summary)
+          if issue_type == 'Bug':
+              if len(bugs) < 15:
+                  bugs.append(summary)
+              else:
+                  additional_bugs.append(summary)
 
       assistant_prs = [
           {
@@ -119,6 +123,7 @@ steps:
           'totalOpenPrsSampled': len(prs),
           'untriagedQueue': untriaged,
           'bugQueue': bugs,
+          'additionalBugQueue': additional_bugs,
           'openAssistantPrs': assistant_prs,
       }
       with open('/tmp/gh-aw/agent/repo-assist-snapshot.json', 'w') as out:
@@ -191,7 +196,9 @@ safe-outputs:
       - "docs-mslearn/**"
       - "docs-wiki/**"
       - "README.md"
-    protected-files: fallback-to-issue
+    protected-files:
+      policy: fallback-to-issue
+      exclude: ["/README.md"]
     if-no-changes: "warn"
   noop:
 ---
@@ -253,7 +260,7 @@ Inspect the oldest unprocessed items in `untriagedQueue`:
 
 ## Step 3: Fix Reproducible Bugs (Up to 1 PR per run)
 
-Inspect `bugQueue` (and any newly triaged bugs from Step 2) for a self-contained, reproducible bug:
+Inspect `bugQueue` (and any newly triaged bugs from Step 2) for a self-contained, reproducible bug. If all candidates are skipped, continue through `additionalBugQueue`; if that is also exhausted, fetch additional native bug issues with `gh issue list --state open --search "type:Bug" --limit 100 --json number,title,issueType,updatedAt` and skip already-checked issues:
 
 1. **Pre-flight checks**:
    - Skip issues already recorded in `attempted_fixes` unless new human feedback arrived.

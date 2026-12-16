@@ -1,0 +1,73 @@
+import re
+import textwrap
+import unittest
+from pathlib import Path
+
+
+WORKFLOW = Path(__file__).resolve().parents[2] / "workflows" / "link-checker.md"
+
+
+class LinkCheckerExtractionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        script = source.split("      import re, sys\n", 1)[1].split(
+            "\n      files = ", 1
+        )[0]
+        namespace = {"re": re}
+        exec(compile(textwrap.dedent(script), str(WORKFLOW), "exec"), namespace)
+        cls.extract_urls = staticmethod(namespace["extract_urls"])
+
+    def test_bare_documentation_placeholders_are_not_truncated(self):
+        text = (
+            "https://aka.ms/ftk/<report-name-no-spaces>\n"
+            "https://{your-username}.github.io/finops-toolkit\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [])
+
+    def test_markdown_and_reference_placeholders_are_not_readded_as_bare_urls(self):
+        text = (
+            "[name](https://aka.ms/ftk/<report-name-no-spaces>)\n"
+            "[host](https://{your-username}.github.io/finops-toolkit)\n"
+            "[ref]: https://aka.ms/ftk/<report-name-no-spaces>\n"
+            "[ref2]: https://{your-username}.github.io/finops-toolkit\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [])
+
+    def test_valid_autolinks_and_markdown_destinations_remain_unchanged(self):
+        text = (
+            "<https://learn.microsoft.com/azure>\n"
+            "[page](https://example.org/path_(part))\n"
+            "[ref]: https://example.org/reference \"title\"\n"
+            "https://example.org/bare.\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [
+            "https://example.org/path_(part)",
+            "https://example.org/reference",
+            "https://learn.microsoft.com/azure",
+            "https://example.org/bare",
+        ])
+
+    def test_encoded_placeholders_are_skipped(self):
+        text = (
+            "https://example.org/%7Bplaceholder%7D\n"
+            "https://example.org/%3Cplaceholder%3E\n"
+        )
+
+        self.assertEqual(self.extract_urls(text), [])
+
+    def test_documentation_patch_policies_cover_root_files(self):
+        for name in ("link-checker", "docs-updater"):
+            with self.subTest(name=name):
+                workflow = WORKFLOW.with_name(f"{name}.md").read_text(encoding="utf-8")
+                for directory in ("docs", "docs-mslearn", "docs-wiki"):
+                    self.assertIn(f'      - "{directory}/*.md"', workflow)
+                    self.assertIn(f'      - "{directory}/**/*.md"', workflow)
+                self.assertIn('      exclude: ["/README.md"]', workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -82,6 +82,24 @@ class RepoAssistSnapshotTests(unittest.TestCase):
 
         self.assertEqual([item["hasMaintainerComment"] for item in snapshot["bugQueue"]], [True, False])
 
+    def test_additional_bugs_are_available_after_the_initial_queue(self):
+        snapshot = self.snapshot([
+            issue(number, "Bug", ["Tool: FinOps hubs"])
+            for number in range(1, 19)
+        ])
+
+        self.assertEqual([item["number"] for item in snapshot["bugQueue"]], list(range(1, 16)))
+        self.assertEqual([item["number"] for item in snapshot["additionalBugQueue"]], [16, 17, 18])
+
+    def test_non_bugs_do_not_displace_additional_bug_candidates(self):
+        snapshot = self.snapshot([
+            issue(1, "Feature", ["Tool: FinOps hubs"]),
+            *(issue(number, "Bug", ["Tool: FinOps hubs"]) for number in range(2, 18)),
+        ])
+
+        self.assertEqual(len(snapshot["bugQueue"]), 15)
+        self.assertEqual([item["number"] for item in snapshot["additionalBugQueue"]], [17])
+
 
 if __name__ == "__main__":
     unittest.main()
