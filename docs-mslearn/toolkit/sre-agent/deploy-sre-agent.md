@@ -51,17 +51,27 @@ For command-line deployments, see the [Azure CLI deployment instructions](https:
    - For **Azure Cost Management**, compare costs for a recent complete period in an authorized scope.
    - For **FinOps hubs**, request a recent cost trend and confirm the evidence came from the Hub database.
 
-## Grant roles before enabling Native schedules
+## Grant roles before enabling scheduled automations
 
-The deployment doesn't grant subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) scheduled automations are disabled by default so they don't fail without that access.
+The deployment doesn't grant subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) schedules and 18 of the 19 **FinOps hubs** (`Hub`) schedules are disabled by default so they don't fail without that access. (`HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during `Hub` deployment.)
 
-Before enabling a Native schedule, grant the least-privilege roles required by its tools on each target subscription or billing scope. The Azure Resource Manager MCP connector uses the system-assigned identity (`agentPrincipalId`). For a custom Python tool, check the identity configured for its sandbox authentication before assigning roles.
+Before enabling a paused schedule, grant the least-privilege roles required by its tools on each target subscription, management group, or billing scope:
 
-| Native schedules | Required read roles | Optional write roles |
+- **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
+- **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`). When assigning roles in the Azure portal, select this managed identity; for CLI or billing-scope assignments, use its object (principal) ID. See [Agent identity in Azure SRE Agent](/azure/sre-agent/agent-identity).
+
+| Schedules | Required read roles | Optional write roles |
 | --- | --- | --- |
-| `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Cost Management Reader** on target subscriptions or billing scopes, plus **Reader** on target subscriptions | **Cost Management Contributor** on target scopes to create budgets or anomaly alerts |
-| `CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast` | **Reader** on target subscriptions, plus **Cost Management Reader** for schedules that review commitment utilization and recommendations | — |
+| `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Reader** on target subscriptions. In **Azure Cost Management** (`Native`), or when using `benefit-recommendations` in either profile, also grant **Cost Management Reader** on target subscriptions or management groups (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for MCA, or **EnrollmentReader**/**DepartmentReader** for EA). | **Cost Management Contributor** on target subscriptions or resource groups to create budgets or anomaly alerts |
+| `CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast` | **Reader** on target subscriptions, plus **Cost Management Reader** (or the MCA/EA billing reader role for billing-scope queries) for schedules that review commitment utilization and recommendations (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`) | — |
+| `MonitoringScopeValidation` (`Hub` only) | **Reader** on target subscriptions (in addition to the `Viewer` access on `Hub` and `Ingestion` granted during deployment) | — |
 | `AdvisorSuppressionReview` | **Reader** on target subscriptions | **Advisor Contributor** (or **Contributor**) on target scopes to suppress recommendations |
+
+To assign roles after deployment, make sure you have the required assignment permissions at each target scope and follow the Azure guidance:
+
+- **Subscriptions and management groups**: Requires **Role Based Access Control Administrator**, **User Access Administrator**, or **Owner** on the target scope. See [Assign Azure roles using the Azure portal](/azure/role-based-access-control/role-assignments-portal) or [Assign Azure roles using Azure CLI](/azure/role-based-access-control/role-assignments-cli).
+- **Microsoft Customer Agreement (MCA) billing scopes**: Requires **Owner** on the billing account, billing profile, or invoice section. See [Manage billing roles in the Azure portal](/azure/cost-management-billing/manage/understand-mca-roles#manage-billing-roles-in-the-azure-portal).
+- **Enterprise Agreement (EA) billing scopes**: Requires **Enrollment writer** (or **Department writer** for department scope) permissions. See [Assign Enterprise Agreement roles to service principals](/azure/cost-management-billing/manage/assign-roles-azure-service-principals).
 
 ## Remove the deployment script identity
 
