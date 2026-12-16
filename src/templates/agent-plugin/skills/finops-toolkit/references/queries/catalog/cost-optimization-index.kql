@@ -48,22 +48,23 @@ let recommendations = materialize(
         tostring(ResourceId), tostring(x_RecommendationId),
         iff(isnotempty(tostring(x_RecommendationDetails.SkuSize)), strcat(tostring(SubAccountId), '|', Scope, '|', tostring(x_RecommendationDetails.SkuSize), '|', Region), ''))
 );
+let uniqueWorkloads = toscalar(recommendations | where isnotempty(Workload) | distinct Workload | count);
 let opportunity = toscalar(
     recommendations
     | summarize Rows = count(), SavingsRows = countif(isnotnull(Savings)),
         ComparableRows = countif(isnotempty(Workload) and isnotempty(Term) and isnotempty(Lookback) and isnotempty(Scope)),
-        UniqueWorkloads = dcountif(Workload, isnotempty(Workload)),
-        DistinctTerms = dcountif(Term, isnotempty(Term)), DistinctLookbacks = dcountif(Lookback, isnotempty(Lookback)),
-        DistinctScopes = dcountif(Scope, isnotempty(Scope)),
+        DistinctTerms = array_length(make_set_if(Term, isnotempty(Term), 2)),
+        DistinctLookbacks = array_length(make_set_if(Lookback, isnotempty(Lookback), 2)),
+        DistinctScopes = array_length(make_set_if(Scope, isnotempty(Scope), 2)),
         Savings = sum(Savings)
     | extend Available = Rows > 0 and SavingsRows == Rows and ComparableRows == Rows
-        and UniqueWorkloads == Rows and DistinctTerms == 1 and DistinctLookbacks == 1 and DistinctScopes == 1
+        and uniqueWorkloads == Rows and DistinctTerms == 1 and DistinctLookbacks == 1 and DistinctScopes == 1
     | project pack('available', Available, 'savings', iff(Available, Savings, real(null)))
 );
 let costs = materialize(Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))
-| summarize TotalCost = todouble(sum(EffectiveCost)), CostCurrencies = dcountif(BillingCurrency, isnotempty(BillingCurrency)),
+| summarize TotalCost = todouble(sum(EffectiveCost)), CostCurrencies = array_length(make_set_if(BillingCurrency, isnotempty(BillingCurrency), 2)),
     MissingCurrencies = countif(isempty(BillingCurrency)));
 costs
 | extend ReportingCurrencyScope = 'HubWide'

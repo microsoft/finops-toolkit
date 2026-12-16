@@ -23,10 +23,11 @@ let endDate = startofmonth(now());
 Costs()
 | where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-// Only use comparable rows in each savings amount and its corresponding cost baseline.
-| extend CanCompareCommitment = ContractedCost != 0.0 and isnotnull(EffectiveCost),
-         CanCompareNegotiated = ListCost != 0.0 and isnotnull(ContractedCost),
-         CanCompareTotal = ListCost != 0.0 and isnotnull(EffectiveCost)
+// Known unused commitments have a zero baseline and still contribute their effective cost.
+| extend KnownUnused = CommitmentDiscountStatus =~ 'Unused' and isnotempty(CommitmentDiscountId)
+| extend CanCompareCommitment = isnotnull(ContractedCost) and isnotnull(EffectiveCost) and (ContractedCost != 0.0 or KnownUnused),
+         CanCompareNegotiated = isnotnull(ListCost) and isnotnull(ContractedCost) and (ListCost != 0.0 or KnownUnused),
+         CanCompareTotal = isnotnull(ListCost) and isnotnull(EffectiveCost) and (ListCost != 0.0 or KnownUnused)
 | summarize
     ListCost = sum(ListCost),
     ContractedCost = sum(ContractedCost),
