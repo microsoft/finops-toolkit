@@ -203,7 +203,6 @@ To test locally, run `src/scripts/New-ReleasePr.ps1 -DryRun`.
 
       Confirm all 3 files were created: PowerBI-kql.zip, PowerBI-storage.zip, and PowerBI-demo.zip.
    9. Tag and publish a [new release](../releases/new):
-      - After publishing, run `Package-Toolkit -UploadArchives` to upload pinned archives (for example, the SRE agent recipe)..
       1. Create a tag on publish using the "vX.X" format.
       2. Set the **Target** to `main`.
       3. Set the **Previous tag** to the previous release tag.

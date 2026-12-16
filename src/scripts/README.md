@@ -723,7 +723,6 @@ Examples:
 | --------- | ----------- |
 | `‑Template` | Optional. Template name. Default = \* (all). |
 | `‑Check` | Optional. Fails when a pin file differs from the built archive. |
-| `‑Upload` | Optional. Uploads archives to the release for the current version tag. Also available as `Package-Toolkit -UploadArchives`. |
 
 Declare archives in a template `.build.config`:
 
@@ -735,7 +734,7 @@ Declare archives in a template `.build.config`:
 }]
 ```
 
-The zip is reproducible (stored, sorted, LF, fixed timestamps). The pin file gets the versioned release URI and SHA-256. A Pester test fails when a pin is stale.
+The zip lands in `release/` with the other release files, so the existing release step attaches it. The zip is reproducible (stored, sorted, LF, fixed timestamps). The pin file gets the versioned release URI and SHA-256. A Pester test fails when a pin is stale.
 
 ## 📦 Package-Toolkit
 

@@ -29,9 +29,6 @@
     .PARAMETER Check
     Optional. Does not write the pin file. Fails when the pinned URI or hash differs from the built archive.
 
-    .PARAMETER Upload
-    Optional. Uploads built archives to the GitHub release for the current version tag (requires gh and an existing release). Verifies pins first.
-
     .PARAMETER OutDir
     Optional. Output folder for archives. Default = /release.
 
@@ -49,7 +46,6 @@
 param(
     [string]$Template = '*',
     [switch]$Check,
-    [switch]$Upload,
     [string]$OutDir = "$PSScriptRoot/../../release",
     [string]$TemplatesDir = "$PSScriptRoot/../templates"
 )
