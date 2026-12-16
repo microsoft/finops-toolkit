@@ -144,7 +144,7 @@ var validatedConnectors = empty(filter(connectors, connector => toLower(connecto
   : fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
-var finOpsToolkitVersion = trim(loadTextContent('ftkver.txt'))
+var finOpsToolkitVersion = '$$ftkver$$'
 var recipe = loadJsonContent('recipe-release.json')
 
 resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (enableDefaultTelemetry) {
