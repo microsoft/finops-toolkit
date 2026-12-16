@@ -156,20 +156,32 @@ Describe 'Agent plugin components' {
         $docs.Extension | Select-Object -Unique | Should -Be @('.md')
     }
 
-    It 'Materializes linked agent skills into real directories' {
-        $bundle = Join-Path $TestDrive 'agent-plugin-skills'
-        $skills = Join-Path $bundle 'skills'
-        New-Item $skills -ItemType Directory -Force | Out-Null
+    It 'Ships each marketplace skill as a real directory with a matching standalone link' {
+        $marketplace = Get-ChildItem (Join-Path $script:Plugin 'skills') -Directory
+        $standalone = Get-ChildItem (Join-Path $script:RepoRoot 'src/templates/agent-skills')
+        ($standalone.Name | Sort-Object) | Should -Be ($marketplace.Name | Sort-Object)
 
-        # Mirrors how git checks the link out where core.symlinks is disabled:
-        # a plain file holding the relative target rather than a directory.
-        Set-Content -LiteralPath (Join-Path $skills 'cost-allocation') -Value '../../agent-skills/cost-allocation' -NoNewline
+        $bundle = Join-Path $TestDrive 'agent-skills'
+        New-Item $bundle -ItemType Directory -Force | Out-Null
+        foreach ($skill in $marketplace)
+        {
+            $skill.LinkType | Should -BeNullOrEmpty
+            $alias = $standalone | Where-Object Name -eq $skill.Name
+            $target = if ($alias.LinkType) { $alias.LinkTarget } else { (Get-Content -LiteralPath $alias.FullName -Raw).Trim() }
+            $target | Should -Be "../agent-plugin/skills/$($skill.Name)"
 
-        & (Join-Path $script:RepoRoot 'src/scripts/Build-AgentPlugin.ps1') -DestDir $bundle
+            # Simulate the plain checkout that Git uses when symlinks are disabled.
+            Set-Content -LiteralPath (Join-Path $bundle $skill.Name) -Value $target -NoNewline
+        }
 
-        $materialized = Join-Path $skills 'cost-allocation'
-        (Get-Item $materialized).PSIsContainer | Should -BeTrue
-        Join-Path $materialized 'SKILL.md' | Should -Exist
+        & (Join-Path $script:RepoRoot 'src/scripts/Build-AgentSkills.ps1') -DestDir $bundle
+
+        foreach ($skill in $marketplace)
+        {
+            $materialized = Join-Path $bundle "$($skill.Name)/SKILL.md"
+            $materialized | Should -Exist
+            (Get-FileHash $materialized).Hash | Should -Be (Get-FileHash (Join-Path $skill.FullName 'SKILL.md')).Hash
+        }
     }
 }
 
