@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4845934217056288955"
+      "templateHash": "11781638831422640815"
     }
   },
   "parameters": {
@@ -106,7 +106,14 @@
       "type": "object",
       "defaultValue": {},
       "metadata": {
-        "description": "Optional. Azure resource tags applied to the agent."
+        "description": "Optional. Tags to apply to all resources created by this deployment that support tags."
+      }
+    },
+    "tagsByResource": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Optional. Tags to apply by Azure resource type. These tags override matching tags for all resources."
       }
     },
     "existingManagedIdentityId": {
@@ -238,8 +245,8 @@
   },
   "variables": {
     "$fxv#0": {
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b.zip",
-      "sha256": "172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b"
+      "sha256": "172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b",
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-172bcb0ef125df4b15258ed70aa976813254778cd0d2793ad062bdc660f0a04b.zip"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -257,7 +264,16 @@
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
     "finOpsToolkitVersion": "16.0-dev",
-    "recipe": "[variables('$fxv#0')]"
+    "recipe": "[variables('$fxv#0')]",
+    "toolkitTags": {
+      "ftk-tool": "FinOps agent for Azure SRE Agent",
+      "ftk-version": "[variables('finOpsToolkitVersion')]"
+    },
+    "tagsByType": "[toObject(createArray('Microsoft.App/agents', 'Microsoft.OperationalInsights/workspaces', 'Microsoft.Insights/components', 'Microsoft.ManagedIdentity/userAssignedIdentities', 'Microsoft.Resources/deploymentScripts'), lambda('resourceType', lambdaVariables('resourceType')), lambda('resourceType', union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), lambdaVariables('resourceType')), createObject()), variables('toolkitTags'))))]",
+    "applyTags": {
+      "identity": "[variables('tagsByType')['Microsoft.ManagedIdentity/userAssignedIdentities']]",
+      "script": "[variables('tagsByType')['Microsoft.Resources/deploymentScripts']]"
+    }
   },
   "resources": [
     {
@@ -273,7 +289,7 @@
           "metadata": {
             "_generator": {
               "name": "FinOps toolkit",
-              "version": "[variables('finOpsToolkitVersion')]"
+              "version": "16.0-dev"
             }
           },
           "resources": []
@@ -321,7 +337,12 @@
             "value": "[parameters('defaultModelName')]"
           },
           "tags": {
-            "value": "[parameters('tags')]"
+            "value": {
+              "agent": "[variables('tagsByType')['Microsoft.App/agents']]",
+              "workspace": "[variables('tagsByType')['Microsoft.OperationalInsights/workspaces']]",
+              "appInsights": "[variables('tagsByType')['Microsoft.Insights/components']]",
+              "identity": "[variables('applyTags').identity]"
+            }
           },
           "existingManagedIdentityId": {
             "value": "[parameters('existingManagedIdentityId')]"
@@ -353,12 +374,13 @@
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "3532230516116994417"
+              "templateHash": "16373477692160773691"
             }
           },
           "parameters": {
@@ -410,7 +432,20 @@
             },
             "tags": {
               "type": "object",
-              "defaultValue": {}
+              "properties": {
+                "agent": {
+                  "type": "object"
+                },
+                "workspace": {
+                  "type": "object"
+                },
+                "appInsights": {
+                  "type": "object"
+                },
+                "identity": {
+                  "type": "object"
+                }
+              }
             },
             "existingManagedIdentityId": {
               "type": "string",
@@ -484,12 +519,13 @@
           "variables": {
             "effectiveIdentityId": "[if(empty(parameters('existingManagedIdentityId')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), parameters('existingManagedIdentityId'))]"
           },
-          "resources": [
-            {
+          "resources": {
+            "law": {
               "type": "Microsoft.OperationalInsights/workspaces",
               "apiVersion": "2023-09-01",
               "name": "[format('law-{0}', parameters('suffix'))]",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').workspace]",
               "properties": {
                 "sku": {
                   "name": "PerGB2018"
@@ -497,12 +533,13 @@
                 "retentionInDays": 30
               }
             },
-            {
+            "appInsights": {
               "condition": "[empty(parameters('existingAgentAppInsightsId'))]",
               "type": "Microsoft.Insights/components",
               "apiVersion": "2020-02-02",
               "name": "[format('ai-{0}', parameters('suffix'))]",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').appInsights]",
               "kind": "web",
               "properties": {
                 "Application_Type": "web",
@@ -510,39 +547,59 @@
                 "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-{0}', parameters('suffix')))]"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-{0}', parameters('suffix')))]"
+                "law"
               ]
             },
-            {
+            "existingAppInsights": {
+              "condition": "[not(empty(parameters('existingAgentAppInsightsId')))]",
+              "existing": true,
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "subscriptionId": "[split(parameters('existingAgentAppInsightsId'), '/')[2]]",
+              "resourceGroup": "[split(parameters('existingAgentAppInsightsId'), '/')[4]]",
+              "name": "[last(split(parameters('existingAgentAppInsightsId'), '/'))]"
+            },
+            "identity": {
               "condition": "[empty(parameters('existingManagedIdentityId'))]",
               "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
               "apiVersion": "2024-11-30",
               "name": "[format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))]",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]",
               "properties": {
                 "isolationScope": "Regional"
               }
             },
-            {
+            "existingIdentity": {
+              "condition": "[not(empty(parameters('existingManagedIdentityId')))]",
+              "existing": true,
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2024-11-30",
+              "subscriptionId": "[split(parameters('existingManagedIdentityId'), '/')[2]]",
+              "resourceGroup": "[split(parameters('existingManagedIdentityId'), '/')[4]]",
+              "name": "[last(split(parameters('existingManagedIdentityId'), '/'))]"
+            },
+            "monitoringReader": {
               "condition": "[and(not(parameters('skipRoleAssignments')), empty(parameters('existingManagedIdentityId')))]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "name": "[guid(resourceGroup().id, variables('effectiveIdentityId'), '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
               "properties": {
                 "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
-                "principalId": "[if(empty(parameters('existingManagedIdentityId')), reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), '2024-11-30').principalId, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingManagedIdentityId'), '/')[2], split(parameters('existingManagedIdentityId'), '/')[4]), 'Microsoft.ManagedIdentity/userAssignedIdentities', last(split(parameters('existingManagedIdentityId'), '/'))), '2024-11-30').principalId)]",
+                "principalId": "[if(empty(parameters('existingManagedIdentityId')), reference('identity').principalId, reference('existingIdentity').principalId)]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix')))]"
+                "existingIdentity",
+                "identity"
               ]
             },
-            {
+            "sreAgent": {
               "type": "Microsoft.App/agents",
               "apiVersion": "2026-07-01",
               "name": "[parameters('agentName')]",
               "location": "[parameters('location')]",
-              "tags": "[parameters('tags')]",
+              "tags": "[parameters('tags').agent]",
               "identity": {
                 "type": "SystemAssigned, UserAssigned",
                 "userAssignedIdentities": {
@@ -567,8 +624,8 @@
                 },
                 "logConfiguration": {
                   "applicationInsightsConfiguration": {
-                    "appId": "[if(empty(parameters('existingAgentAppInsightsId')), reference(resourceId('Microsoft.Insights/components', format('ai-{0}', parameters('suffix'))), '2020-02-02').AppId, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingAgentAppInsightsId'), '/')[2], split(parameters('existingAgentAppInsightsId'), '/')[4]), 'Microsoft.Insights/components', last(split(parameters('existingAgentAppInsightsId'), '/'))), '2020-02-02').AppId)]",
-                    "connectionString": "[if(empty(parameters('existingAgentAppInsightsId')), reference(resourceId('Microsoft.Insights/components', format('ai-{0}', parameters('suffix'))), '2020-02-02').ConnectionString, reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingAgentAppInsightsId'), '/')[2], split(parameters('existingAgentAppInsightsId'), '/')[4]), 'Microsoft.Insights/components', last(split(parameters('existingAgentAppInsightsId'), '/'))), '2020-02-02').ConnectionString)]"
+                    "appId": "[if(empty(parameters('existingAgentAppInsightsId')), reference('appInsights').AppId, reference('existingAppInsights').AppId)]",
+                    "connectionString": "[if(empty(parameters('existingAgentAppInsightsId')), reference('appInsights').ConnectionString, reference('existingAppInsights').ConnectionString)]"
                   }
                 },
                 "upgradeChannel": "[parameters('upgradeChannel')]",
@@ -580,13 +637,14 @@
                 "sandboxConfiguration": "[if(not(equals(parameters('egressMode'), 'Unrestricted')), createObject('egress', createObject('mode', parameters('egressMode'), 'allowedHosts', parameters('allowedHosts'), 'allowedRegistries', parameters('allowedRegistries'), 'allowedCodeRepositories', parameters('allowedCodeRepositories'), 'allowHttpMcpServerNetworkAccess', parameters('allowHttpMcpServerNetworkAccess'))), null())]"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Insights/components', format('ai-{0}', parameters('suffix')))]",
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix')))]",
-                "[resourceId('Microsoft.Authorization/roleAssignments', guid(resourceGroup().id, variables('effectiveIdentityId'), '43d0d8ad-25c7-4714-9337-8ba259a9fe05'))]",
+                "appInsights",
+                "existingAppInsights",
+                "identity",
+                "monitoringReader",
                 "targetRbac"
               ]
             },
-            {
+            "adminRole": {
               "condition": "[not(parameters('skipRoleAssignments'))]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
@@ -597,10 +655,10 @@
                 "principalId": "[deployer().objectId]"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
+                "sreAgent"
               ]
             },
-            {
+            "targetRbac": {
               "copy": {
                 "name": "targetRbac",
                 "count": "[length(parameters('targetResourceGroups'))]"
@@ -617,7 +675,7 @@
                 },
                 "mode": "Incremental",
                 "parameters": {
-                  "principalId": "[if(empty(parameters('existingManagedIdentityId')), createObject('value', reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), '2024-11-30').principalId), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', split(parameters('existingManagedIdentityId'), '/')[2], split(parameters('existingManagedIdentityId'), '/')[4]), 'Microsoft.ManagedIdentity/userAssignedIdentities', last(split(parameters('existingManagedIdentityId'), '/'))), '2024-11-30').principalId))]"
+                  "principalId": "[if(empty(parameters('existingManagedIdentityId')), createObject('value', reference('identity').principalId), createObject('value', reference('existingIdentity').principalId))]"
                 },
                 "template": {
                   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -659,10 +717,11 @@
                 }
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix')))]"
+                "existingIdentity",
+                "identity"
               ]
             },
-            {
+            "targetRbacSystemMi": {
               "copy": {
                 "name": "targetRbacSystemMi",
                 "count": "[length(parameters('targetResourceGroups'))]"
@@ -680,7 +739,7 @@
                 "mode": "Incremental",
                 "parameters": {
                   "principalId": {
-                    "value": "[reference(resourceId('Microsoft.App/agents', parameters('agentName')), '2026-07-01', 'full').identity.principalId]"
+                    "value": "[reference('sreAgent', '2026-07-01', 'full').identity.principalId]"
                   }
                 },
                 "template": {
@@ -723,10 +782,10 @@
                 }
               },
               "dependsOn": [
-                "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
+                "sreAgent"
               ]
             }
-          ],
+          },
           "outputs": {
             "agentId": {
               "type": "string",
@@ -734,11 +793,11 @@
             },
             "agentPrincipalId": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.App/agents', parameters('agentName')), '2026-07-01', 'full').identity.principalId]"
+              "value": "[reference('sreAgent', '2026-07-01', 'full').identity.principalId]"
             },
             "agentDataPlaneUrl": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.App/agents', parameters('agentName')), '2026-07-01').agentEndpoint]"
+              "value": "[reference('sreAgent').agentEndpoint]"
             },
             "managedIdentityId": {
               "type": "string",
@@ -963,6 +1022,9 @@
           "suffix": {
             "value": "[variables('suffix')]"
           },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
           "recipeArchiveUri": {
             "value": "[variables('recipe').uri]"
           },
@@ -975,12 +1037,13 @@
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "4310134851430016375"
+              "templateHash": "3253958820725407275"
             }
           },
           "parameters": {
@@ -1000,6 +1063,20 @@
               "type": "string",
               "metadata": {
                 "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
               }
             },
             "recipeArchiveUri": {
@@ -1055,47 +1132,55 @@
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
           },
-          "resources": [
-            {
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
               "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
               "apiVersion": "2023-01-31",
               "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
-              "location": "[parameters('location')]"
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
             },
-            {
+            "agentAdministrator": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "agentContributor": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "script": {
               "type": "Microsoft.Resources/deploymentScripts",
               "apiVersion": "2023-08-01",
               "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
               "kind": "AzureCLI",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
               "identity": {
                 "type": "UserAssigned",
                 "userAssignedIdentities": {
@@ -1145,12 +1230,12 @@
                 ]
               },
               "dependsOn": [
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]",
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
               ]
             }
-          ],
+          },
           "outputs": {
             "applyIdentityId": {
               "type": "string",
@@ -1191,6 +1276,9 @@
           "suffix": {
             "value": "[variables('suffix')]"
           },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
           "recipeArchiveUri": {
             "value": "[variables('recipe').uri]"
           },
@@ -1206,12 +1294,13 @@
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "4310134851430016375"
+              "templateHash": "3253958820725407275"
             }
           },
           "parameters": {
@@ -1231,6 +1320,20 @@
               "type": "string",
               "metadata": {
                 "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
               }
             },
             "recipeArchiveUri": {
@@ -1286,47 +1389,55 @@
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
           },
-          "resources": [
-            {
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
               "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
               "apiVersion": "2023-01-31",
               "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
-              "location": "[parameters('location')]"
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
             },
-            {
+            "agentAdministrator": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "agentContributor": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "script": {
               "type": "Microsoft.Resources/deploymentScripts",
               "apiVersion": "2023-08-01",
               "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
               "kind": "AzureCLI",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
               "identity": {
                 "type": "UserAssigned",
                 "userAssignedIdentities": {
@@ -1376,12 +1487,12 @@
                 ]
               },
               "dependsOn": [
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]",
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
               ]
             }
-          ],
+          },
           "outputs": {
             "applyIdentityId": {
               "type": "string",
@@ -1422,6 +1533,9 @@
           "suffix": {
             "value": "[variables('suffix')]"
           },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
           "recipeArchiveUri": {
             "value": "[variables('recipe').uri]"
           },
@@ -1440,12 +1554,13 @@
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "4310134851430016375"
+              "templateHash": "3253958820725407275"
             }
           },
           "parameters": {
@@ -1465,6 +1580,20 @@
               "type": "string",
               "metadata": {
                 "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
               }
             },
             "recipeArchiveUri": {
@@ -1520,47 +1649,55 @@
             "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
             "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
           },
-          "resources": [
-            {
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
               "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
               "apiVersion": "2023-01-31",
               "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
-              "location": "[parameters('location')]"
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
             },
-            {
+            "agentAdministrator": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "agentContributor": {
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
-                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), '2023-01-31').principalId]",
+                "principalId": "[reference('identity').principalId]",
                 "principalType": "ServicePrincipal"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "identity"
               ]
             },
-            {
+            "script": {
               "type": "Microsoft.Resources/deploymentScripts",
               "apiVersion": "2023-08-01",
               "name": "[if(parameters('activateHubHealthCheck'), format('{0}_activateHubHealth', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
               "kind": "AzureCLI",
               "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
               "identity": {
                 "type": "UserAssigned",
                 "userAssignedIdentities": {
@@ -1610,12 +1747,12 @@
                 ]
               },
               "dependsOn": [
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
-                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]",
-                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
               ]
             }
-          ],
+          },
           "outputs": {
             "applyIdentityId": {
               "type": "string",

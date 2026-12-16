@@ -56,8 +56,11 @@ param defaultModelProvider string = 'MicrosoftFoundry'
 @description('Optional. Default LLM model name.')
 param defaultModelName string = 'Automatic'
 
-@description('Optional. Azure resource tags applied to the agent.')
+@description('Optional. Tags to apply to all resources created by this deployment that support tags.')
 param tags object = {}
+
+@description('Optional. Tags to apply by Azure resource type. These tags override matching tags for all resources.')
+param tagsByResource object = {}
 
 @description('Optional. Resource ID of an existing UAMI. Configure its target resource group and deployment group permissions separately.')
 param existingManagedIdentityId string = ''
@@ -149,6 +152,23 @@ var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = '$$ftkver$$'
 var recipe = loadJsonContent('recipe-release.json')
 
+var toolkitTags = {
+  'ftk-tool': 'FinOps agent for Azure SRE Agent'
+  'ftk-version': finOpsToolkitVersion
+}
+var tagsByType = toObject([
+  'Microsoft.App/agents'
+  'Microsoft.OperationalInsights/workspaces'
+  'Microsoft.Insights/components'
+  'Microsoft.ManagedIdentity/userAssignedIdentities'
+  'Microsoft.Resources/deploymentScripts'
+], resourceType => resourceType, resourceType => union(tags, tagsByResource[?resourceType] ?? {}, toolkitTags))
+
+var applyTags = {
+  identity: tagsByType['Microsoft.ManagedIdentity/userAssignedIdentities']
+  script: tagsByType['Microsoft.Resources/deploymentScripts']
+}
+
 resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (enableDefaultTelemetry) {
   name: 'pid-${telemetryId}-${uniqueString(deployment().name, location)}'
   properties: {
@@ -159,7 +179,7 @@ resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (ena
       metadata: {
         _generator: {
           name: 'FinOps toolkit'
-          version: finOpsToolkitVersion
+          version: '$$ftkver$$'
         }
       }
       resources: []
@@ -180,7 +200,12 @@ module core 'bicep/agent-core.bicep' = {
     upgradeChannel: upgradeChannel
     defaultModelProvider: defaultModelProvider
     defaultModelName: defaultModelName
-    tags: tags
+    tags: {
+      agent: tagsByType['Microsoft.App/agents']
+      workspace: tagsByType['Microsoft.OperationalInsights/workspaces']
+      appInsights: tagsByType['Microsoft.Insights/components']
+      identity: applyTags.identity
+    }
     existingManagedIdentityId: existingManagedIdentityId
     existingAgentAppInsightsId: existingAgentAppInsightsId
     skipRoleAssignments: skipRoleAssignments
@@ -227,6 +252,7 @@ module applyNative 'bicep/agent-apply.bicep' = if (costSourceMode == 'Native') {
     agentName: agentName
     location: location
     suffix: suffix
+    tags: applyTags
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
@@ -240,6 +266,7 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     agentName: agentName
     location: location
     suffix: suffix
+    tags: applyTags
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode
@@ -254,6 +281,7 @@ module activateHubHealth 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub'
     agentName: agentName
     location: location
     suffix: suffix
+    tags: applyTags
     recipeArchiveUri: recipe.uri
     recipeArchiveSha256: recipe.sha256
     costSourceMode: costSourceMode

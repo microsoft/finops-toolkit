@@ -9,6 +9,12 @@ param location string
 @description('Required. Suffix used to keep identity names unique.')
 param suffix string
 
+@description('Required. Tags for the deployment script and its managed identity.')
+param tags {
+  identity: object
+  script: object
+}
+
 @description('Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh.')
 @minLength(9)
 param recipeArchiveUri string
@@ -46,6 +52,7 @@ resource agent 'Microsoft.App/agents@2026-07-01' existing = {
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${agentName}-apply-${suffix}'
   location: location
+  tags: tags.identity
 }
 
 resource agentAdministrator 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -76,6 +83,7 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
   ]
   kind: 'AzureCLI'
   location: location
+  tags: tags.script
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: {

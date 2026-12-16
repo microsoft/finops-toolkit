@@ -106,9 +106,29 @@
             "defaultValue": true
           }
         ]
+      },
+      {
+        "name": "tags",
+        "label": "Tags",
+        "elements": [
+          {
+            "name": "tagsByResource",
+            "label": "Tags",
+            "toolTip": "Tags to apply to resources.",
+            "type": "Microsoft.Common.TagsByResource",
+            "resources": [
+              "Microsoft.App/agents",
+              "Microsoft.Insights/components",
+              "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "Microsoft.OperationalInsights/workspaces",
+              "Microsoft.Resources/deploymentScripts"
+            ]
+          }
+        ]
       }
     ],
     "outputs": {
+      "tagsByResource": "[steps('tags').tagsByResource]",
       "agentName": "[basics('agentName')]",
       "location": "[location()]",
       "costSourceMode": "[steps('configuration').costSourceMode]",

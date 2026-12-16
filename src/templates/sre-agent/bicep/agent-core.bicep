@@ -11,7 +11,12 @@ param subscriptionId string
 param upgradeChannel string = 'Preview'
 param defaultModelProvider string = 'MicrosoftFoundry'
 param defaultModelName string = 'Automatic'
-param tags object = {}
+param tags {
+  agent: object
+  workspace: object
+  appInsights: object
+  identity: object
+}
 
 @description('Optional. Resource ID of an existing User-Assigned Managed Identity with preconfigured permissions.')
 param existingManagedIdentityId string = ''
@@ -46,6 +51,7 @@ param allowHttpMcpServerNetworkAccess bool = true
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'law-${suffix}'
   location: location
+  tags: tags.workspace
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
@@ -55,6 +61,7 @@ resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = if (empty(existingAgentAppInsightsId)) {
   name: 'ai-${suffix}'
   location: location
+  tags: tags.appInsights
   kind: 'web'
   properties: {
     Application_Type: 'web'
@@ -77,6 +84,7 @@ var effectiveAppInsightsConnStr = empty(existingAgentAppInsightsId) ? appInsight
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = if (empty(existingManagedIdentityId)) {
   name: '${agentName}-id-${suffix}'
   location: location
+  tags: tags.identity
   properties: { isolationScope: 'Regional' }
 }
 
@@ -114,7 +122,7 @@ resource monitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 resource sreAgent 'Microsoft.App/agents@2026-07-01' = {
   name: agentName
   location: location
-  tags: tags
+  tags: tags.agent
   identity: {
     type: 'SystemAssigned, UserAssigned'
     userAssignedIdentities: { '${effectiveIdentityId}': {} }
