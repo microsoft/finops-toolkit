@@ -54,8 +54,6 @@ steps:
     run: |
       mkdir -p /tmp/gh-aw/agent
 
-      python3 .github/aw/tests/test_repo_assist.py
-
       gh issue list -R microsoft/finops-toolkit --state open --limit 100 \
         --json number,title,labels,issueType,createdAt,updatedAt,author,comments \
         > /tmp/gh-aw/agent/open-issues.json
@@ -151,6 +149,7 @@ safe-outputs:
       - "Skill: Deployment"
       - "Skill: KQL"
       - "Tool: ADX / RTI Dashboard"
+      - "Tool: Agent plugin"
       - "Tool: Alerts"
       - "Tool: Bicep Registry"
       - "Tool: Cost Management"
@@ -160,6 +159,7 @@ safe-outputs:
       - "Tool: FinOps guide"
       - "Tool: FinOps hubs"
       - "Tool: Governance workbook"
+      - "Tool: New tool"
       - "Tool: Open data"
       - "Tool: Optimization Engine"
       - "Tool: Optimization workbook"

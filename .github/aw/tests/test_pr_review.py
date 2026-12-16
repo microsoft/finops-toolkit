@@ -17,6 +17,14 @@ class PrReviewShellPolicyTests(unittest.TestCase):
         self.assertNotIn("find", permissions)
         self.assertNotIn("git:*", permissions)
 
+    def test_docs_shell_keeps_publication_commands_without_unrestricted_git(self):
+        lock = (WORKFLOWS / "docs-updater.lock.yml").read_text(encoding="utf-8")
+        permissions = set(re.findall(r"^        # --allow-tool shell\(([^)]+)\)$", lock, re.MULTILINE))
+        for command in ("git diff", "git status", "git checkout -b", "git add", "git commit"):
+            self.assertIn(command, permissions)
+        for command in ("git:*", "git", "find", "sed"):
+            self.assertNotIn(command, permissions)
+
 
 if __name__ == "__main__":
     unittest.main()

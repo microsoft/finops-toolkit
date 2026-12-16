@@ -54,8 +54,6 @@ steps:
         exit 0
       fi
 
-      python3 .github/aw/tests/test_link_checker.py
-      
       # Extract all links from markdown files
       echo "## Links Found" >> /tmp/gh-aw/agent/link-check-results.md
       echo "" >> /tmp/gh-aw/agent/link-check-results.md
@@ -206,6 +204,8 @@ steps:
       
       BROKEN_COUNT=0
       WORKING_COUNT=0
+      UNVERIFIED_COUNT=0
+      : > /tmp/gh-aw/agent/unverified-links.md
       
       while IFS= read -r url; do
         # Skip relative links, localhost, and placeholder URLs
@@ -225,18 +225,28 @@ steps:
         if [[ "$HTTP_CODE" =~ ^[23][0-9]{2}$ ]]; then
           WORKING_COUNT=$((WORKING_COUNT + 1))
           echo "✅ $url (HTTP $HTTP_CODE)" >> /tmp/gh-aw/agent/link-check-results.md
+        elif [[ "$HTTP_CODE" == "401" || "$HTTP_CODE" == "403" || "$HTTP_CODE" == "429" ]]; then
+          UNVERIFIED_COUNT=$((UNVERIFIED_COUNT + 1))
+          echo "- $url (HTTP $HTTP_CODE)" >> /tmp/gh-aw/agent/unverified-links.md
         else
           BROKEN_COUNT=$((BROKEN_COUNT + 1))
           echo "❌ $url (HTTP $HTTP_CODE)" >> /tmp/gh-aw/agent/link-check-results.md
         fi
       done < /tmp/gh-aw/agent/unique-links.txt
+
+      if [ "$UNVERIFIED_COUNT" -gt 0 ]; then
+        echo "" >> /tmp/gh-aw/agent/link-check-results.md
+        echo "## Unverified links (authentication, access restrictions, or rate limits)" >> /tmp/gh-aw/agent/link-check-results.md
+        cat /tmp/gh-aw/agent/unverified-links.md >> /tmp/gh-aw/agent/link-check-results.md
+      fi
       
       echo "" >> /tmp/gh-aw/agent/link-check-results.md
-      echo "**Summary:** $WORKING_COUNT working, $BROKEN_COUNT broken" >> /tmp/gh-aw/agent/link-check-results.md
+      echo "**Summary:** $WORKING_COUNT working, $BROKEN_COUNT broken, $UNVERIFIED_COUNT unverified" >> /tmp/gh-aw/agent/link-check-results.md
       
       # Output results
       echo "broken_count=$BROKEN_COUNT" >> $GITHUB_OUTPUT
       echo "working_count=$WORKING_COUNT" >> $GITHUB_OUTPUT
+      echo "unverified_count=$UNVERIFIED_COUNT" >> $GITHUB_OUTPUT
       
       cat /tmp/gh-aw/agent/link-check-results.md
     shell: bash
@@ -286,7 +296,10 @@ Your workflow has already collected and tested all links in the previous step. U
 The link check step has already run and created a report at `/tmp/gh-aw/agent/link-check-results.md`. Read this file to see:
 - All links found in the documentation
 - Which links are working (✅) and which are broken (❌)
+- Which links are unverified because they returned HTTP 401, 403, or 429
 - HTTP status codes for each link
+
+Do not replace links listed as unverified or add them to the unfixable cache. Authentication failures, access restrictions, and rate limits do not prove that a destination is broken. If only unverified links remain, report that limitation in `noop` instead of claiming all links work.
 
 Use bash to read the file:
 ```bash

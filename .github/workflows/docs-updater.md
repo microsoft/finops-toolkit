@@ -27,7 +27,7 @@ network:
     - github
 
 tools:
-  bash: ["cat", "date", "find", "git", "grep", "head", "jq", "ls", "rg", "sed", "sort", "tail", "test", "wc"]
+  bash: ["cat", "date", "git diff", "git status", "git show", "git log", "git ls-files", "git checkout -b", "git branch --show-current", "git add", "git commit", "grep", "head", "jq", "ls", "rg", "sort", "tail", "test", "wc"]
   edit:
   github:
     toolsets: [default]
