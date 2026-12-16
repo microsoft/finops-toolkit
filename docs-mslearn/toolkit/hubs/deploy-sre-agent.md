@@ -34,7 +34,7 @@ The template specifies the recipe archive and checksum. The deployment verifies 
 
 For **FinOps hubs**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. It doesn't grant access to other databases on the cluster.
 
-On redeployment, existing scheduled tasks retain their active or paused state, and existing tool approval and denial rules are preserved. Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
+On redeployment, existing scheduled tasks retain their active or paused state. Deploy a new agent to switch cost source profiles. An incremental deployment doesn't remove the previous profile's connectors, schedules, or database grants.
 
 If you redeploy a Hub agent from an older preview, remove the legacy `azure-mcp-server` connector if it was installed by that preview. The current profile uses its configured Kusto connection instead.
 
