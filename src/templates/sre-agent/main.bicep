@@ -86,7 +86,7 @@ param allowHttpMcpServerNetworkAccess bool = true
 
 // ═════════ FEATURE TOGGLES — common starter features ═════════
 // Flip a toggle to true, fill the conditional strings below it.
-// Each toggle synthesizes a single connector / hook / prompt entry
+// Each toggle synthesizes a single connector or prompt entry
 // and merges it with the matching advanced array further down.
 
 // ── Connector: Application Insights ──

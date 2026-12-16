@@ -9,7 +9,6 @@ Describe 'Agent skill routing' {
     # BeforeAll, and Pester 6 rejects a second one during discovery.
     BeforeAll {
         $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
-        $script:SkillRoot = Join-Path $script:RepoRoot 'src/templates/agent-skills'
         $script:PluginSkillRoot = Join-Path $script:RepoRoot 'src/templates/agent-plugin/skills'
 
         # A skill only counts as shipped when it has content. An empty directory
@@ -22,10 +21,10 @@ Describe 'Agent skill routing' {
             Select-Object -ExpandProperty Name
         }
 
-        $script:Shipped = @(Get-ShippedSkill $script:SkillRoot) + @(Get-ShippedSkill $script:PluginSkillRoot)
+        $script:Shipped = @(Get-ShippedSkill $script:PluginSkillRoot)
 
         $script:SkillDocs = @(
-            Get-ChildItem $script:SkillRoot -Recurse -Include '*.md' -File -ErrorAction SilentlyContinue
+            Get-ChildItem $script:PluginSkillRoot -Recurse -Include '*.md' -File
         )
     }
 
@@ -43,8 +42,11 @@ Describe 'Agent skill routing' {
         Sort-Object -Unique
 
         # Only names that look like a skill folder are routing targets; the same
-        # pattern also matches things like file names and CLI flags.
-        $candidates = @($referenced | Where-Object { $_ -match '^(azure|finops|cost|unit|anomaly|forecasting|focus|sustainability|power|rate)-' })
+        # pattern also matches the MCP server and connector IDs used by the FinOps toolkit skill.
+        $connectorIds = @('azure-mcp-server', 'finops-hub-kusto')
+        $candidates = @($referenced | Where-Object {
+            $_ -match '^(azure|finops|cost|unit|anomaly|forecasting|focus|sustainability|power|rate)-' -and $_ -notin $connectorIds
+        })
 
         $dead = @($candidates | Where-Object { $script:Shipped -notcontains $_ })
         $dead | Should -BeNullOrEmpty -Because "every routed skill must ship a SKILL.md (dead: $($dead -join ', '))"

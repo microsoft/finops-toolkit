@@ -59,6 +59,8 @@ The Hub profile manages the `finops-hub-kusto` connector so queries use the same
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
+Neither profile installs hooks. The capacity and Hub specialists use their assigned tools instead of general-purpose Python or Azure CLI execution. If a Hub deployment or upgrade requires commands outside those tools, the specialist provides operator guidance rather than running the commands.
+
 Both profiles install `azure-capacity-management` from the `microsoft/azcapman` marketplace with automatic updates disabled. The Hub recipe packages the canonical `finops-toolkit` skill and its query references from the same toolkit revision, rather than installing them from a moving branch. Both recipes include `azure-cost-management` and `azure-quotas` from a pinned revision of [MicrosoftDocs/Agent-Skills](https://github.com/MicrosoftDocs/Agent-Skills).
 
 Both profiles use the hosted [Microsoft Learn MCP server](https://github.com/MicrosoftDocs/mcp) to search and fetch current documentation instead of indexing Microsoft Learn pages as knowledge sources. The connector doesn't require credentials. Reapplying a profile doesn't remove Microsoft Learn pages indexed by an earlier deployment.

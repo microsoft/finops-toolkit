@@ -158,7 +158,7 @@ Describe 'Agent plugin components' {
 
     It 'Ships each marketplace skill as a real directory with a matching standalone link' {
         $marketplace = Get-ChildItem (Join-Path $script:Plugin 'skills') -Directory
-        $standalone = Get-ChildItem (Join-Path $script:RepoRoot 'src/templates/agent-skills')
+        $standalone = Get-ChildItem (Join-Path $script:RepoRoot 'src/templates/agent-skills') -Exclude '.build.config'
         ($standalone.Name | Sort-Object) | Should -Be ($marketplace.Name | Sort-Object)
 
         $bundle = Join-Path $TestDrive 'agent-skills'

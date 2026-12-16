@@ -9,7 +9,7 @@
 #      commonPrompts) — uses `az rest` with management-plane token.
 #      Works in Cloud Shell and CI/CD pipelines.
 #
-#   2. Data-plane only (hooks, httpTriggers, repos, knowledge upload)
+#   2. Data-plane only (httpTriggers, repos, knowledge upload)
 #      — requires token for audience https://azuresre.dev.
 #      If items are skipped because no token is available, setup fails.
 #
@@ -368,7 +368,7 @@ install_plugin() {
 }
 
 # ---------------------------------------------------------------------------
-# Helper: PUT to v2 extendedAgent dataplane (skills/subagents/hooks/commonprompts/etc.).
+# Helper: PUT to v2 extendedAgent dataplane (skills/subagents/commonprompts/etc.).
 # Body shape (from Agent.Web/ApiResources/ApiRequestEnvelope.cs):
 #   { name, type, tags, properties: <spec> }
 # Routes (from Agent.Web/Controllers/v2/ExtendedAgentApiController.cs):
@@ -387,9 +387,7 @@ dataplane_put_extended() {
     --slurpfile tags "$tags_file" --slurpfile props "$props_file" \
     '{name:$n, type:$t, tags:$tags[0], properties:$props[0]}' > "$body_file"
   url="${AGENT_ENDPOINT}/api/v2/extendedAgent/${kind}/$(printf %s "$name" | jq -sRr @uri)"
-  # Try PUT first. If the resource exists and the API doesn't update immutable
-  # fields (e.g. hook type), fall back to DELETE + PUT.
-  local put_result existing_type desired_type
+  local put_result
   put_result=$(curl -sS -w "\n%{http_code}" -X PUT "$url" \
        -H "Authorization: Bearer ${TOKEN}" \
        -H "Content-Type: application/json" \
@@ -397,29 +395,6 @@ dataplane_put_extended() {
   local http_code
   http_code=$(echo "$put_result" | tail -1)
   if [[ "$http_code" =~ ^2 ]]; then
-    # PUT succeeded — verify the update actually took effect for hooks
-    if [[ "$kind" == "hooks" ]]; then
-      desired_type=$(echo "$props_json" | jq -r '.hook.type // empty')
-      if [[ -n "$desired_type" ]]; then
-        existing_type=$(curl -sS "$url" -H "Authorization: Bearer ${TOKEN}" 2>/dev/null \
-          | jq -r '.properties.hook.type // empty')
-        if [[ -n "$existing_type" && "$existing_type" != "$desired_type" ]]; then
-          echo "  ${kind}/${name}: type mismatch (want=${desired_type}, got=${existing_type}) — recreating"
-          curl -sS -X DELETE "$url" -H "Authorization: Bearer ${TOKEN}" >/dev/null 2>&1
-          TOKEN=$(_dp_token)
-          if curl -sS -f -X PUT "$url" \
-               -H "Authorization: Bearer ${TOKEN}" \
-               -H "Content-Type: application/json" \
-               --data-binary "@${body_file}" >/dev/null 2>&1; then
-            echo "  ok ${kind}/${name} (recreated as ${desired_type})"
-          else
-            echo "  FAILED — recreate ${kind}/${name}"
-          fi
-          rm -f "$body_file" "$props_file" "$tags_file"
-          return
-        fi
-      fi
-    fi
     echo "  ok ${kind}/${name}"
     rm -f "$body_file" "$props_file" "$tags_file"
   else
@@ -429,7 +404,7 @@ dataplane_put_extended() {
   fi
 }
 
-# Generic processor for hooks / commonPrompts / pluginConfigs entries.
+# Generic processor for commonPrompts and pluginConfigs entries.
 # Each entry: { name, type, tags?, properties }
 _process_extended() {
   local jq_key="$1" kind="$2"
@@ -825,20 +800,6 @@ if [[ "$count" -gt 0 ]]; then
   else
     echo "plugins.installations: ${count} — ⚠ skipped (no data-plane token)"
     DP_SKIPPED_ITEMS+=("plugins.installations (${count} items)")
-  fi
-fi
-
-# 4d. hooks — data-plane only (no ARM sub-resource)
-count=$(jq '(.hooks // []) | length' "$FILE")
-if [[ "$count" -gt 0 ]]; then
-  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
-    _process_extended "hooks" "hooks"
-  else
-    echo "hooks: ${count} — ⚠ skipped (no data-plane token)"
-    for i in $(seq 0 $((count - 1))); do
-      hname=$(jq -r --argjson i "$i" '.hooks[$i].name' "$FILE")
-      DP_SKIPPED_ITEMS+=("hook/${hname}")
-    done
   fi
 fi
 
