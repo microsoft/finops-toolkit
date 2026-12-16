@@ -884,18 +884,19 @@ if [[ "$tp_has" == "true" ]]; then
       200)
         tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
         if [[ -n "$tp_etag" ]]; then
-          tp_condition="If-Match: ${tp_etag}"
+          tp_headers=(-H "If-Match: ${tp_etag}")
         elif jq -e '(.properties // .) | .permissions == {allow: [], ask: [], deny: []}' "$tp_file" >/dev/null; then
           # A new agent can return an empty policy with HTTP 200 and no ETag.
+          # The service requires If-Match and treats "*" as create-only.
           tp_bootstrap=true
-          tp_condition="If-None-Match: *"
+          tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *')
         else
           rm -f "$tp_file"
           echo "FAILED — Global settings did not return an ETag. Existing tool permissions were not changed." >&2
           exit 1
         fi
         ;;
-      404) tp_bootstrap=true; tp_condition="If-None-Match: *"; printf '%s\n' '{}' > "$tp_file" ;;
+      404) tp_bootstrap=true; tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *'); printf '%s\n' '{}' > "$tp_file" ;;
       *) rm -f "$tp_file"; echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2; exit 1 ;;
     esac
     if ! tp_body=$(jq -ce --argjson bootstrap "$tp_bootstrap" --slurpfile current "$tp_file" '
@@ -918,7 +919,7 @@ if [[ "$tp_has" == "true" ]]; then
     tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
       -H "Authorization: Bearer ${TOKEN}" \
       -H "Content-Type: application/json" \
-      -H "$tp_condition" \
+      "${tp_headers[@]}" \
       --data "$tp_body" 2>&1)
     tp_code=$(echo "$tp_result" | tail -1)
     if [[ "$tp_code" =~ ^2 ]]; then
