@@ -182,13 +182,4 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
 }
 
 if ($failed) { throw 'One or more pinned archive files are stale.' }
-if ($Upload)
-{
-    foreach ($r in $results)
-    {
-        gh release upload $tag $r.Path --clobber --repo microsoft/finops-toolkit
-        if ($LASTEXITCODE) { throw "Upload of $($r.Name) failed." }
-        Write-Host "✅ Uploaded $($r.Name) to $tag"
-    }
-}
 return $results
