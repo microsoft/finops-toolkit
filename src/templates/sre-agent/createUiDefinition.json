@@ -5,7 +5,7 @@
   "parameters": {
     "config": {
       "basics": {
-        "description": "Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub as the cost data source.",
+        "description": "Deploy Azure SRE Agent with Microsoft Cost Management or an existing FinOps hub as the cost data source.",
         "location": {
           "label": "Location",
           "toolTip": "Select a supported Azure SRE Agent region.",
@@ -65,12 +65,12 @@
             "name": "costSourceMode",
             "type": "Microsoft.Common.OptionsGroup",
             "label": "Cost data source",
-            "defaultValue": "Azure Cost Management",
+            "defaultValue": "Microsoft Cost Management",
             "toolTip": "Select where the agent gets cost data.",
             "constraints": {
               "allowedValues": [
                 {
-                  "label": "Azure Cost Management",
+                  "label": "Microsoft Cost Management",
                   "value": "Native"
                 },
                 {

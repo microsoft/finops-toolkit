@@ -22,7 +22,7 @@ targetScope = 'resourceGroup'
 @maxLength(32)
 param agentName string
 
-@description('Required. Cost data source profile. Native uses Azure Cost Management; Hub uses an existing FinOps hub.')
+@description('Required. Cost data source profile. Native uses Microsoft Cost Management; Hub uses an existing FinOps hub.')
 @allowed(['Native', 'Hub'])
 param costSourceMode string
 

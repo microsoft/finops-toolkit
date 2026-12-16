@@ -1,6 +1,6 @@
 ---
 title: Deploy Azure SRE Agent for FinOps
-description: Deploy Azure SRE Agent with Azure Cost Management or an existing FinOps hub.
+description: Deploy Azure SRE Agent with Microsoft Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
 ms.date: 12/16/2026
@@ -13,7 +13,7 @@ ms.reviewer: brettwil
 
 # Tutorial: Deploy Azure SRE Agent for FinOps
 
-Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Select **Azure Cost Management** or **FinOps hubs** as the cost data source during deployment.
+Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate cost changes, and run scheduled FinOps reviews. Select **Microsoft Cost Management** or **FinOps hubs** as the cost data source during deployment.
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 1. [Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json).
 2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
-3. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs** in **Cost data source**.
+3. On the **Configuration** tab, select **Microsoft Cost Management** or **FinOps hubs** in **Cost data source**.
 4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. The agent and the hub must be in different resource groups.
 5. To opt out of anonymous deployment telemetry, clear **Enable deployment telemetry**.
 6. Select **Review + create**, and then select **Create**.
@@ -46,7 +46,7 @@ For command-line deployments, see the [Azure CLI deployment instructions](https:
 
 ## Grant permissions after deployment
 
-The deployment doesn't grant subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) schedules and 18 of the 19 **FinOps hubs** (`Hub`) schedules are disabled by default so they don't fail without that access. (`HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during `Hub` deployment.)
+The deployment doesn't grant subscription or billing-scope access. All 17 **Microsoft Cost Management** (`Native`) schedules and 18 of the 19 **FinOps hubs** (`Hub`) schedules are disabled by default so they don't fail without that access. (`HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during `Hub` deployment.)
 
 After deployment finishes, grant only the roles needed for the tools and schedules you plan to use on each target subscription, management group, or billing scope:
 
@@ -55,7 +55,7 @@ After deployment finishes, grant only the roles needed for the tools and schedul
 
 | Schedules | Required read roles | Optional write roles |
 | --- | --- | --- |
-| `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Reader** on target subscriptions. In **Azure Cost Management** (`Native`), or when using `benefit-recommendations` in either profile, also grant **Cost Management Reader** on target subscriptions or management groups (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for MCA, or **EnrollmentReader**/**DepartmentReader** for EA). | **Cost Management Contributor** on target subscriptions or resource groups to create budgets or anomaly alerts |
+| `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Reader** on target subscriptions. In **Microsoft Cost Management** (`Native`), or when using `benefit-recommendations` in either profile, also grant **Cost Management Reader** on target subscriptions or management groups (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for MCA, or **EnrollmentReader**/**DepartmentReader** for EA). | **Cost Management Contributor** on target subscriptions or resource groups to create budgets or anomaly alerts |
 | `CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast` | **Reader** on target subscriptions, plus **Cost Management Reader** (or the MCA/EA billing reader role for billing-scope queries) for schedules that review commitment utilization and recommendations (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`) | — |
 | `MonitoringScopeValidation` (`Hub` only) | **Reader** on target subscriptions (in addition to the `Viewer` access on `Hub` and `Ingestion` granted during deployment) | — |
 | `AdvisorSuppressionReview` | **Reader** on target subscriptions | **Advisor Contributor** (or **Contributor**) on target scopes to suppress recommendations |

@@ -1,6 +1,6 @@
 # FinOps SRE Agent
 
-Deploy an Azure SRE Agent for Azure Cost Management or an existing FinOps hub.
+Deploy an Azure SRE Agent for Microsoft Cost Management or an existing FinOps hub.
 
 The template uses one infrastructure deployment and one packaged configuration flow. Select the `Native` or `Hub` cost source at deployment time. The release ZIP contains two static configuration files: `extras-native.json` and `extras-hub.json`.
 
@@ -44,7 +44,7 @@ The template pins the recipe archive and its checksum. The deployment script ver
 
 ## Portal deployment
 
-On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs**. For **FinOps hubs**, select the existing Data Explorer cluster in the selected subscription. The form derives the Hub database URI and the cluster's resource group from your selection. To keep permissions separate, deploy the agent to a different resource group from the hub.
+On the **Basics** tab, use Azure's **Resource group** picker to select or create the agent's resource group. On the **Configuration** tab, select **Microsoft Cost Management** or **FinOps hubs**. For **FinOps hubs**, select the existing Data Explorer cluster in the selected subscription. The form derives the Hub database URI and the cluster's resource group from your selection. To keep permissions separate, deploy the agent to a different resource group from the hub.
 
 For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/sre-agent/deploy-sre-agent.md).
 
@@ -54,7 +54,7 @@ The Hub profile manages the `finops-hub-kusto` connector so queries use the same
 
 | Profile | Cost data source | Hub inputs | Kusto access |
 |---|---|---|---|
-| `Native` | Azure Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
+| `Native` | Microsoft Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
 | `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent's system-assigned identity `Viewer` on the `Hub` and `Ingestion` databases |
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
@@ -129,7 +129,7 @@ Rerunning the template recreates the apply identity and role assignments automat
 
 | File | Purpose |
 |---|---|
-| `extras-native.json` | Preassembled Azure Cost Management profile |
+| `extras-native.json` | Preassembled Microsoft Cost Management profile |
 | `extras-hub.json` | Preassembled FinOps hubs profile |
 | `apply-extras.sh` | Applies the selected profile through the SRE Agent control and data planes |
 | `main.bicep` | Resource group deployment entry point |
