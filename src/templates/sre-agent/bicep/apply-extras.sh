@@ -120,13 +120,17 @@ arm_put_subresource() {
 arm_put_connector() {
   local name="$1" body_json="$2" api_version="${3:-$API_VERSION}"
   local url="${ARM_BASE}/connectors/${name}?api-version=${api_version}"
+  local headers=("Content-Type=application/json")
+  if [[ "${4:-}" == "create-only" ]]; then
+    headers+=("If-None-Match=*")
+  fi
   local tmp
   tmp=$(mktemp)
   printf '%s' "$body_json" > "$tmp"
   echo "  ARM PUT connectors/${name}"
   local status=0
   az rest -m PUT --url "$url" --body "@${tmp}" \
-       --headers "Content-Type=application/json" --output none >/dev/null 2>&1 || status=$?
+       --headers "${headers[@]}" --output none >/dev/null 2>&1 || status=$?
   rm -f "$tmp"
   if [[ "$status" -ne 0 ]]; then
     echo "    FAILED to configure connector ${name} (Azure CLI exit code ${status})." >&2
@@ -647,10 +651,10 @@ if [[ "$count" -gt 0 ]]; then
       task_status=""
       case "$task_code" in
         200)
-          task_etag=$(printf '%s\n' "$existing_task" | awk 'BEGIN{IGNORECASE=1} {sub(/\r$/, "")} /^$/{exit} tolower($0) ~ /^etag:/ {sub(/^[^:]*:[ \t]*/, ""); print; exit}')
+          task_etag=$(printf '%s\n' "$existing_task" | awk '{sub(/\r$/, "")} /^$/{exit} tolower($0) ~ /^etag:/ {sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit}')
           if [[ -z "$task_etag" || "$task_etag" == '*' ]]; then
-            echo "WARNING — Skipping scheduledtasks/${name}: no revision was returned to protect its active or paused state." >&2
-            continue
+            echo "FAILED — No usable ETag was returned for scheduledtasks/${name}. Its state was not changed." >&2
+            exit 1
           fi
           task_condition="If-Match: ${task_etag}"
           if ! task_status=$(printf '%s\n' "$existing_task" | sed '1,/^\r\{0,1\}$/d; $d' | jq -er '
@@ -679,7 +683,10 @@ if [[ "$count" -gt 0 ]]; then
         -H "$task_condition" --data "$task_body")
       case "$task_write_code" in
         2??) echo "  ok scheduledtasks/${name}" ;;
-        409|412) echo "WARNING — Skipping scheduledtasks/${name}: it changed during deployment." >&2 ;;
+        409|412)
+          echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code}). The schedule changed during deployment. Rerun setup to apply the recipe against its current state." >&2
+          exit 1
+          ;;
         *) echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code})" >&2; exit 1 ;;
       esac
     done
@@ -1272,15 +1279,26 @@ if [[ "$count" -gt 0 ]]; then
   fi
 fi
 
-# 4h. MCP connectors — ARM PUT (native properties, no data-plane token needed)
+# 4h. MCP connectors — ARM create-only. Existing connector settings are operator-owned.
 count=$(jq '.connectors // [] | length' "$FILE")
 if [[ "$count" -gt 0 ]]; then
   echo "connectors: ${count} (ARM)"
+  existing_connectors=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=2026-07-01" -o json)
+  existing_connector_names=$(jq -ce '
+    if (.value | type) != "array" or (.nextLink // "") != "" or
+       (all(.value[]; (.name | type) == "string" and (.name | length) > 0) | not) then
+      error("Could not verify the full list of existing connectors.")
+    else [.value[].name | ascii_downcase] end
+  ' <<< "$existing_connectors")
   for i in $(seq 0 $((count - 1))); do
     cname=$(jq -r --argjson i "$i" '.connectors[$i].name' "$FILE")
-    ctype=$(jq -r --argjson i "$i" '.connectors[$i].properties.dataConnectorType' "$FILE")
+    connector_exists=$(jq -r --arg n "$cname" 'index($n | ascii_downcase) != null' <<< "$existing_connector_names")
+    if [[ "$connector_exists" == true ]]; then
+      echo "  ok connectors/${cname} (kept existing settings)"
+      continue
+    fi
     body=$(jq -c --argjson i "$i" '{properties: .connectors[$i].properties}' "$FILE")
-    arm_put_connector "$cname" "$body"
+    arm_put_connector "$cname" "$body" "$API_VERSION" create-only
   done
 fi
 
