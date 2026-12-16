@@ -23,7 +23,11 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 ## Deploy from the Azure portal
 
-1. Open the [Azure SRE Agent preview release](https://github.com/microsoft/finops-toolkit/releases/tag/v16-preview) and select **Deploy to Azure**.
+[![Deploy to Azure](https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true)][deploy-to-azure]
+
+[deploy-to-azure]: https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json
+
+1. [Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmicrosoft%2Ffinops-toolkit%2Fv16-preview%2Fdocs%2Fdeploy%2Fsre-agent-preview.ui.json).
 2. On the **Basics** tab, select the subscription, resource group, and location, and enter the agent name. To deploy to a new resource group, select **Create new** under **Resource group**.
 3. On the **Configuration** tab, select **Azure Cost Management** or **FinOps hubs** in **Cost data source**.
 4. For **FinOps hubs**, select the existing **FinOps hub Data Explorer cluster**. The form derives the Hub database URI and the cluster's resource group. The agent and the hub must be in different resource groups.
@@ -40,22 +44,11 @@ If you redeploy a Hub agent from an older preview, remove the legacy `azure-mcp-
 
 For command-line deployments, see the [Azure CLI deployment instructions](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#deploy-with-the-azure-cli).
 
-## Verify the deployment
-
-1. Open [Azure SRE Agent](https://sre.azure.com/) and select the new agent.
-2. Confirm the expected connectors, tools, skills, subagents, and schedules.
-3. Confirm that scheduled automations are paused. On a new deployment, **FinOps hubs** enables only `HubsHealthCheck` by default.
-4. Complete Microsoft Teams OAuth authorization in **Builder** > **Connectors** > **Microsoft Teams**. An OAuth or `Error` status before authorization is expected and doesn't indicate a deployment failure.
-5. Run a read-only query on demand:
-
-   - For **Azure Cost Management**, compare costs for a recent complete period in an authorized scope.
-   - For **FinOps hubs**, request a recent cost trend and confirm the evidence came from the Hub database.
-
-## Grant roles before enabling scheduled automations
+## Grant permissions after deployment
 
 The deployment doesn't grant subscription or billing-scope access. All 17 **Azure Cost Management** (`Native`) schedules and 18 of the 19 **FinOps hubs** (`Hub`) schedules are disabled by default so they don't fail without that access. (`HubsHealthCheck` uses the FinOps hub database `Viewer` access granted during `Hub` deployment.)
 
-Before enabling a paused schedule, grant the least-privilege roles required by its tools on each target subscription, management group, or billing scope:
+After deployment finishes, grant only the roles needed for the tools and schedules you plan to use on each target subscription, management group, or billing scope:
 
 - **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
 - **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`). When assigning roles in the Azure portal, select this managed identity; for CLI or billing-scope assignments, use its object (principal) ID. See [Agent identity in Azure SRE Agent](/azure/sre-agent/agent-identity).
