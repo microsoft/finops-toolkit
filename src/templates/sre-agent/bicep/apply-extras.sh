@@ -450,6 +450,11 @@ install_plugin() {
   else
     marketplace=$(printf '%s' "$spec" | jq -er '.marketplaceName | select(length > 0) | @uri')
     install_url="${AGENT_ENDPOINT}/api/v2/plugins/marketplaces/${marketplace}/plugins/${plugin}"
+    actual=$(dataplane_json GET "${install_url}/skills")
+    if ! jq -e '.success == true' <<< "$actual" >/dev/null; then
+      printf 'Marketplace plugin %s is not ready: %s\n' "$name" "$(jq -r '.error // .status' <<< "$actual")" >&2
+      return 1
+    fi
     install_url="${install_url}/install"
     body='{"autoUpdate":false}'
   fi
