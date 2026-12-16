@@ -32,7 +32,7 @@ param finopsHubClusterUri string = ''
 @description('Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster.')
 param finopsHubResourceGroupName string = ''
 
-@description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
+@description('Optional. Region available to the target subscription for Azure SRE Agent. Default = eastus2. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
 param location string = 'eastus2'
 
 @description('Optional. Resource groups the agent can read. The template does not grant write access to these groups.')

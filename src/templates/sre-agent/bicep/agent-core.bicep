@@ -1,7 +1,3 @@
-// shared/modules/agent-core.bicep
-// Creates: Agent resource + Managed Identity + Log Analytics + App Insights + RBAC + Admin role
-// Used by both github-emu and ado templates
-
 param agentName string
 param location string
 param suffix string
