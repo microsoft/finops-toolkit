@@ -28,7 +28,7 @@ param recipeArchiveSha256 string
 @allowed(['Native', 'Hub'])
 param costSourceMode string
 
-@description('Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile.')
+@description('Conditional. Validated Hub database URI for Azure Data Explorer or Microsoft Fabric.')
 param finopsHubClusterUri string = ''
 
 @description('Optional. Forces the script to run again when the value changes. Default = every deployment.')

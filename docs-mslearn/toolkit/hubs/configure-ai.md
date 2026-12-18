@@ -67,7 +67,7 @@ For step-by-step instructions, see [Configure a FinOps hub agent in Microsoft Co
 
 ## Deploy Azure SRE Agent
 
-To run scheduled cost reviews or investigate Azure cost changes, [deploy Azure SRE Agent for FinOps](../sre-agent/deploy-sre-agent.md). Select the **FinOps hubs** profile to connect it to an existing hub backed by Azure Data Explorer.
+To run scheduled cost reviews or investigate Azure cost changes, [deploy Azure SRE Agent for FinOps](../sre-agent/deploy-sre-agent.md). Select the FinOps hubs option that matches your Azure Data Explorer cluster or Microsoft Fabric eventhouse.
 
 ## Connect from other AI platforms
 
