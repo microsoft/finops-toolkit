@@ -60,11 +60,12 @@ Describe 'Fabric eventhouse MCP' {
         $run = @'
 FILE=$1
 REQUESTED_CLUSTER=$(canonical_hub_uri "$2")
-configure_fabric_recipe /dev/stdout
+configure_fabric_recipe "$3"
 '@
-        $output = & $bash -eu -c (($functions + "`n" + $run).Replace("`r`n", "`n")) test "$root/extras-hub.json".Replace('\', '/') $uri
+        $output = (Join-Path $TestDrive 'extras-fabric.json').Replace('\', '/')
+        & $bash -eu -c (($functions + "`n" + $run).Replace("`r`n", "`n")) test "$root/extras-hub.json".Replace('\', '/') $uri $output
         $LASTEXITCODE | Should -Be 0
-        $fabric = ($output -join "`n") | ConvertFrom-Json -Depth 100
+        $fabric = Get-Content $output -Raw | ConvertFrom-Json -Depth 100
         $hub = Get-Content "$root/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
         $connector = $fabric.connectors | Where-Object name -EQ 'finops-hub-fabric'
         $connector.properties.extendedProperties.endpoint | Should -BeExactly $uri
