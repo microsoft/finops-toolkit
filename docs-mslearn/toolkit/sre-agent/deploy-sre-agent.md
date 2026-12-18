@@ -40,7 +40,38 @@ Deploy [Azure SRE Agent](/azure/sre-agent/overview) to review spend, investigate
 
 The template specifies the recipe archive and checksum. The deployment verifies the checksum before extracting the archive and applying the selected profile.
 
-For **Azure Data Explorer**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. For **Microsoft Fabric**, the deployment configures the remote eventhouse MCP server but doesn't grant access. In Fabric, grant the agent's system-assigned identity (`agentPrincipalId` in the deployment outputs) read and query access to the `Hub` KQL database before running queries or enabling schedules.
+For **Azure Data Explorer**, the deployment grants the agent's system-assigned identity **Viewer** on the `Hub` and `Ingestion` databases. For **Microsoft Fabric**, the deployment configures the remote eventhouse MCP server but doesn't grant access. [Configure Fabric access](#configure-fabric-access) before you run queries or enable schedules.
+
+## Configure Fabric access
+
+The connector needs permission to call Fabric APIs and permission to query the databases. The tenant setting doesn't grant access to data. The MCP endpoint targets `Hub`, but standard [FinOps hub functions](../hubs/data-model.md) such as `Costs()` also read tables in `Ingestion`.
+
+1. In Azure SRE Agent, go to **Build + configure** > **Connectors** and edit `finops-hub-fabric`. Verify the **MCP Server URI** for `Hub`, the **Azure AD token scope** (`https://api.fabric.microsoft.com/.default`), and the selected **Managed identity**. The template selects **System assigned** by default. If you use a user-assigned identity, check the resource identified by `managedIdentityId`. Don't use the deployment script identity.
+2. Record the selected identity's application (client) ID and object (principal) ID. For the system-assigned identity, `agentPrincipalId` is the object ID, not the client ID. In Microsoft Entra ID, find the managed identity under **Enterprise applications** and match the object ID to get its application ID.
+3. Ask a Fabric administrator to check **Tenant settings** > **Developer settings** > [Service principals can call Fabric public APIs](/fabric/admin/service-admin-portal-developer#service-principals-can-call-fabric-public-apis). Make sure the setting includes the connector's identity. If you need to enable access, use a security group scoped to the identities that need it.
+4. Ask a database administrator to run these commands separately in the Fabric eventhouse. Replace `<client-id>` and `<tenant-id>` with the managed identity's application ID and Microsoft Entra tenant ID.
+
+   <!-- cSpell:ignore aadapp -->
+
+   ```kusto
+   .add database Hub viewers ('aadapp=<client-id>;<tenant-id>')
+   ```
+
+   ```kusto
+   .show database Hub principals
+   ```
+
+   ```kusto
+   .add database Ingestion viewers ('aadapp=<client-id>;<tenant-id>')
+   ```
+
+   ```kusto
+   .show database Ingestion principals
+   ```
+
+   For each database, verify that the **Viewer** row's `PrincipalObjectId` matches the identity's object ID. You don't need to grant a workspace role or create a second connector.
+5. In the connector, select **Test connection**. If initialization fails, check the MCP error even if the HTTP status is 200. Check the Microsoft Entra sign-in logs for the identity that called Fabric.
+6. Confirm that `executeQuery` appears. Ask the agent to run `print details=current_principal_details()` through Fabric MCP. Compare `ObjectId` and `Authority` with the managed identity's object ID and tenant ID. Then ask the agent to run `Costs() | take 1 | count` through the same tool. Running the query yourself tests your own access, not the agent's.
 
 ## Upgrade or redeploy the agent
 
@@ -56,7 +87,7 @@ For command-line deployments, see the [Azure CLI deployment instructions](https:
 
 ## Grant permissions after deployment
 
-The deployment doesn't grant subscription or billing-scope access. New schedules start paused in both profiles. `HubsHealthCheck` requires read access to `Hub` and, for Azure Data Explorer, `Ingestion`.
+The deployment doesn't grant subscription or billing-scope access. New schedules start paused in both profiles. `HubsHealthCheck` requires read access to `Hub` and `Ingestion`.
 
 After deployment finishes, grant only the roles needed for the tools and schedules you plan to use on each target subscription, management group, or billing scope:
 
@@ -67,7 +98,7 @@ After deployment finishes, grant only the roles needed for the tools and schedul
 | --- | --- | --- |
 | `Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview` | **Reader** on target subscriptions. In **Microsoft Cost Management** (`Native`), or when using `benefit-recommendations` in either profile, also grant **Cost Management Reader** on target subscriptions or management groups (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for Microsoft Customer Agreement (MCA), or **EnrollmentReader**/**DepartmentReader** for Enterprise Agreement (EA)). | **Cost Management Contributor** on target subscriptions or resource groups to create budgets or anomaly alerts |
 | `CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast` | **Reader** on target subscriptions, plus **Cost Management Reader** (or the MCA/EA billing reader role for billing-scope queries) for schedules that review commitment utilization and recommendations (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`) | — |
-| `MonitoringScopeValidation` (`Hub` only) | **Reader** on target subscriptions and read access to `Hub` and, for Azure Data Explorer, `Ingestion` | — |
+| `MonitoringScopeValidation` (`Hub` only) | **Reader** on target subscriptions and read access to `Hub` and `Ingestion` | — |
 | `AdvisorSuppressionReview` | **Reader** on target subscriptions | **Advisor Contributor** (or **Contributor**) on target scopes to suppress recommendations |
 
 To compare availability zone mappings across subscriptions with `zone-mapping`:
