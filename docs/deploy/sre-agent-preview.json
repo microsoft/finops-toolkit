@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "5582251492604775471"
+      "templateHash": "6925145987267857210"
     }
   },
   "parameters": {
@@ -31,14 +31,14 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Conditional. Required when costSourceMode=Hub. FinOps hub Data Explorer cluster URI including the database, for example https://<cluster>.<region>.kusto.windows.net/Hub."
+        "description": "Conditional. Required when costSourceMode=Hub. Azure Data Explorer cluster or Microsoft Fabric eventhouse query URI ending in /Hub."
       }
     },
     "finopsHubResourceGroupName": {
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Conditional. Required when costSourceMode=Hub. Resource group that contains the FinOps hub Data Explorer cluster."
+        "description": "Conditional. Required only for Azure Data Explorer. Resource group that contains the FinOps hub cluster."
       }
     },
     "location": {
@@ -245,12 +245,13 @@
   },
   "variables": {
     "$fxv#0": {
-      "sha256": "682a73c925202582de2dbc7ebf38ad9208481535d50b422441ae37d80a771d7a",
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-682a73c925202582de2dbc7ebf38ad9208481535d50b422441ae37d80a771d7a.zip"
+      "sha256": "0ce271a2e28182e4d6e9523fb7c96afe670c0183df4f4cffacf41c74cfe57f6b",
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-0ce271a2e28182e4d6e9523fb7c96afe670c0183df4f4cffacf41c74cfe57f6b.zip"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
-    "hubResourceGroupName": "[if(and(equals(parameters('costSourceMode'), 'Hub'), or(empty(parameters('finopsHubResourceGroupName')), equals(toLower(parameters('finopsHubResourceGroupName')), toLower(variables('agentResourceGroupName'))))), fail('For the Hub profile, specify a FinOps hub resource group different from the agent resource group.'), parameters('finopsHubResourceGroupName'))]",
+    "useFabric": "[endsWith(toLower(parameters('finopsHubClusterUri')), '.kusto.fabric.microsoft.com/hub')]",
+    "hubResourceGroupName": "[if(and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), or(empty(parameters('finopsHubResourceGroupName')), equals(toLower(parameters('finopsHubResourceGroupName')), toLower(variables('agentResourceGroupName'))))), fail('For Azure Data Explorer, specify a FinOps hub resource group different from the agent resource group.'), parameters('finopsHubResourceGroupName'))]",
     "hubUriParts": "[split(toLower(parameters('finopsHubClusterUri')), '/')]",
     "hubHostParts": "[split(coalesce(tryGet(variables('hubUriParts'), 2), ''), '.')]",
     "hubClusterName": "[variables('hubHostParts')[0]]",
@@ -258,8 +259,9 @@
     "hubDnsCharacters": "abcdefghijklmnopqrstuvwxyz0123456789-",
     "hubDnsLabels": "[format('{0}{1}', variables('hubClusterName'), variables('hubClusterRegion'))]",
     "validHubDns": "[empty(filter(range(0, length(variables('hubDnsLabels'))), lambda('i', not(contains(variables('hubDnsCharacters'), substring(variables('hubDnsLabels'), lambdaVariables('i'), 1))))))]",
-    "expectedHubUri": "[format('https://{0}.{1}.kusto.windows.net/Hub', variables('hubClusterName'), variables('hubClusterRegion'))]",
-    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(and(and(and(and(not(empty(variables('hubResourceGroupName'))), not(empty(variables('hubClusterName')))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('For the Hub profile, enter an Azure Data Explorer database URI in the format https://<cluster>.<region>.kusto.windows.net/Hub.')))]",
+    "hubDnsSuffix": "[if(variables('useFabric'), 'kusto.fabric.microsoft.com', 'kusto.windows.net')]",
+    "expectedHubUri": "[format('https://{0}.{1}.{2}/Hub', variables('hubClusterName'), variables('hubClusterRegion'), variables('hubDnsSuffix'))]",
+    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(and(and(and(and(or(variables('useFabric'), not(empty(variables('hubResourceGroupName')))), not(empty(variables('hubClusterName')))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('Enter the Azure Data Explorer or Microsoft Fabric query URI ending in /Hub.')))]",
     "validatedConnectors": "[if(empty(filter(parameters('connectors'), lambda('connector', equals(toLower(lambdaVariables('connector').name), 'finops-hub-kusto')))), parameters('connectors'), fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.'))]",
     "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
     "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
@@ -380,7 +382,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "16373477692160773691"
+              "templateHash": "8981029741210190920"
             }
           },
           "parameters": {
@@ -612,7 +614,7 @@
                     {
                       "name": "managedResources",
                       "count": "[length(parameters('targetResourceGroups'))]",
-                      "input": "[subscriptionResourceId('Microsoft.Resources/resourceGroups', parameters('targetResourceGroups')[copyIndex('managedResources')])]"
+                      "input": "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('targetResourceGroups')[copyIndex('managedResources')])]"
                     }
                   ],
                   "identity": "[variables('effectiveIdentityId')]"
@@ -922,7 +924,7 @@
       ]
     },
     {
-      "condition": "[and(equals(parameters('costSourceMode'), 'Hub'), not(parameters('skipRoleAssignments')))]",
+      "condition": "[and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), not(parameters('skipRoleAssignments')))]",
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "[format('kusto-{0}', uniqueString(deployment().name))]",
@@ -1043,7 +1045,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "7595514422846940836"
+              "templateHash": "11872918537447996559"
             }
           },
           "parameters": {
@@ -1108,7 +1110,7 @@
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile."
+                "description": "Conditional. Validated Hub database URI for Azure Data Explorer or Microsoft Fabric."
               }
             },
             "forceUpdateTag": {
@@ -1289,7 +1291,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.49.2.45890",
-              "templateHash": "7595514422846940836"
+              "templateHash": "11872918537447996559"
             }
           },
           "parameters": {
@@ -1354,7 +1356,7 @@
               "type": "string",
               "defaultValue": "",
               "metadata": {
-                "description": "Conditional. Validated Azure Data Explorer Hub database URI for the Hub profile."
+                "description": "Conditional. Validated Hub database URI for Azure Data Explorer or Microsoft Fabric."
               }
             },
             "forceUpdateTag": {

@@ -228,11 +228,16 @@ dataplane_request() {
     echo "FAILED — Could not get an Azure SRE Agent data-plane token." >&2
     return 1
   fi
-  for attempt in $(seq 1 12); do
+  local attempts=12
+  # The marketplace clone can still be running when the installer requests its skills.
+  if [[ "$url" == */plugins/marketplaces/*/skills ]]; then
+    attempts=61
+  fi
+  for attempt in $(seq 1 "$attempts"); do
     result=$(curl -sS -w "\n%{http_code}" -X "$method" "$url" \
       -H "Authorization: Bearer ${token}" "$@") || return 1
     status=${result##*$'\n'}
-    if [[ "$method" == GET && ( "$status" == 503 || "$status" == 429 ) && "$attempt" -lt 12 ]]; then
+    if [[ "$method" == GET && ( "$status" == 503 || "$status" == 429 ) && "$attempt" -lt "$attempts" ]]; then
       sleep 5
     else
       break
@@ -246,7 +251,7 @@ dataplane_json() {
   body_file=$(mktemp)
   printf '%s' "$body" > "$body_file"
   result=$(dataplane_request "$method" "$url" -H "Content-Type: application/json" \
-    --data-binary "@${body_file}") || { rm -f "$body_file"; return 1; }
+    --data-binary "@${body_file}" "${@:4}") || { rm -f "$body_file"; return 1; }
   rm -f "$body_file"
   status=${result##*$'\n'}
   if [[ ! "$status" =~ ^2 ]]; then
@@ -257,7 +262,7 @@ dataplane_json() {
 }
 
 profile_conflict() {
-  echo "FAILED — This agent already uses a different FinOps profile. Deploy a new agent to change cost sources." >&2
+  echo "FAILED — Deploy a new agent to switch from FinOps hubs to Microsoft Cost Management." >&2
   exit 1
 }
 
@@ -324,30 +329,19 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
     esac
   fi
   kusto_connector=$(jq -c '[.value[] | select((.name | ascii_downcase) == "finops-hub-kusto")][0] // null' <<< "$connectors")
-  if [[ -z "$INSTALLED_PROFILE" ]]; then
-    if [[ "$kusto_connector" != null ]] || jq -e 'any(.value[]; (.name | ascii_downcase) == "finops-hubs-teams")' <<< "$connectors" >/dev/null; then
-      INSTALLED_PROFILE="Hub"
-    elif jq -e 'any(.value[]; (.name | ascii_downcase) == "cost-management-teams")' <<< "$connectors" >/dev/null; then
-      INSTALLED_PROFILE="Native"
-    elif [[ "$costSourceMode" == Hub ]] && jq -e 'any(.value[]; (.properties.dataConnectorType // "" | ascii_downcase) == "teams")' <<< "$connectors" >/dev/null; then
-      echo "FAILED — Cannot determine the installed profile from an arbitrary Teams connector. Verify the existing profile and set ${PROFILE_TAG} before redeploying." >&2
-      exit 1
+  # An upgrade keeps the Native Teams connection, so its name doesn't identify the profile.
+  if [[ "$costSourceMode" == Native ]]; then
+    if [[ "$INSTALLED_PROFILE" == Hub || -n "$INSTALLED_CLUSTER" || "$kusto_connector" != null ]] ||
+      jq -e 'any(.value[]; (.name | ascii_downcase) == "finops-hubs-teams")' <<< "$connectors" >/dev/null; then
+      profile_conflict
     fi
-  fi
-  if [[ "$costSourceMode" == Native && -z "$INSTALLED_PROFILE" ]]; then
     existing_tasks=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks")
     has_hub_health_task=$(jq -r 'if (.value | type) != "array" or (.nextLink // "") != "" then
       error("Could not verify the full list of existing scheduled tasks.") else
       any(.value[]; (.name | ascii_downcase) == "hubshealthcheck") end' <<< "$existing_tasks")
     if [[ "$has_hub_health_task" == true ]]; then
-      INSTALLED_PROFILE="Hub"
+      profile_conflict
     fi
-  fi
-  if [[ -n "$INSTALLED_PROFILE" && "$INSTALLED_PROFILE" != "$costSourceMode" ]]; then
-    profile_conflict
-  fi
-  if [[ -n "$INSTALLED_CLUSTER" && "$costSourceMode" != Hub ]]; then
-    profile_conflict
   fi
   if [[ "$costSourceMode" == Hub ]]; then
     REQUESTED_CLUSTER="${finopsHubClusterUri:?Hub mode requires a configured database URI}"
@@ -377,7 +371,7 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
       fi
     fi
   fi
-  # Record the profile before any recipe changes so a partial setup can only be retried in that profile.
+  # Record the selected profile before applying its definitions.
   set_profile_tags
   if [[ "$costSourceMode" == Hub ]]; then
     hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
@@ -651,7 +645,7 @@ if [[ "$count" -gt 0 ]]; then
       task_status=""
       case "$task_code" in
         200)
-          task_etag=$(printf '%s\n' "$existing_task" | awk '{sub(/\r$/, "")} /^$/{exit} tolower($0) ~ /^etag:/ {sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit}')
+          task_etag=$(printf '%s\n' "$existing_task" | tr -d '\r' | sed -n '1,/^$/ { /^[Ee][Tt][Aa][Gg]:/ { s/^[^:]*:[[:space:]]*//; s/[[:space:]]*$//; p; }; }')
           if [[ -z "$task_etag" || "$task_etag" == '*' ]]; then
             echo "FAILED — No usable ETag was returned for scheduledtasks/${name}. Its state was not changed." >&2
             exit 1
@@ -962,14 +956,12 @@ fi
 
 # 4f-2. toolPermissions — data-plane PUT /api/v2/agent/settings/global
 # Body: { permissions: { allow: [...], ask: [...], deny: [...] } }
-# Requires If-Match header (optimistic concurrency) — GET first to get etag.
-# If no global-settings document exists yet, create it conditionally.
+# Apply defaults only when the agent has no saved policy.
 tp_has=$(jq 'has("toolPermissions") and (.toolPermissions | length > 0)' "$FILE")
 if [[ "$tp_has" == "true" ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
     echo "toolPermissions: configuring"
     TOKEN=$(_dp_token)
-    # GET current to capture etag
     tp_file=$(mktemp)
     if ! tp_resp=$(curl -sS -w "\n%{http_code}" -D- -o "$tp_file" \
       "${AGENT_ENDPOINT}/api/v2/agent/settings/global" -H "Authorization: Bearer ${TOKEN}"); then
@@ -982,49 +974,30 @@ if [[ "$tp_has" == "true" ]]; then
       200)
         tp_etag=$(printf '%s\n' "$tp_resp" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p')
         if [[ -n "$tp_etag" ]]; then
-          tp_headers=(-H "If-Match: ${tp_etag}")
+          echo "  Keeping existing tool permissions."
         elif jq -e '(.properties // .) | .permissions == {allow: [], ask: [], deny: []}' "$tp_file" >/dev/null; then
           # A new agent can return an empty policy with HTTP 200 and no ETag.
           # The service requires If-Match and treats "*" as create-only.
           tp_bootstrap=true
-          tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *')
         else
           rm -f "$tp_file"
           echo "FAILED — Global settings did not return an ETag. Existing tool permissions were not changed." >&2
           exit 1
         fi
         ;;
-      404) tp_bootstrap=true; tp_headers=(-H 'If-Match: *' -H 'If-None-Match: *'); printf '%s\n' '{}' > "$tp_file" ;;
+      404) tp_bootstrap=true; printf '%s\n' '{}' > "$tp_file" ;;
       *) rm -f "$tp_file"; echo "FAILED — GET settings/global (HTTP ${tp_get_code})" >&2; exit 1 ;;
     esac
-    if ! tp_body=$(jq -ce --argjson bootstrap "$tp_bootstrap" --slurpfile current "$tp_file" '
-      .toolPermissions as $recipe
-      | ($current[0].properties // $current[0]) as $settings
-      | ($settings.permissions // {}) as $existing
-      | (($existing.deny // []) + ($recipe.deny // []) | unique) as $deny
-      | (($existing.ask // []) + ($recipe.ask // []) | unique | . - $deny) as $ask
-      | $settings + {permissions: ($existing + {
-          deny: $deny,
-          ask: $ask,
-          allow: (if $bootstrap then ($recipe.allow // []) else ($existing.allow // []) end | unique | . - $deny - $ask)
-        })}
-    ' "$FILE"); then
-      rm -f "$tp_file"
-      echo "FAILED — Could not merge existing tool permissions." >&2
-      exit 1
+    if [[ "$tp_bootstrap" == true ]]; then
+      tp_body=$(jq -ce --slurpfile current "$tp_file" '
+        ($current[0].properties // $current[0]) + {permissions: .toolPermissions}
+      ' "$FILE")
     fi
     rm -f "$tp_file"
-    tp_result=$(curl -sS -w "\n%{http_code}" -X PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" \
-      -H "Authorization: Bearer ${TOKEN}" \
-      -H "Content-Type: application/json" \
-      "${tp_headers[@]}" \
-      --data "$tp_body" 2>&1)
-    tp_code=$(echo "$tp_result" | tail -1)
-    if [[ "$tp_code" =~ ^2 ]]; then
+    if [[ "$tp_bootstrap" == true ]]; then
+      dataplane_json PUT "${AGENT_ENDPOINT}/api/v2/agent/settings/global" "$tp_body" \
+        -H 'If-Match: *' -H 'If-None-Match: *' >/dev/null
       echo "  ok toolPermissions"
-    else
-      echo "  FAILED — PUT settings/global (HTTP ${tp_code})" >&2
-      exit 1
     fi
   else
     echo "toolPermissions — ⚠ skipped (no data-plane token)"
@@ -1132,6 +1105,11 @@ if [[ "$count" -gt 0 ]]; then
       cv2_api=$(echo "$cv2_spec" | jq -r '.apiName')
       cv2_display=$(echo "$cv2_spec" | jq -r '.displayName // .apiName')
       cv2_conn=$(echo "$cv2_spec" | jq -r '.connectionName // .apiName | ascii_downcase')
+      if [[ "$cv2_api" == teams && -n "${connectors:-}" ]] &&
+        jq -e 'any(.value[]; (.properties.dataConnectorType // "" | ascii_downcase) == "teams")' <<< "$connectors" >/dev/null; then
+        echo "  Keeping the existing Teams connection and its permissions."
+        continue
+      fi
       cv2_pvs=$(echo "$cv2_spec" | jq -c '.parameterValueSet // null')
       cv2_pv=$(echo "$cv2_spec" | jq -c '.parameterValues // null')
       cv2_rat=$(echo "$cv2_spec" | jq -c '.requireApprovalTools // null')
@@ -1147,34 +1125,27 @@ if [[ "$count" -gt 0 ]]; then
       conn_result=$(curl -sS -w "\n%{http_code}" "$conn_url" \
         -H "Authorization: Bearer ${TOKEN}" 2>&1)
       conn_code=$(echo "$conn_result" | tail -1)
-      if [[ "$conn_code" == "404" ]]; then
-        conn_result=$(curl -sS -w "\n%{http_code}" -X PUT "$conn_url" \
-          -H "Authorization: Bearer ${TOKEN}" \
-          -H "Content-Type: application/json" \
-          -H "If-None-Match: *" \
-          --data "$conn_body" 2>&1)
-        conn_code=$(echo "$conn_result" | tail -1)
+      if [[ "$conn_code" =~ ^2 ]]; then
+        echo "  Keeping the existing connection ${cv2_conn} and its permissions."
+        continue
       fi
-      if [[ "$conn_code" == "409" && "${cv2_api,,}" == "teams" ]]; then
-        existing_conn=$(az rest -m GET --url "${ARM_BASE}/connectors?api-version=${API_VERSION}" -o json 2>/dev/null \
-          | jq -r '[.value[] | select(.properties.dataConnectorType == "Teams")][0].name // empty')
-        if [[ -n "$existing_conn" ]]; then
-          cv2_conn="$existing_conn"
-          conn_result=$(curl -sS -w "\n%{http_code}" \
-            "${AGENT_ENDPOINT}/api/v2/connectorV2/connections/${cv2_conn}" \
-            -H "Authorization: Bearer ${TOKEN}" 2>&1)
-          conn_code=$(echo "$conn_result" | tail -1)
-          echo "  ok connectorV2/connection/${cv2_conn} (reuse existing Teams connection)"
-        fi
-      elif [[ "$conn_code" =~ ^2 ]]; then
-        echo "  ok connectorV2/connection/${cv2_conn}"
+      if [[ "$conn_code" != "404" ]]; then
+        echo "  FAILED — GET connection/${cv2_conn} (HTTP ${conn_code})" >&2
+        exit 1
       fi
+      conn_result=$(curl -sS -w "\n%{http_code}" -X PUT "$conn_url" \
+        -H "Authorization: Bearer ${TOKEN}" \
+        -H "Content-Type: application/json" \
+        -H "If-None-Match: *" \
+        --data "$conn_body" 2>&1)
+      conn_code=$(echo "$conn_result" | tail -1)
       if [[ ! "$conn_code" =~ ^2 ]]; then
         echo "  FAILED — ensure connection/${cv2_conn} (HTTP ${conn_code})" >&2
         exit 1
       fi
+      echo "  ok connectorV2/connection/${cv2_conn}"
 
-      # Step 2: Grant the runtime identity invoke access to the connection
+      # Step 2: Grant runtime access only for the new connection.
       policy_result=$(curl -sS -w "\n%{http_code}" -X PUT \
         "${AGENT_ENDPOINT}/api/v2/connectorV2/connections/${cv2_conn}/accessPolicies/${cv2_conn}-policy" \
         -H "Authorization: Bearer ${TOKEN}" 2>&1)

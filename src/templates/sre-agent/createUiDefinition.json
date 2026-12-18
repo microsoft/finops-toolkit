@@ -74,8 +74,12 @@
                   "value": "Native"
                 },
                 {
-                  "label": "FinOps hubs",
+                  "label": "FinOps hubs (Azure Data Explorer)",
                   "value": "Hub"
+                },
+                {
+                  "label": "FinOps hubs (Microsoft Fabric)",
+                  "value": "Fabric"
                 }
               ],
               "required": true
@@ -97,6 +101,18 @@
               "required": "[equals(steps('configuration').costSourceMode, 'Hub')]"
             },
             "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+          },
+          {
+            "name": "fabricQueryUri",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Fabric eventhouse query URI",
+            "toolTip": "Paste the query URI from your eventhouse. The deployment adds the Hub database name.",
+            "constraints": {
+              "required": "[equals(steps('configuration').costSourceMode, 'Fabric')]",
+              "regex": "^https://[a-zA-Z0-9-]+\\.[a-zA-Z0-9-]+\\.kusto\\.fabric\\.microsoft\\.com/?$",
+              "validationMessage": "Enter the eventhouse query URI, such as https://example.z8.kusto.fabric.microsoft.com."
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Fabric')]"
           },
           {
             "name": "enableDefaultTelemetry",
@@ -131,8 +147,8 @@
       "tagsByResource": "[steps('tags').tagsByResource]",
       "agentName": "[basics('agentName')]",
       "location": "[location()]",
-      "costSourceMode": "[steps('configuration').costSourceMode]",
-      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), '')]",
+      "costSourceMode": "[if(equals(steps('configuration').costSourceMode, 'Fabric'), 'Hub', steps('configuration').costSourceMode)]",
+      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Fabric'), not(empty(steps('configuration').fabricQueryUri))), concat('https://', split(steps('configuration').fabricQueryUri, '/')[2], '/Hub'), if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), ''))]",
       "finopsHubResourceGroupName": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), first(skip(split(steps('configuration').finopsHubCluster.id, '/'), 4)), '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
