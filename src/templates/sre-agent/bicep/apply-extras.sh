@@ -31,7 +31,7 @@
 #     ./apply-extras.sh <subscription-id> <resource-group> <agent-name> extras-hub.json
 #
 # For a manual rerun, use the deployed costSourceMode and its matching extras JSON file.
-# Set finopsHubClusterUri to the deployed database URI for Hub only.
+# Set finopsHubClusterUri to the ADX database URI or Fabric Hub MCP Server URI.
 
 set -euo pipefail
 
@@ -200,6 +200,7 @@ dataplane_upload_multipart() {
     echo "    ok"
   else
     echo "    FAILED — POST ${url}"
+    return 1
   fi
 }
 
@@ -274,9 +275,13 @@ profile_conflict() {
   exit 1
 }
 
-# Match the template's canonical /Hub database path and case-insensitive DNS host.
 canonical_hub_uri() {
   local uri="$1" authority host port path path_lower
+  local guid='[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+  if [[ "$uri" =~ ^https://api\.fabric\.microsoft\.com/v1/mcp/dataPlane/workspaces/$guid/items/$guid/kqlEndpoint$ ]]; then
+    printf '%s' "$uri"
+    return
+  fi
   [[ "$uri" =~ ^[Hh][Tt][Tt][Pp][Ss]://([^/?#]+)(/[^?#]*)$ ]] || return 1
   authority="${BASH_REMATCH[1]}"
   path="${BASH_REMATCH[2]}"
@@ -286,13 +291,44 @@ canonical_hub_uri() {
   host="${host%.}"
   path="${path%/}"
   path_lower=$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')
-  [[ -n "$host" && "$host" != *..* && "$host" != .* && "$host" != *. && "$path_lower" == "/hub" ]] || return 1
+  [[ "$host" == *.kusto.windows.net && "$host" != *..* && "$host" != .* && "$path_lower" == "/hub" ]] || return 1
   if [[ -n "$port" && "$port" != 443 ]]; then host="${host}:${port}"; fi
   printf 'https://%s/Hub' "$host"
 }
 
 connector_cluster_uri() {
-  jq -r '.properties | .dataSource // .extendedProperties.clusterUri // .extendedProperties.databaseUri // .endpoint // empty'
+  jq -r '.properties | .dataSource // .extendedProperties.clusterUri // .extendedProperties.databaseUri // .extendedProperties.endpoint // .endpoint // empty'
+}
+
+configure_fabric_recipe() {
+  local output="$1"
+  jq --arg endpoint "$REQUESTED_CLUSTER" '
+    [.tools[] | select(.spec.type == "KustoTool")] as $queries |
+    [$queries[].metadata.name] as $names |
+    .knowledge += [{
+      filename:"finops-hub-queries.md", mimeType:"text/markdown",
+      content:($queries | map("## \(.metadata.name)\n\(.spec.description)\n```kql\n\(.spec.query)\n```") | join("\n\n"))
+    }] |
+    .tools |= map(select(.spec.type != "KustoTool")) |
+    .toolOverrides |= map(select(.name != "KustoClient")) |
+    .toolPermissions.allow -= ["KustoClient"] |
+    .connectors += [{name:"finops-hub-fabric",properties:{
+      dataConnectorType:"Mcp",dataSource:$endpoint,identity:"system",
+      extendedProperties:{type:"http",endpoint:$endpoint,authType:"AzureARM",
+        armScope:"https://api.fabric.microsoft.com/.default",selectedTools:["executeQuery"]}
+    }}] |
+    (.subagents[] | select(.metadata.name == "ftk-database-query" or .metadata.name == "ftk-hubs-agent") | .spec) |= (
+      .tools -= $names |
+      .mcpTools += ["finops-hub-fabric_executeQuery"] |
+      .instructions |= (gsub("attached FinOps Hub Kusto query tooling|attached Kusto tools|direct REST tool"; "Fabric eventhouse MCP server") +
+        "\nFor Fabric, named Hub queries are KQL templates, not callable tools. Find the requested template in finops-hub-queries.md with SearchMemory. Substitute the scoped ##parameters## and call finops-hub-fabric_executeQuery with kqlQuery and maxRecords. Use only the configured Hub item. Report missing templates or query failures explicitly.")
+    ) |
+    (.scheduledTasks[].spec.prompt) |= (
+      gsub("an assigned read-only Kusto tool through `finops-hub-kusto`"; "`finops-hub-fabric_executeQuery` for a read-only query") |
+      gsub("Kusto connector|direct REST|FinOps Hub cluster URI and Hub database|connected cluster URI, database"; "Fabric eventhouse MCP server") |
+      . + "\nOn Fabric, ask the assigned specialist to run named Hub queries as KQL templates through Fabric MCP, not as Kusto tools."
+    )
+  ' "$FILE" > "$output"
 }
 
 PROFILE_TAG="finops-toolkit-cost-source"
@@ -336,10 +372,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
       *) echo "FAILED — Invalid ${PROFILE_TAG} agent tag: ${INSTALLED_PROFILE}." >&2; exit 1 ;;
     esac
   fi
-  kusto_connector=$(jq -c '[.value[] | select((.name | ascii_downcase) == "finops-hub-kusto")][0] // null' <<< "$connectors")
+  hub_connector=$(jq -c '[.value[] | select((.name | ascii_downcase) == "finops-hub-kusto" or (.name | ascii_downcase) == "finops-hub-fabric")][0] // null' <<< "$connectors")
   # An upgrade keeps the Native Teams connection, so its name doesn't identify the profile.
   if [[ "$costSourceMode" == Native ]]; then
-    if [[ "$INSTALLED_PROFILE" == Hub || -n "$INSTALLED_CLUSTER" || "$kusto_connector" != null ]] ||
+    if [[ "$INSTALLED_PROFILE" == Hub || -n "$INSTALLED_CLUSTER" || "$hub_connector" != null ]] ||
       jq -e 'any(.value[]; (.name | ascii_downcase) == "finops-hubs-teams")' <<< "$connectors" >/dev/null; then
       profile_conflict
     fi
@@ -357,11 +393,25 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
       echo "FAILED — Invalid FinOps hub database URI: ${REQUESTED_CLUSTER}." >&2
       exit 1
     fi
-    if [[ -z "$INSTALLED_CLUSTER" && "$kusto_connector" != null ]]; then
-      INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$kusto_connector")
+    connector_name=finops-hub-kusto
+    if [[ "$REQUESTED_CLUSTER" == https://api.fabric.microsoft.com/* ]]; then
+      connector_name=finops-hub-fabric
+      fabric_recipe=$(mktemp)
+      trap 'rm -f "$fabric_recipe"' EXIT
+      configure_fabric_recipe "$fabric_recipe"
+      FILE="$fabric_recipe"
+    fi
+    if [[ "$hub_connector" != null ]]; then
+      if [[ "$(jq -r '.name | ascii_downcase' <<< "$hub_connector")" != "$connector_name" ]]; then
+        echo "FAILED — Deploy a new agent to change Hub backends." >&2
+        exit 1
+      fi
       if [[ -z "$INSTALLED_CLUSTER" ]]; then
-        existing_kusto=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/connectors/finops-hub-kusto")
-        INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$existing_kusto")
+        INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$hub_connector")
+        if [[ -z "$INSTALLED_CLUSTER" ]]; then
+          existing_hub=$(dataplane_json GET "${AGENT_ENDPOINT}/api/v2/extendedAgent/connectors/${connector_name}")
+          INSTALLED_CLUSTER=$(connector_cluster_uri <<< "$existing_hub")
+        fi
       fi
       if [[ -z "$INSTALLED_CLUSTER" ]]; then
         echo "FAILED — Cannot verify the installed Hub cluster. ARM hides the connector URI; restore data-plane access or set ${CLUSTER_TAG} to the verified URI before redeploying." >&2
@@ -381,7 +431,7 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
   fi
   # Record the selected profile before applying its definitions.
   set_profile_tags
-  if [[ "$costSourceMode" == Hub && "$kusto_connector" == null ]]; then
+  if [[ "$costSourceMode" == Hub && "$connector_name" == finops-hub-kusto && "$hub_connector" == null ]]; then
     hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
       '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
     arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01 create-only

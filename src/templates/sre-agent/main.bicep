@@ -26,7 +26,7 @@ param agentName string
 @allowed(['Native', 'Hub'])
 param costSourceMode string
 
-@description('Conditional. Required when costSourceMode=Hub. Azure Data Explorer cluster or Microsoft Fabric eventhouse query URI ending in /Hub.')
+@description('Conditional. Required when costSourceMode=Hub. Azure Data Explorer database URI ending in /Hub or the Microsoft Fabric Hub database MCP Server URI.')
 param finopsHubClusterUri string = ''
 
 @description('Conditional. Required only for Azure Data Explorer. Resource group that contains the FinOps hub cluster.')
@@ -128,7 +128,8 @@ param enableDefaultTelemetry bool = true
 
 var subscriptionId = subscription().subscriptionId
 var agentResourceGroupName = resourceGroup().name
-var useFabric = endsWith(toLower(finopsHubClusterUri), '.kusto.fabric.microsoft.com/hub')
+var fabricPrefix = 'https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/'
+var useFabric = startsWith(finopsHubClusterUri, fabricPrefix)
 var hubResourceGroupName = costSourceMode == 'Hub' && !useFabric && (empty(finopsHubResourceGroupName) || toLower(finopsHubResourceGroupName) == toLower(agentResourceGroupName))
   ? fail('For Azure Data Explorer, specify a FinOps hub resource group different from the agent resource group.')
   : finopsHubResourceGroupName
@@ -139,16 +140,25 @@ var hubClusterRegion = hubHostParts[?1] ?? ''
 var hubDnsCharacters = 'abcdefghijklmnopqrstuvwxyz0123456789-'
 var hubDnsLabels = '${hubClusterName}${hubClusterRegion}'
 var validHubDns = empty(filter(range(0, length(hubDnsLabels)), i => !contains(hubDnsCharacters, substring(hubDnsLabels, i, 1))))
-var hubDnsSuffix = useFabric ? 'kusto.fabric.microsoft.com' : 'kusto.windows.net'
-var expectedHubUri = 'https://${hubClusterName}.${hubClusterRegion}.${hubDnsSuffix}/Hub'
+var expectedHubUri = 'https://${hubClusterName}.${hubClusterRegion}.kusto.windows.net/Hub'
+var workspaceId = hubUriParts[?7] ?? ''
+var itemId = hubUriParts[?9] ?? ''
+var validFabricIds = empty(filter([workspaceId, itemId], id =>
+  length(id) != 36 || !empty(filter(range(0, length(id)), i =>
+    !contains(contains([8, 13, 18, 23], i) ? '-' : '0123456789abcdef', substring(id, i, 1))
+  ))
+))
+var fabricUri = '${fabricPrefix}${workspaceId}/items/${itemId}/kqlEndpoint'
 var hubUri = costSourceMode != 'Hub'
   ? ''
-  : (useFabric || !empty(hubResourceGroupName)) && !empty(hubClusterName) && !empty(hubClusterRegion) && validHubDns && toLower(finopsHubClusterUri) == toLower(expectedHubUri)
+  : useFabric
+    ? (validFabricIds && toLower(finopsHubClusterUri) == toLower(fabricUri) ? fabricUri : fail('Enter the MCP Server URI for the Hub KQL database in Microsoft Fabric.'))
+    : !empty(hubResourceGroupName) && !empty(hubClusterName) && !empty(hubClusterRegion) && validHubDns && toLower(finopsHubClusterUri) == toLower(expectedHubUri)
       ? expectedHubUri
-      : fail('Enter the Azure Data Explorer or Microsoft Fabric query URI ending in /Hub.')
-var validatedConnectors = empty(filter(connectors, connector => toLower(connector.name) == 'finops-hub-kusto'))
+      : fail('Enter the Azure Data Explorer URI ending in /Hub or the Fabric MCP Server URI.')
+var validatedConnectors = empty(filter(connectors, connector => contains(['finops-hub-kusto', 'finops-hub-fabric'], toLower(connector.name))))
   ? connectors
-  : fail('The Hub profile manages the finops-hub-kusto connector. Select the Hub cluster using the built-in profile inputs instead.')
+  : fail('The Hub profile manages finops-hub-kusto and finops-hub-fabric. Use the built-in Hub inputs instead.')
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 var telemetryId = '00f120b5-2007-6120-0000-52ea6e170000'
 var finOpsToolkitVersion = '$$ftkver$$'

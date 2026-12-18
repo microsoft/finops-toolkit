@@ -50,6 +50,48 @@ dataplane_request POST "$3" 2>/dev/null
     }
 }
 
+Describe 'Fabric eventhouse MCP' {
+    It 'Routes the Hub queries through the database MCP endpoint without binding ADX tools' {
+        $bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+        $root = (Resolve-Path "$PSScriptRoot/../../../templates/sre-agent").Path
+        $installer = Get-Content "$root/bicep/apply-extras.sh" -Raw
+        $functions = [regex]::Match($installer, '(?ms)^canonical_hub_uri\(\) \{.*?^configure_fabric_recipe\(\) \{.*?^\}').Value
+        $uri = 'https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/11112222-bbbb-3333-cccc-4444dddd5555/items/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/kqlEndpoint'
+        $run = @'
+FILE=$1
+REQUESTED_CLUSTER=$(canonical_hub_uri "$2")
+configure_fabric_recipe /dev/stdout
+'@
+        $output = & $bash -eu -c (($functions + "`n" + $run).Replace("`r`n", "`n")) test "$root/extras-hub.json".Replace('\', '/') $uri
+        $LASTEXITCODE | Should -Be 0
+        $fabric = ($output -join "`n") | ConvertFrom-Json -Depth 100
+        $hub = Get-Content "$root/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
+        $connector = $fabric.connectors | Where-Object name -EQ 'finops-hub-fabric'
+        $connector.properties.extendedProperties.endpoint | Should -BeExactly $uri
+        $connector.properties.dataConnectorType | Should -BeExactly 'Mcp'
+        $fabric.tools.spec.type | Should -Not -Contain 'KustoTool'
+        $fabric.scheduledTasks.spec.prompt -join "`n" | Should -Not -Match 'finops-hub-kusto'
+        foreach ($agent in $hub.subagents)
+        {
+            $target = $fabric.subagents | Where-Object { $_.metadata.name -eq $agent.metadata.name }
+            $queries = $hub.tools | Where-Object { $_.spec.type -eq 'KustoTool' -and $_.metadata.name -in $agent.spec.tools }
+            if ($queries)
+            {
+                $target.spec.mcpTools | Should -Contain 'finops-hub-fabric_executeQuery'
+                foreach ($query in $queries)
+                {
+                    $target.spec.tools | Should -Not -Contain $query.metadata.name
+                    $fabric.knowledge[0].content.Contains($query.spec.query) | Should -BeTrue
+                }
+            }
+            else
+            {
+                $target.spec.mcpTools | Should -Not -Contain 'finops-hub-fabric_executeQuery'
+            }
+        }
+    }
+}
+
 Describe 'Build-SreAgentRecipe' {
     BeforeAll {
         $builder = Join-Path $PSScriptRoot '../../../scripts/Build-SreAgentRecipe.ps1'

@@ -41,7 +41,7 @@ az deployment group create \
     finopsHubResourceGroupName=finops-hub-rg
 ```
 
-For **FinOps hubs (Microsoft Fabric)**, append `/Hub` to the eventhouse query URI. Omit `finopsHubResourceGroupName`.
+For **FinOps hubs (Microsoft Fabric)**, use the [MCP Server URI](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-eventhouse#find-the-mcp-server-uri) for the `Hub` KQL database. Don't append `/Hub`. Omit `finopsHubResourceGroupName`.
 
 ```bash
 az deployment group create \
@@ -52,26 +52,26 @@ az deployment group create \
     agentName=finops-sre \
     location=eastus2 \
     costSourceMode=Hub \
-    finopsHubClusterUri=https://example.z8.kusto.fabric.microsoft.com/Hub
+    finopsHubClusterUri=https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/11112222-bbbb-3333-cccc-4444dddd5555/items/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/kqlEndpoint
 ```
 
 The template pins the recipe archive and its checksum. The deployment script verifies the checksum before extracting the archive and applying the selected profile.
 
 ## Portal deployment
 
-On the **Basics** tab, select or create the agent's resource group. On the **Configuration** tab, choose **Microsoft Cost Management**, **FinOps hubs (Azure Data Explorer)**, or **FinOps hubs (Microsoft Fabric)**. For Azure Data Explorer, select the cluster. For Fabric, paste the eventhouse **Query URI** from **System overview** without `/Hub`. The form adds the database name.
+On the **Basics** tab, select or create the agent's resource group. On the **Configuration** tab, choose **Microsoft Cost Management**, **FinOps hubs (Azure Data Explorer)**, or **FinOps hubs (Microsoft Fabric)**. For Azure Data Explorer, select the cluster. For Fabric, open the `Hub` KQL database. In **Database details** > **Overview**, copy the **MCP Server URI** and paste it into **Fabric MCP server URI**.
 
 For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/sre-agent/deploy-sre-agent.md).
 
-The Hub profile configures `finops-hub-kusto` with the selected database endpoint and the agent's system-assigned identity. Don't override this connector with the `connectors` parameter.
+The Hub profile uses `finops-hub-kusto` for Azure Data Explorer and `finops-hub-fabric` for the Fabric eventhouse MCP server. Both use the agent's system-assigned identity. Don't override these connectors with the `connectors` parameter. Fabric specialists retrieve named KQL templates from `finops-hub-queries.md` and run them with `executeQuery`. If you used the earlier Fabric preview with a Kusto connector, deploy a new agent to use MCP.
 
 ## Profiles
 
-| Profile | Cost data source | Hub inputs | Kusto access |
+| Profile | Cost data source | Hub inputs | Database access |
 |---|---|---|---|
 | `Native` | Microsoft Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
 | `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent's system-assigned identity `Viewer` on the `Hub` and `Ingestion` databases |
-| `Hub` | Existing FinOps hub in Microsoft Fabric | Eventhouse query URI in the portal, or the URI ending in `/Hub` in the Azure CLI | In Fabric, grant the agent's system-assigned identity (`agentPrincipalId`) read access to the `Hub` and `Ingestion` databases. The template doesn't grant Fabric permissions. |
+| `Hub` | Existing FinOps hub in Microsoft Fabric | MCP Server URI for the `Hub` KQL database | In Fabric, grant the agent's system-assigned identity (`agentPrincipalId`) read and query access to `Hub`. The template doesn't grant Fabric permissions. |
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
@@ -93,14 +93,14 @@ You control permissions, connector security settings, and which schedules run. E
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
-The template doesn't grant subscription or billing-scope access. Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope. `HubsHealthCheck` requires read access to `Hub` and `Ingestion`.
+The template doesn't grant subscription or billing-scope access. Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope. `HubsHealthCheck` requires read access to `Hub` and, for Azure Data Explorer, `Ingestion`.
 
 - **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
 - **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`; select this managed identity in the portal or use its object/principal ID for CLI and billing-scope assignments). See [Agent identity in Azure SRE Agent](https://learn.microsoft.com/azure/sre-agent/agent-identity).
 
 - **Cost, budget, alert, and benefit schedules** (`Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview`): `Reader` on target subscriptions, plus `Cost Management Reader` on target subscriptions or management groups in `Native` or when using `benefit-recommendations` in either profile (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for MCA, or **EnrollmentReader**/**DepartmentReader** for EA). Grant `Cost Management Contributor` on target subscriptions or resource groups only if creating budgets or anomaly alerts.
 - **Capacity, quota, and SKU schedules** (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast`): `Reader` on target subscriptions, plus `Cost Management Reader` (or the MCA/EA billing reader role for billing-scope queries) for schedules that review commitment utilization and recommendations (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`).
-- **Hub monitoring scope schedule** (`MonitoringScopeValidation`, `Hub` only): `Reader` on target subscriptions in addition to read access to `Hub` and `Ingestion`.
+- **Hub monitoring scope schedule** (`MonitoringScopeValidation`, `Hub` only): `Reader` on target subscriptions in addition to read access to `Hub` and, for Azure Data Explorer, `Ingestion`.
 - **Advisor suppression schedule** (`AdvisorSuppressionReview`): `Reader` on target subscriptions (`Advisor Contributor` or `Contributor` only if creating or updating suppressions).
 
 To compare availability zone mappings across subscriptions with `zone-mapping`:
@@ -144,7 +144,7 @@ Rerunning the template recreates the apply identity and role assignments automat
 | `agentName` | Yes | Agent name |
 | `costSourceMode` | Yes | `Native` or `Hub` |
 | `targetResourceGroups` | No | Resource groups the agent can observe |
-| `finopsHubClusterUri` | Hub only | Azure Data Explorer or Fabric eventhouse query URI ending in `/Hub` |
+| `finopsHubClusterUri` | Hub only | Azure Data Explorer URI ending in `/Hub` or the Fabric `Hub` database MCP Server URI ending in `/kqlEndpoint` |
 | `finopsHubResourceGroupName` | Azure Data Explorer only | Resource group containing the Data Explorer cluster |
 | `existingManagedIdentityId` | No | Use an existing user-assigned managed identity. Set up its target group and deployment group permissions separately. |
 | `skipRoleAssignments` | No | Skips role assignments for the deployer and runtime identities, including Hub database grants. Use only if that access is already configured. The setup identity still receives its deployment-time roles. |
