@@ -39,10 +39,6 @@ SUB="${1:?subscription-id required}"
 RG="${2:?resource-group required}"
 AGENT="${3:?agent-name required}"
 FILE="${4:-extras.parameters.json}"
-FORCE=""
-for arg in "$@"; do
-  if [[ "$arg" == "--force" ]]; then FORCE="true"; fi
-done
 
 [[ -f "$FILE" ]] || { echo "extras file not found: $FILE" >&2; exit 1; }
 command -v jq    >/dev/null || { echo "jq is required"    >&2; exit 1; }
@@ -1396,10 +1392,11 @@ if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
 if [[ -n "${GITHUB_PAT:-}" ]]; then
   echo "GitHub auth: installing PAT (no browser needed)"
   TOKEN=$(_dp_token)
-  if curl -sS -f -X PUT "${AGENT_ENDPOINT}/api/v2/github/domains/github.com" \
+  if jq -nc '{AuthType:"Pat",Pat:env.GITHUB_PAT}' |
+     curl -sS -f -X PUT "${AGENT_ENDPOINT}/api/v2/github/domains/github.com" \
        -H "Authorization: Bearer ${TOKEN}" \
        -H "Content-Type: application/json" \
-       --data "{\"AuthType\":\"Pat\",\"Pat\":\"${GITHUB_PAT}\"}" >/dev/null; then
+       --data-binary @- >/dev/null; then
     echo "  ok"
   else
     echo "  FAILED — PUT /api/v2/github/domains/github.com"
@@ -1412,10 +1409,11 @@ fi
 if [[ -n "${ADO_PAT:-}" && -n "${ADO_ORG:-}" ]]; then
   echo "post_deploy: ADO PAT detected — wiring up for ${ADO_ORG}"
   TOKEN=$(_dp_token)
-  if curl -sS -f -X POST "${AGENT_ENDPOINT}/api/v1/AzureDevOps/auth/pat?organization=${ADO_ORG}" \
+  if jq -nc '{accessToken:env.ADO_PAT}' |
+     curl -sS -f -X POST "${AGENT_ENDPOINT}/api/v1/AzureDevOps/auth/pat?organization=${ADO_ORG}" \
        -H "Authorization: Bearer ${TOKEN}" \
        -H "Content-Type: application/json" \
-       --data "{\"accessToken\":\"${ADO_PAT}\"}" >/dev/null; then
+       --data-binary @- >/dev/null; then
     echo "  ok"
   else
     echo "  FAILED — POST /api/v1/AzureDevOps/auth/pat"
@@ -1479,10 +1477,11 @@ if [[ ${#oauth_repos[@]} -gt 0 ]]; then
     # If GITHUB_PAT is provided, store it via the domains API so the agent
     # can use it for GitHub API calls (replaces deprecated connector PUT).
     if [[ -n "${GITHUB_PAT:-}" && "$GH_CONFIGURED" != "true" ]]; then
-      if curl -sS -f -X PUT "${AGENT_ENDPOINT}/api/v2/github/domains/github_com" \
+      if jq -nc '{AuthType:"Pat",Pat:env.GITHUB_PAT}' |
+         curl -sS -f -X PUT "${AGENT_ENDPOINT}/api/v2/github/domains/github_com" \
            -H "Authorization: Bearer ${TOKEN}" \
            -H "Content-Type: application/json" \
-           --data "{\"AuthType\":\"Pat\",\"Pat\":\"${GITHUB_PAT}\"}" >/dev/null; then
+           --data-binary @- >/dev/null; then
         echo "  ok github/domains/github_com (PAT)"
       else
         echo "  FAILED — PUT /api/v2/github/domains/github_com"

@@ -23,7 +23,15 @@ Describe 'HubsKqlOperators' {
             (Join-Path $repoRoot 'src/queries/catalog')
         )
         $kqlFiles = @($kqlDirs | ForEach-Object { Get-ChildItem -Path $_ -Filter '*.kql' -ErrorAction SilentlyContinue } | ForEach-Object {
-                @{ Name = $_.Name; FullName = $_.FullName }
+                @{ Name = $_.Name; FullName = $_.FullName; Content = Get-Content -LiteralPath $_.FullName -Raw }
+            })
+        $kqlFiles += @(Get-ChildItem "$repoRoot/src/templates/sre-agent" -Filter 'extras-*.json' -File | ForEach-Object {
+                $recipe = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json -Depth 100
+                foreach ($tool in $recipe.tools) {
+                    if ($tool.spec.type -eq 'KustoTool') {
+                        @{ Name = "$($_.Name):$($tool.metadata.name)"; FullName = $_.FullName; Content = $tool.spec.query }
+                    }
+                }
             })
 
         # Sites converted from contains/tolower() to case-insensitive term operators.
@@ -87,7 +95,6 @@ Describe 'HubsKqlOperators' {
         }
 
         It 'Should not use tolower() in comparison position: <Name>' -ForEach $kqlFiles {
-            $content = Get-Content -Path $FullName -Raw
             $leftSide = [regex]::Matches($content, "tolower\([^)]*\)\s*(==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith)")
             $rightSide = [regex]::Matches($content, "(==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith)\s*tolower\(")
             @($leftSide).Count + @($rightSide).Count | Should -Be 0 -Because ("KQL comparison operators are already case-insensitive; use =~, !~, has, or in~ instead of tolower() (see #2213). Found: " + (@($leftSide + $rightSide | ForEach-Object { $_.Value }) -join '; '))
@@ -97,7 +104,6 @@ Describe 'HubsKqlOperators' {
     Context 'contains allowlist' {
 
         It 'Should only use contains for substring semantics: <Name>' -ForEach $kqlFiles {
-            $content = Get-Content -Path $FullName -Raw
             $usages = [regex]::Matches($content, "!?contains(?:_cs)?\s+['`"](?<needle>[^'`"]*)['`"]")
             $violations = @($usages | Where-Object {
                     $needle = $_.Groups['needle'].Value
