@@ -12,7 +12,7 @@
 
     The rule scans every surface that carries KQL: hub database scripts, the query catalog,
     ARG recommendation queries, the ADX dashboard, the finops-alerts logic app, workbooks,
-    optimization engine runbooks and views, and the published docs examples.
+    optimization engine runbooks and views, SRE Agent recipes, and the published docs examples.
 
     Known pre-existing bare joins are baselined per file below. The baseline is a ratchet:
     - Fixing a bare join REQUIRES lowering the count here (the test fails on stale entries).
@@ -38,6 +38,7 @@ Describe 'KqlJoinKinds' {
             @{ Path = 'src/powershell/Tests/assets'; Filter = '*.kql'; Recurse = $false }
             @{ Path = 'src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Recommendations/queries'; Filter = '*.json'; Recurse = $false }
             @{ Path = 'src/templates/finops-hub'; Filter = 'dashboard.json'; Recurse = $false }
+            @{ Path = 'src/templates/sre-agent'; Filter = 'extras-*.json'; Recurse = $false }
             @{ Path = 'src/templates/finops-alerts/modules'; Filter = 'logicApp.bicep'; Recurse = $false }
             @{ Path = 'src/workbooks'; Filter = '*.workbook'; Recurse = $true }
             @{ Path = 'src/workbooks'; Filter = 'workbook.json'; Recurse = $true }
@@ -106,6 +107,10 @@ Describe 'KqlJoinKinds' {
 
     It 'Should not add bare joins (no explicit kind): <RelPath>' -ForEach $scanFiles {
         $content = Get-Content -Path $FullName -Raw
+        if ($RelPath -like 'src/templates/sre-agent/extras-*.json') {
+            $recipe = $content | ConvertFrom-Json -Depth 100
+            $content = ($recipe.tools | Where-Object { $_.spec.type -eq 'KustoTool' } | ForEach-Object { $_.spec.query }) -join "`n"
+        }
         $bareJoins = @($bareJoinPattern.Matches($content))
         $allowed = if ($baseline.ContainsKey($RelPath)) { $baseline[$RelPath] } else { 0 }
 
