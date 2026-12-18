@@ -63,7 +63,11 @@ On the **Basics** tab, select or create the agent's resource group. On the **Con
 
 For prerequisites and step-by-step instructions, see [Deploy Azure SRE Agent for FinOps](../../../docs-mslearn/toolkit/sre-agent/deploy-sre-agent.md).
 
-The Hub profile uses `finops-hub-kusto` for Azure Data Explorer and `finops-hub-fabric` for the Fabric eventhouse MCP server. Both use the agent's system-assigned identity. Don't override these connectors with the `connectors` parameter. Fabric specialists retrieve named KQL templates from `finops-hub-queries.md` and run them with `executeQuery`. If you used the earlier Fabric preview with a Kusto connector, deploy a new agent to use MCP.
+The Hub profile uses `finops-hub-kusto` for Azure Data Explorer and `finops-hub-fabric` for the Fabric eventhouse MCP server. The template selects the system-assigned identity by default. Don't override these connectors with the `connectors` parameter. Fabric specialists retrieve named KQL templates from `finops-hub-queries.md` and run them with `executeQuery`. If you used the earlier Fabric preview with a Kusto connector, deploy a new agent to use MCP.
+
+For Fabric, [configure access after deployment](../../../docs-mslearn/toolkit/sre-agent/deploy-sre-agent.md#configure-fabric-access). Check which managed identity `finops-hub-fabric` uses and verify the token scope is `https://api.fabric.microsoft.com/.default`. The Fabric tenant setting **Service principals can call Fabric public APIs** must include that identity. It doesn't grant database access.
+
+Grant **Viewer** on `Hub` and `Ingestion` to the same identity. The MCP endpoint targets `Hub`, but `Costs()` reads tables in `Ingestion`. Ask the agent to run `print details=current_principal_details()` through Fabric MCP to verify the caller, then run `Costs() | take 1 | count` through the same tool.
 
 ## Profiles
 
@@ -71,7 +75,7 @@ The Hub profile uses `finops-hub-kusto` for Azure Data Explorer and `finops-hub-
 |---|---|---|---|
 | `Native` | Microsoft Cost Management through the Azure Resource Manager MCP connector | Not used | Not granted |
 | `Hub` | Existing FinOps hub in Azure Data Explorer plus Azure Resource Manager MCP for live Azure evidence | Cluster selection in the portal, or cluster database URI and resource group in the Azure CLI | Grants the agent's system-assigned identity `Viewer` on the `Hub` and `Ingestion` databases |
-| `Hub` | Existing FinOps hub in Microsoft Fabric | MCP Server URI for the `Hub` KQL database | In Fabric, grant the agent's system-assigned identity (`agentPrincipalId`) read and query access to `Hub`. The template doesn't grant Fabric permissions. |
+| `Hub` | Existing FinOps hub in Microsoft Fabric | MCP Server URI for the `Hub` KQL database | Grant the connector's managed identity **Viewer** on `Hub` and `Ingestion`. The template doesn't grant Fabric permissions. |
 
 Both profiles are Low access and Review mode by default. The release ZIP is the only agent configuration input used by either profile.
 
@@ -93,14 +97,14 @@ You control permissions, connector security settings, and which schedules run. E
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
-The template doesn't grant subscription or billing-scope access. Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope. `HubsHealthCheck` requires read access to `Hub` and, for Azure Data Explorer, `Ingestion`.
+The template doesn't grant subscription or billing-scope access. Before enabling a paused schedule, grant the required roles on each target subscription, management group, or billing scope. `HubsHealthCheck` requires read access to `Hub` and `Ingestion`.
 
 - **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
 - **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`; select this managed identity in the portal or use its object/principal ID for CLI and billing-scope assignments). See [Agent identity in Azure SRE Agent](https://learn.microsoft.com/azure/sre-agent/agent-identity).
 
 - **Cost, budget, alert, and benefit schedules** (`Monthly`, `Semiannual`, `AIWorkloadCostAnalysis`, `CostOptimization`, `AlertCoverageAudit`, `BudgetCoverageAudit`, `BenefitRecommendationReview`): `Reader` on target subscriptions, plus `Cost Management Reader` on target subscriptions or management groups in `Native` or when using `benefit-recommendations` in either profile (for agreement-level billing-scope queries, grant **Billing account reader**, **Billing profile reader**, or **Invoice section reader** for MCA, or **EnrollmentReader**/**DepartmentReader** for EA). Grant `Cost Management Contributor` on target subscriptions or resource groups only if creating budgets or anomaly alerts.
 - **Capacity, quota, and SKU schedules** (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`, `ComputeUtilizationTrend`, `DbQuotaAudit`, `NonComputeQuotaAudit`, `SkuAvailabilityAudit`, `StoragePaasGrowthForecast`): `Reader` on target subscriptions, plus `Cost Management Reader` (or the MCA/EA billing reader role for billing-scope queries) for schedules that review commitment utilization and recommendations (`CapacityDailyMonitor`, `CapacityWeeklySupplyReview`, `CapacityMonthlyPlanning`, `CapacityQuarterlyStrategy`).
-- **Hub monitoring scope schedule** (`MonitoringScopeValidation`, `Hub` only): `Reader` on target subscriptions in addition to read access to `Hub` and, for Azure Data Explorer, `Ingestion`.
+- **Hub monitoring scope schedule** (`MonitoringScopeValidation`, `Hub` only): `Reader` on target subscriptions in addition to read access to `Hub` and `Ingestion`.
 - **Advisor suppression schedule** (`AdvisorSuppressionReview`): `Reader` on target subscriptions (`Advisor Contributor` or `Contributor` only if creating or updating suppressions).
 
 To compare availability zone mappings across subscriptions with `zone-mapping`:
