@@ -229,16 +229,23 @@ dataplane_request() {
     return 1
   fi
   local attempts=12 retry_status='503|429'
-  # The skills endpoint can return 404 while the marketplace is still cloning.
   if [[ "$url" == */plugins/marketplaces/*/skills ]]; then
     attempts=61
     retry_status='503|429|404'
+  elif [[ "$method" == POST && "$url" == */plugins/marketplaces/*/install ]]; then
+    attempts=61
   fi
   for attempt in $(seq 1 "$attempts"); do
     result=$(curl -sS -w "\n%{http_code}" -X "$method" "$url" \
       -H "Authorization: Bearer ${token}" "$@") || return 1
     status=${result##*$'\n'}
-    if [[ "$method" == GET && "$status" =~ ^($retry_status)$ && "$attempt" -lt "$attempts" ]]; then
+    [[ "$attempt" -lt "$attempts" ]] || break
+    if [[ "$method" == GET && "$status" =~ ^($retry_status)$ ]]; then
+      sleep 5
+    # Skills can be listed before the marketplace clone has a commit to pin.
+    elif [[ "$method" == POST && "$url" == */plugins/marketplaces/*/install && "$status" == 400 &&
+            "$result" == *"has no commit hash available (status: NotStarted)"* ]]; then
+      echo "  Waiting for the marketplace source commit before installation." >&2
       sleep 5
     else
       break
@@ -374,10 +381,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
   fi
   # Record the selected profile before applying its definitions.
   set_profile_tags
-  if [[ "$costSourceMode" == Hub ]]; then
+  if [[ "$costSourceMode" == Hub && "$kusto_connector" == null ]]; then
     hub_connector=$(jq -nc --arg uri "$REQUESTED_CLUSTER" \
       '{properties:{dataConnectorType:"Kusto", dataSource:$uri, identity:"system"}}')
-    arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01
+    arm_put_connector finops-hub-kusto "$hub_connector" 2026-07-01 create-only
   fi
 fi
 
