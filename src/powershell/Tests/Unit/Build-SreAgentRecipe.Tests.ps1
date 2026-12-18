@@ -1,6 +1,55 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
+Describe 'SRE Agent marketplace installation' {
+    BeforeAll {
+        function Invoke-MarketplaceRequest(
+            $Failures = 1,
+            $Message = "Plugin repo at subPath 'marketplaces/microsoft-agent-skills' has no commit hash available (status: NotStarted). Install cannot proceed without a deterministic source commit pin.",
+            $Url = 'https://example.org/api/v2/plugins/marketplaces/microsoft-agent-skills/plugins/azure-agent-skills/install'
+        )
+        {
+            $bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+            $installer = Get-Content "$PSScriptRoot/../../../templates/sre-agent/bicep/apply-extras.sh" -Raw
+            $request = [regex]::Match($installer, '(?ms)^dataplane_request\(\) \{.*?^\}').Value
+            $fixture = @'
+_dp_token() { echo mock; }
+sleep() { :; }
+curl() {
+  if (( attempt > failures )); then
+    printf 'installed\n200'
+  else
+    printf '{"success":false,"error":"%s","attempt":%s}\n400' "$message" "$attempt"
+  fi
+}
+failures=$1
+message=$2
+dataplane_request POST "$3" 2>/dev/null
+'@
+            $scriptText = ($request + "`n" + $fixture).Replace("`r`n", "`n")
+            & $bash -eu -c $scriptText test $Failures $Message $Url
+        }
+    }
+
+    It 'Retries the rejected installation until the marketplace has a commit' {
+        $result = Invoke-MarketplaceRequest -Failures 2
+        $result | Should -BeExactly @('installed', '200')
+    }
+
+    It 'Returns the final rejection if the marketplace never starts' {
+        $result = Invoke-MarketplaceRequest -Failures 100
+        ($result[0] | ConvertFrom-Json).attempt | Should -Be 61
+        $result[1] | Should -Be '400'
+    }
+
+    It 'Does not replay unrelated bad requests' {
+        $result = Invoke-MarketplaceRequest -Message 'Invalid plugin'
+        $result[1] | Should -Be '400'
+        $result = Invoke-MarketplaceRequest -Url 'https://example.org/api/v2/plugins/install-direct'
+        $result[1] | Should -Be '400'
+    }
+}
+
 Describe 'Build-SreAgentRecipe' {
     BeforeAll {
         $builder = Join-Path $PSScriptRoot '../../../scripts/Build-SreAgentRecipe.ps1'
