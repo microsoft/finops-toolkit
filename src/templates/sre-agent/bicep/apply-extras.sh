@@ -228,16 +228,17 @@ dataplane_request() {
     echo "FAILED — Could not get an Azure SRE Agent data-plane token." >&2
     return 1
   fi
-  local attempts=12
-  # The marketplace clone can still be running when the installer requests its skills.
+  local attempts=12 retry_status='503|429'
+  # The skills endpoint can return 404 while the marketplace is still cloning.
   if [[ "$url" == */plugins/marketplaces/*/skills ]]; then
     attempts=61
+    retry_status='503|429|404'
   fi
   for attempt in $(seq 1 "$attempts"); do
     result=$(curl -sS -w "\n%{http_code}" -X "$method" "$url" \
       -H "Authorization: Bearer ${token}" "$@") || return 1
     status=${result##*$'\n'}
-    if [[ "$method" == GET && ( "$status" == 503 || "$status" == 429 ) && "$attempt" -lt "$attempts" ]]; then
+    if [[ "$method" == GET && "$status" =~ ^($retry_status)$ && "$attempt" -lt "$attempts" ]]; then
       sleep 5
     else
       break
@@ -643,14 +644,13 @@ if [[ "$count" -gt 0 ]]; then
       existing_task=$(dataplane_request GET "$task_url" -i)
       task_code=$(printf '%s\n' "$existing_task" | tail -1)
       task_status=""
+      task_condition=""
       case "$task_code" in
         200)
           task_etag=$(printf '%s\n' "$existing_task" | tr -d '\r' | sed -n '1,/^$/ { /^[Ee][Tt][Aa][Gg]:/ { s/^[^:]*:[[:space:]]*//; s/[[:space:]]*$//; p; }; }')
-          if [[ -z "$task_etag" || "$task_etag" == '*' ]]; then
-            echo "FAILED — No usable ETag was returned for scheduledtasks/${name}. Its state was not changed." >&2
-            exit 1
+          if [[ -n "$task_etag" && "$task_etag" != '*' ]]; then
+            task_condition="If-Match: ${task_etag}"
           fi
-          task_condition="If-Match: ${task_etag}"
           if ! task_status=$(printf '%s\n' "$existing_task" | sed '1,/^\r\{0,1\}$/d; $d' | jq -er '
             (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
             echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
@@ -674,7 +674,7 @@ if [[ "$count" -gt 0 ]]; then
         '{name:$name,type:"ScheduledTask",tags:[],properties:$props}')
       task_write_code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$task_url" \
         -H "Authorization: Bearer $(_dp_token)" -H 'Content-Type: application/json' \
-        -H "$task_condition" --data "$task_body")
+        ${task_condition:+-H "$task_condition"} --data "$task_body")
       case "$task_write_code" in
         2??) echo "  ok scheduledtasks/${name}" ;;
         409|412)
