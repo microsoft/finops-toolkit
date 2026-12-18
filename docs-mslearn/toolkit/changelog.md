@@ -116,7 +116,7 @@ _Released November 2026_
   - Fixed FinOps hub deployments with Data Explorer or Microsoft Fabric removing all values from the `PricingUnits` open data table ([#2483](https://github.com/microsoft/finops-toolkit/issues/2483)).
     - The values only came back when the `config_InitializeHub` pipeline finished. Data ingested before that, or after a failed initialization, had empty `PricingUnit` and `x_PricingBlockSize` values.
     - Deployments now keep the data. For hubs last deployed before v12, `x_PricingBlockSize` is empty one more time until the pipeline finishes.
-    - Reingest data that has empty `PricingUnit` values.
+    - Reingest data that has empty `PricingUnit` or `x_PricingBlockSize` values.
 
 ### [Power BI reports](power-bi/reports.md) v16
 
