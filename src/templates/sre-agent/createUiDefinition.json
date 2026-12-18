@@ -148,7 +148,7 @@
       "agentName": "[basics('agentName')]",
       "location": "[location()]",
       "costSourceMode": "[if(equals(steps('configuration').costSourceMode, 'Fabric'), 'Hub', steps('configuration').costSourceMode)]",
-      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Fabric'), not(empty(steps('configuration').fabricQueryUri))), concat('https://', split(steps('configuration').fabricQueryUri, '/')[2], '/Hub'), if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), ''))]",
+      "finopsHubClusterUri": "[if(and(equals(steps('configuration').costSourceMode, 'Fabric'), not(empty(steps('configuration').fabricQueryUri))), concat('https://', first(skip(split(steps('configuration').fabricQueryUri, '/'), 2)), '/Hub'), if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), ''))]",
       "finopsHubResourceGroupName": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), first(skip(split(steps('configuration').finopsHubCluster.id, '/'), 4)), '')]",
       "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
     }
