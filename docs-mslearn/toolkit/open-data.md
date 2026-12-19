@@ -4,7 +4,7 @@ description: Use open data to normalize and enhance your FinOps reporting, ensur
 ms.topic: concept-article
 author: flanakin
 ms.author: micflan
-ms.date: 12/14/2026
+ms.date: 12/19/2026
 ms.service: finops
 ms.subservice: finops-toolkit
 ms.reviewer: micflan
@@ -221,23 +221,23 @@ A few important notes about the data:
 
 ## AI meters
 
-Azure price sheets mix AI meters, such as tokens, Copilot, and agents, with every other meter, and the meter names don't say which model or kind of usage a meter covers. The AI meters file classifies these meters by provider, token type, model version, model creator, Copilot, commitment, and agent usage. The classification rules are based on Dirk Brinkmann's AI meter ruleset, and the file is generated from a Microsoft Customer Agreement price sheet. It doesn't contain prices or IDs.
+Azure price sheets mix AI meters, such as tokens, Copilot, and agents, with every other meter, and the meter names don't say which model or kind of usage a meter covers. The AI meters file classifies these meters by token direction and type, cache action, processing tier, model version, model developer, Copilot, commitment, and agent usage. The classification rules are based on Dirk Brinkmann's AI meter ruleset, and the file is generated from a Microsoft Customer Agreement price sheet. It doesn't contain prices or IDs.
 
 Sample data:
 
-| x_SkuMeterCategory       | x_SkuMeterSubcategory    | SkuMeter                     | Provider  | TokenType | IsCachedToken | ModelVersion | ModelCreator |
-| ------------------------ | ------------------------ | ---------------------------- | --------- | --------- | ------------- | ------------ | ------------ |
-| Foundry Models           | Azure OpenAI GPT5        | 5 pp cd inp Gl 1M Tokens     | Microsoft | Input     | true          | 5            | OpenAI       |
-| Foundry Models           | Azure OpenAI GPT5        | 5 pp inp Gl 1M Tokens        | Microsoft | Input     | false         | 5            | OpenAI       |
-| Foundry Models           | Azure OpenAI GPT5        | 5 pp opt Gl 1M Tokens        | Microsoft | Output    | false         | 5            | OpenAI       |
-| Foundry Models           | Azure OpenAI GPT5        | 5.1 codex inp Gl 1M Tokens   | Microsoft | Input     | false         | 5.1          | OpenAI       |
-| Microsoft Copilot Studio | Microsoft Copilot Studio | Pay As You Go Copilot Credit | Microsoft |           | false         |              |              |
+| x_SkuMeterCategory       | x_SkuMeterSubcategory    | SkuMeter                     | TokenDirection | TokenCacheAction | x_ProcessingTier | ModelVersion | ModelDeveloper |
+| ------------------------ | ------------------------ | ---------------------------- | -------------- | ---------------- | ---------------- | ------------ | -------------- |
+| Foundry Models           | Azure OpenAI GPT5        | 5 pp cd inp Gl 1M Tokens     | Input          | Read             | Priority         | 5            | OpenAI         |
+| Foundry Models           | Azure OpenAI GPT5        | 5 pp inp Gl 1M Tokens        | Input          |                  | Priority         | 5            | OpenAI         |
+| Foundry Models           | Azure OpenAI GPT5        | 5 pp opt Gl 1M Tokens        | Output         |                  | Priority         | 5            | OpenAI         |
+| Foundry Models           | Azure OpenAI GPT5        | 5.1 codex inp Gl 1M Tokens   | Input          |                  | Standard         | 5.1          | OpenAI         |
+| Microsoft Copilot Studio | Microsoft Copilot Studio | Pay As You Go Copilot Credit |                |                  |                  |              |                |
 
 A few important notes about the data:
 
 - Match meters by `x_SkuMeterCategory`, `x_SkuMeterSubcategory`, and `SkuMeter`. Matching is case-insensitive.
-- `IsDefault` marks the row to use when the subcategory is unknown.
-- A value is empty when it doesn't apply or can't be determined. For example, `TokenType` is empty for a meter that isn't a token meter.
+- When the subcategory is unknown, match on the meter category and meter name, and use any of the rows. Only `x_AgentType` can differ between them.
+- A value is empty when it doesn't apply or can't be determined. For example, `TokenDirection` is empty for a meter that isn't a token meter.
 - The file is updated periodically from a current price sheet.
 
 <!-- prettier-ignore-start -->

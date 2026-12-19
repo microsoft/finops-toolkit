@@ -56,6 +56,7 @@ function Get-AiMeterRuleLiteral
         - DragonCopilotSubcategory: the subcategory of the Dragon Copilot type.
         - DaxCopilotSubcategoryPrefix: subcategories that start with it are Microsoft's DAX Copilot, a Dragon Copilot
           that is sold through the Azure Marketplace.
+        - FoundryCopilotSubcategory: the subcategory of the Foundry Copilot type.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -78,6 +79,7 @@ function Get-AiMeterRuleLiteral
         CopilotCommitmentSubcategories = @('Copilot Credit Reservation', 'Copilot Credit Pre-Purchase Plan')
         DragonCopilotSubcategory       = 'Microsoft Dragon Copilot'
         DaxCopilotSubcategoryPrefix    = 'DAX Copilot'
+        FoundryCopilotSubcategory      = 'Foundry Agents'
     }
 }
 
@@ -89,23 +91,22 @@ function Get-AiMeterColumn
 
         .OUTPUTS
         An ordered hashtable with Input (the five rule-input columns, the first three being the
-        key), Classification (the 16 derived columns), and All (the 22 columns in file order:
-        the input columns, IsDefault, then the classification columns).
+        key), Classification (the 11 derived columns), and All (the 16 columns in file order:
+        the input columns, then the classification columns).
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param()
 
-    $inputColumns = @('x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'MeterIdKind')
+    $inputColumns = @('x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'x_SkuMeterIdType')
     $classificationColumns = @(
-        'Provider', 'IsTokenMeter', 'TokenType', 'IsCachedToken', 'IsBatchToken', 'TokenContextType', 'TokenLocation',
-        'IsCopilotMeter', 'CopilotProvider', 'IsCommitmentMeter', 'IsConsumptionMeter', 'CopilotType', 'IsAgentMeter',
-        'AgentType', 'ModelVersion', 'ModelCreator'
+        'TokenDirection', 'x_TokenType', 'TokenCacheAction', 'x_ProcessingTier', 'x_ContextWindowSize', 'x_RegionType',
+        'x_CommitmentType', 'x_CopilotType', 'x_AgentType', 'ModelVersion', 'ModelDeveloper'
     )
     return [ordered]@{
         Input          = $inputColumns
         Classification = $classificationColumns
-        All            = $inputColumns + @('IsDefault') + $classificationColumns
+        All            = $inputColumns + $classificationColumns
     }
 }
 
@@ -257,34 +258,6 @@ function Test-AiMeterIncluded
     return $subcategories -contains $Subcategory
 }
 
-function Get-AiMeterProvider
-{
-    <#
-        .SYNOPSIS
-        Derives the provider of an AI meter: Anthropic, Microsoft, or Vendor.
-
-        .PARAMETER Subcategory
-        The meter subcategory.
-
-        .PARAMETER Name
-        The meter name.
-
-        .PARAMETER MeterIdKind
-        The meter ID kind from Get-AiMeterIdKind.
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param(
-        [AllowEmptyString()][AllowNull()][string]$Subcategory,
-        [AllowEmptyString()][AllowNull()][string]$Name,
-        [AllowEmptyString()][AllowNull()][string]$MeterIdKind
-    )
-
-    if ("$Name $Subcategory" -match 'claude|anthropic') { return 'Anthropic' }
-    if ($MeterIdKind -eq 'Guid') { return 'Microsoft' }
-    return 'Vendor'
-}
-
 function Get-AiTokenType
 {
     <#
@@ -379,6 +352,37 @@ function Test-AiBatchToken
     )
 
     return [bool](($Name -match '\bbatch\b') -or ($Name -cmatch '(?<![A-Za-z0-9])Batch(?=[A-Z])'))
+}
+
+function Get-AiProcessingTier
+{
+    <#
+        .SYNOPSIS
+        Derives the processing tier of a token meter: Batch, Flex, Priority, Standard, or an empty string.
+
+        .DESCRIPTION
+        Precedence: Batch (see Test-AiBatchToken), Flex (a bounded flex), Priority (a bounded pp or prty),
+        then Standard for first-party meters, which have a GUID meter ID. Other meters with none of
+        these hints have an empty tier.
+
+        .PARAMETER Name
+        The meter name.
+
+        .PARAMETER MeterIdKind
+        The meter ID kind from Get-AiMeterIdKind.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$Name,
+        [AllowEmptyString()][AllowNull()][string]$MeterIdKind
+    )
+
+    if (Test-AiBatchToken $Name) { return 'Batch' }
+    if ($Name -match '(?<![a-z0-9])flex(?![a-z0-9])') { return 'Flex' }
+    if ($Name -match '(?<![a-z0-9])(?:pp|prty)(?![a-z0-9])') { return 'Priority' }
+    if ($MeterIdKind -eq 'Guid') { return 'Standard' }
+    return ''
 }
 
 function Get-AiTokenContextType
@@ -602,14 +606,13 @@ function Get-AiMeterClassification
 {
     <#
         .SYNOPSIS
-        Classifies one AI meter into the 16 derived columns, or returns null when the meter is not an AI meter.
+        Classifies one AI meter into the 11 derived columns, or returns null when the meter is not an AI meter.
 
         .DESCRIPTION
-        Composes the token, model, Copilot, commitment, consumption, and agent rules. The model creator comes
+        Composes the token, model, Copilot, commitment, and agent rules. The model developer comes
         from the subcategory, and from the meter name when the subcategory names a host. The model version
         comes from the meter name, and from the subcategory (the offer name) when the meter ID isn't a GUID,
-        that is, for Azure Marketplace meters. Throws when a
-        Copilot meter has the Anthropic provider, because the ruleset doesn't define that case.
+        that is, for Azure Marketplace meters.
 
         .PARAMETER Category
         The meter category.
@@ -639,28 +642,23 @@ function Get-AiMeterClassification
     if (-not (Test-AiMeterIncluded $Category $Subcategory $Name $MeterIdKind)) { return $null }
 
     $literals = Get-AiMeterRuleLiteral
-    $provider = Get-AiMeterProvider $Subcategory $Name $MeterIdKind
     $isToken = Test-AiTokenMeter $Name $MeterIdKind
     $isCopilot = Test-AiCopilotMeter $Category $Subcategory $Name $MeterIdKind
 
-    $copilotProvider = ''
-    if ($isCopilot)
-    {
-        if ($provider -eq 'Anthropic')
-        {
-            throw "Copilot meter has the Anthropic provider, which the ruleset doesn't define: category '$Category', subcategory '$Subcategory', meter name '$Name'."
-        }
-        $copilotProvider = $provider
-    }
-
     $isCommitment = ($isCopilot -and $literals.CopilotCommitmentSubcategories -contains $Subcategory) -or
         ($literals.PrePurchasePlanSubcategories -contains $Subcategory)
+    $commitmentType = ''
+    if ($isCommitment)
+    {
+        $commitmentType = if ($Subcategory -like '*Pre-Purchase Plan') { 'PrePurchasePlan' } else { 'Reservation' }
+    }
 
     $copilotType = ''
     if ($isCopilot)
     {
         if ($Subcategory -eq $literals.DragonCopilotSubcategory -or "$Subcategory".StartsWith($literals.DaxCopilotSubcategoryPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { $copilotType = 'Dragon' }
         elseif ($literals.GitHubPlanSubcategories -contains $Subcategory) { $copilotType = 'GitHub' }
+        elseif ($Subcategory -eq $literals.FoundryCopilotSubcategory) { $copilotType = 'Foundry' }
         else
         {
             $copilotType = switch ($ServiceFamily)
@@ -674,49 +672,47 @@ function Get-AiMeterClassification
         }
     }
 
-    # Agent subcategories have their own agent type; pre-purchase plans and Copilot meters without a known type have none.
-    $isAgent = $true
+    $agentType = ''
     $agentKey = @($literals.AgentSubcategories.Keys | Where-Object { $_ -eq $Subcategory })
     if ($agentKey.Count -gt 0) { $agentType = $literals.AgentSubcategories[$agentKey[0]] }
-    elseif ($literals.PrePurchasePlanSubcategories -contains $Subcategory) { $agentType = '' }
-    elseif ($isCopilot) { $agentType = if ($copilotType) { "Copilot - $copilotType" } else { '' } }
-    else
-    {
-        $isAgent = $false
-        $agentType = ''
-    }
 
     $values = @{
-        Provider           = $provider
-        IsTokenMeter       = [bool]$isToken
-        TokenType          = ''
-        IsCachedToken      = $false
-        IsBatchToken       = $false
-        TokenContextType   = ''
-        TokenLocation      = ''
-        IsCopilotMeter     = [bool]$isCopilot
-        CopilotProvider    = $copilotProvider
-        IsCommitmentMeter  = [bool]$isCommitment
-        IsConsumptionMeter = [bool]($MeterIdKind -eq 'ClaudeConsumptionUnits' -or $isCopilot)
-        CopilotType        = $copilotType
-        IsAgentMeter       = $isAgent
-        AgentType          = $agentType
-        ModelVersion       = ''
-        ModelCreator       = ''
+        TokenDirection      = ''
+        x_TokenType         = ''
+        TokenCacheAction    = ''
+        x_ProcessingTier    = ''
+        x_ContextWindowSize = ''
+        x_RegionType        = ''
+        x_CommitmentType    = $commitmentType
+        x_CopilotType       = $copilotType
+        x_AgentType         = $agentType
+        ModelVersion        = ''
+        ModelDeveloper      = ''
     }
 
     if ($isToken)
     {
-        $values.TokenType = Get-AiTokenType $Name $MeterIdKind
-        $values.IsCachedToken = [bool](Test-AiCachedToken $Name)
-        $values.IsBatchToken = [bool](Test-AiBatchToken $Name)
-        $values.TokenContextType = Get-AiTokenContextType $Name
-        $values.TokenLocation = Get-AiTokenLocation $Name
+        $tokenType = Get-AiTokenType $Name $MeterIdKind
+        $context = Get-AiTokenContextType $Name
+        $values.TokenDirection = switch ($tokenType)
+        {
+            { $_ -in 'Input', 'Write', 'Embedding' } { 'Input' }
+            { $_ -in 'Output', 'Reasoning' } { 'Output' }
+            default { '' }
+        }
+        if ($tokenType -in 'Embedding', 'Training', 'Reasoning') { $values.x_TokenType = $tokenType }
+        elseif ($context -like 'Contextual*') { $values.x_TokenType = 'Contextualization' }
+        if ($tokenType -eq 'Write') { $values.TokenCacheAction = 'Write' }
+        elseif ($values.TokenDirection -eq 'Input' -and (Test-AiCachedToken $Name)) { $values.TokenCacheAction = 'Read' }
+        $values.x_ProcessingTier = Get-AiProcessingTier $Name $MeterIdKind
+        if ($context -eq 'Short Context') { $values.x_ContextWindowSize = 'Short' }
+        elseif ($context -eq 'Long Context') { $values.x_ContextWindowSize = 'Long' }
+        $values.x_RegionType = Get-AiTokenLocation $Name
         # A Marketplace meter name is "offer - plan - meter" and the offer is the subcategory. Plan and meter
         # carry plan and pack numbers, so only the offer says the model version.
         $versionSource = if ($MeterIdKind -eq 'Guid') { $Name } else { $Subcategory }
         $values.ModelVersion = Get-AiModelVersion $versionSource $Subcategory
-        $values.ModelCreator = Get-AiModelCreator $Subcategory $Name
+        $values.ModelDeveloper = Get-AiModelCreator $Subcategory $Name
     }
 
     $classification = [ordered]@{}
@@ -948,7 +944,7 @@ function Import-AiMeterInput
             Subcategory   = $subcategory
             Name          = $name
             ServiceFamily = "$($row.x_SkuServiceFamily)"
-            MeterIdKind   = "$($row.MeterIdKind)"
+            MeterIdKind   = "$($row.x_SkuMeterIdType)"
         }
     }
 
@@ -991,13 +987,11 @@ function ConvertTo-AiMeterRow
 {
     <#
         .SYNOPSIS
-        Converts rule inputs to sorted output rows with the 22 CSV columns.
+        Converts rule inputs to sorted output rows with the 16 CSV columns.
 
         .DESCRIPTION
-        Classifies every input and drops those that are not AI meters. Marks one default row per
-        lowercased category and meter name: the row whose subcategory equals the category, otherwise
-        the first row by lowercased subcategory (ordinal). Sorts the rows by Get-AiMeterKey with an
-        ordinal comparison. Booleans become the strings true and false.
+        Classifies every input and drops those that are not AI meters. Sorts the rows by
+        Get-AiMeterKey with an ordinal comparison.
 
         .PARAMETER Inputs
         Rule inputs keyed by Get-AiMeterKey.
@@ -1018,22 +1012,7 @@ function ConvertTo-AiMeterRow
                 Item           = $item
                 Classification = $classification
                 SortKey        = Get-AiMeterKey $item.Category $item.Subcategory $item.Name
-                PairKey        = (@($item.Category, $item.Name) | ForEach-Object { "$_".ToLowerInvariant() }) -join [char]31
             })
-    }
-
-    # Choose one default per (category, meter name) pair.
-    $defaults = @{}
-    foreach ($entry in $entries)
-    {
-        $subcategory = "$($entry.Item.Subcategory)".ToLowerInvariant()
-        $isOwnCategory = $subcategory -ceq "$($entry.Item.Category)".ToLowerInvariant()
-        $current = $defaults[$entry.PairKey]
-        if ($null -ne $current -and ($current.IsOwnCategory -or (-not $isOwnCategory -and [string]::CompareOrdinal($subcategory, $current.Subcategory) -ge 0)))
-        {
-            continue
-        }
-        $defaults[$entry.PairKey] = [pscustomobject]@{ SortKey = $entry.SortKey; Subcategory = $subcategory; IsOwnCategory = $isOwnCategory }
     }
 
     $entries.Sort([System.Comparison[object]] { param($a, $b) [string]::CompareOrdinal($a.SortKey, $b.SortKey) })
@@ -1048,17 +1027,12 @@ function ConvertTo-AiMeterRow
             x_SkuMeterSubcategory = [string]$entry.Item.Subcategory
             SkuMeter              = [string]$entry.Item.Name
             x_SkuServiceFamily    = [string]$entry.Item.ServiceFamily
-            MeterIdKind           = [string]$entry.Item.MeterIdKind
-            IsDefault             = $defaults[$entry.PairKey].SortKey -ceq $entry.SortKey
+            x_SkuMeterIdType      = [string]$entry.Item.MeterIdKind
         }
         foreach ($column in $entry.Classification.Keys) { $values[$column] = $entry.Classification[$column] }
 
         $row = [ordered]@{}
-        foreach ($column in $columns)
-        {
-            $value = $values[$column]
-            $row[$column] = if ($value -is [bool]) { if ($value) { 'true' } else { 'false' } } else { $value }
-        }
+        foreach ($column in $columns) { $row[$column] = $values[$column] }
         $rows[$i] = [pscustomobject]$row
     }
 
@@ -1073,7 +1047,7 @@ function Get-AiMeterSummary
 
         .DESCRIPTION
         Compares the rows of the existing file with the rows about to be written, by
-        Get-AiMeterKey. A classification counts as changed when any of the 16 classification
+        Get-AiMeterKey. A classification counts as changed when any of the 11 classification
         columns differs (case-sensitive) for a key in both.
 
         .PARAMETER OldRows
