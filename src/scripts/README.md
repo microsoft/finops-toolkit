@@ -723,6 +723,8 @@ Examples:
 | --------- | ----------- |
 | `‑Template` | Optional. Template name. Default = \* (all). |
 | `‑Check` | Optional. Fails when a pin file differs from the built archive. |
+| `‑OutDir` | Optional. Output folder for archives. Default = `/release`. |
+| `‑TemplatesDir` | Optional. Templates folder to scan for `.build.config` files. Default = `/src/templates`. |
 
 Declare archives in a template `.build.config`:
 

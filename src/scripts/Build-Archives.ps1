@@ -179,7 +179,10 @@ Get-ChildItem $TemplatesDir -Directory | Where-Object { $Template -eq '*' -or $_
             {
                 $pin | Add-Member -NotePropertyName $uriProp -NotePropertyValue $uri -Force
                 $pin | Add-Member -NotePropertyName $hashProp -NotePropertyValue $hash -Force
-                [IO.File]::WriteAllText($pinPath, (($pin | ConvertTo-Json -Depth 10) + "`n"))
+                # ConvertTo-Json uses Environment.NewLine for formatting, which is CRLF on Windows. Strip any
+                # CR so pin files are always LF, regardless of OS, matching the archive entries themselves.
+                $pinJson = ($pin | ConvertTo-Json -Depth 10) -replace "`r", ''
+                [IO.File]::WriteAllText($pinPath, "$pinJson`n")
             }
         }
         $results += [pscustomobject]@{ Template = $dir.Name; Name = $name; Path = $zip; Uri = $uri; Sha256 = $hash }

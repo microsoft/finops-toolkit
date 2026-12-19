@@ -46,6 +46,12 @@ Describe 'Build-Archives' {
         finally { $zip.Dispose() }
     }
 
+    It 'Writes the pin file with LF only, even if ConvertTo-Json would use CRLF' {
+        & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" | Out-Null
+        $pinBytes = [IO.File]::ReadAllBytes("$($script:fx)/templates/demo/pin.json")
+        $pinBytes | Should -Not -Contain ([byte]13)
+    }
+
     It 'Fails -Check when the pinned hash differs from the built archive' {
         & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" | Out-Null
         { & $script:Script -TemplatesDir "$($script:fx)/templates" -OutDir "$($script:fx)/out" -Check } | Should -Not -Throw
