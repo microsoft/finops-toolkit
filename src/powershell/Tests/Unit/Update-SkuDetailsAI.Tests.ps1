@@ -43,10 +43,10 @@ Describe 'Update-SkuDetailsAI' {
             'Test-AiTokenMeter'
             'Test-AiCopilotMeter'
             'Test-AiMeterIncluded'
-            'Get-AiMeterProvider'
             'Get-AiTokenType'
             'Test-AiCachedToken'
             'Test-AiBatchToken'
+            'Get-AiProcessingTier'
             'Get-AiTokenContextType'
             'Get-AiTokenLocation'
             'Get-AiModelVersion'
@@ -153,14 +153,17 @@ Describe 'Update-SkuDetailsAI' {
         ) { Test-AiMeterIncluded $Cat $Sub $Name $Kind | Should -Be $Expected }
     }
 
-    Context 'Get-AiMeterProvider' {
-        It 'derives provider <Expected>' -ForEach @(
-            @{ Sub = 'Claude Models'; Name = 'Sonnet Input Tokens'; Kind = 'Other'; Expected = 'Anthropic' }
-            @{ Sub = 'X'; Name = 'Anthropic Opus Output Tokens'; Kind = 'Guid'; Expected = 'Anthropic' }
-            @{ Sub = 'X'; Name = 'Input Tokens'; Kind = 'Guid'; Expected = 'Microsoft' }
-            @{ Sub = 'X'; Name = 'Input Tokens'; Kind = 'Other'; Expected = 'Vendor' }
-            @{ Sub = 'X'; Name = 'Units'; Kind = 'ClaudeConsumptionUnits'; Expected = 'Vendor' }
-        ) { Get-AiMeterProvider $Sub $Name $Kind | Should -Be $Expected }
+    Context 'Get-AiProcessingTier' {
+        It 'processing tier of <Name> with a <Kind> meter ID is <Expected>' -ForEach @(
+            @{ Name = 'longco batch opt Tokens'; Kind = 'Guid'; Expected = 'Batch' }
+            @{ Name = '5 Flex inp Tokens'; Kind = 'Guid'; Expected = 'Flex' }
+            @{ Name = '5 pp inp Gl 1M Tokens'; Kind = 'Guid'; Expected = 'Priority' }
+            @{ Name = 'gpt 4o prty inp glbl Tokens'; Kind = 'Guid'; Expected = 'Priority' }
+            @{ Name = 'Input Tokens'; Kind = 'Guid'; Expected = 'Standard' }
+            @{ Name = 'supper flexible Tokens'; Kind = 'Guid'; Expected = 'Standard' }
+            @{ Name = 'Input Tokens'; Kind = 'Other'; Expected = '' }
+            @{ Name = 'Consumption Unit'; Kind = 'ClaudeConsumptionUnits'; Expected = '' }
+        ) { Get-AiProcessingTier $Name $Kind | Should -BeExactly $Expected }
     }
 
     Context 'Token rules' {
@@ -413,79 +416,81 @@ Describe 'Update-SkuDetailsAI' {
 
         It 'classifies a token meter' {
             $c = Get-AiMeterClassification 'Foundry Models' 'Azure OpenAI GPT5' '5.4 opt Dz 1M Tokens' 'AI + Machine Learning' 'Guid'
-            @($c.Keys) | Should -Be @('Provider','IsTokenMeter','TokenType','IsCachedToken','IsBatchToken','TokenContextType','TokenLocation','IsCopilotMeter','CopilotProvider','IsCommitmentMeter','IsConsumptionMeter','CopilotType','IsAgentMeter','AgentType','ModelVersion','ModelCreator')
-            $c.Provider | Should -Be 'Microsoft';  $c.IsTokenMeter | Should -BeTrue;  $c.TokenType | Should -Be 'Output'
-            $c.TokenLocation | Should -Be 'DataZone';  $c.ModelVersion | Should -Be '5.4';  $c.ModelCreator | Should -Be 'OpenAI'
-            $c.IsCopilotMeter | Should -BeFalse;  $c.CopilotProvider | Should -BeExactly '';  $c.CopilotType | Should -BeExactly ''
-            $c.IsAgentMeter | Should -BeFalse;  $c.AgentType | Should -BeExactly '';  $c.IsConsumptionMeter | Should -BeFalse
-            $c.IsCachedToken | Should -BeFalse;  $c.IsBatchToken | Should -BeFalse;  $c.TokenContextType | Should -BeExactly ''
+            @($c.Keys) | Should -Be @('TokenDirection','x_TokenType','TokenCacheAction','x_ProcessingTier','x_ContextWindowSize','x_RegionType','x_CommitmentType','x_CopilotType','x_AgentType','ModelVersion','ModelDeveloper')
+            $c.TokenDirection | Should -BeExactly 'Output';  $c.x_ProcessingTier | Should -BeExactly 'Standard'
+            $c.x_RegionType | Should -Be 'DataZone';  $c.ModelVersion | Should -Be '5.4';  $c.ModelDeveloper | Should -Be 'OpenAI'
+            $c.x_TokenType | Should -BeExactly '';  $c.TokenCacheAction | Should -BeExactly '';  $c.x_ContextWindowSize | Should -BeExactly ''
+            $c.x_CommitmentType | Should -BeExactly '';  $c.x_CopilotType | Should -BeExactly '';  $c.x_AgentType | Should -BeExactly ''
         }
 
         It 'writes an empty string, not null, for every classification column that does not apply' {
             $c = Get-AiMeterClassification 'X' 'Microsoft Agent Pre-Purchase Plan' 'Unit' 'AI + Machine Learning' 'Guid'
-            foreach ($column in 'TokenType', 'TokenContextType', 'TokenLocation', 'CopilotProvider', 'CopilotType', 'ModelVersion', 'ModelCreator')
+            foreach ($column in 'TokenDirection', 'x_TokenType', 'TokenCacheAction', 'x_ProcessingTier', 'x_ContextWindowSize', 'x_RegionType', 'x_CopilotType', 'x_AgentType', 'ModelVersion', 'ModelDeveloper')
             {
                 ($c[$column] -is [string]) | Should -BeTrue -Because $column
                 $c[$column] | Should -BeExactly '' -Because $column
             }
-            $c = Get-AiMeterClassification 'Foundry Models' 'Azure OpenAI GPT5' '5.4 opt Dz 1M Tokens' 'AI + Machine Learning' 'Guid'
-            ($c['AgentType'] -is [string]) | Should -BeTrue
-            $c['AgentType'] | Should -BeExactly ''
+        }
+
+        It 'maps <Name> to direction <Direction>, token type <Type>, cache action <Cache>, and window <Window>' -ForEach @(
+            @{ Name = 'Embedding Tokens'; Direction = 'Input'; Type = 'Embedding'; Cache = ''; Window = '' }
+            @{ Name = 'Training Tokens'; Direction = ''; Type = 'Training'; Cache = ''; Window = '' }
+            @{ Name = 'Reasoning Tokens'; Direction = 'Output'; Type = 'Reasoning'; Cache = ''; Window = '' }
+            @{ Name = 'Pro Contextualization Tokens'; Direction = ''; Type = 'Contextualization'; Cache = ''; Window = '' }
+            @{ Name = 'Adv Contextual Tokens'; Direction = ''; Type = 'Contextualization'; Cache = ''; Window = '' }
+            @{ Name = 'ShortCo Cd Wr Tokens'; Direction = 'Input'; Type = ''; Cache = 'Write'; Window = 'Short' }
+            @{ Name = 'LongCo cd inp Tokens'; Direction = 'Input'; Type = ''; Cache = 'Read'; Window = 'Long' }
+        ) {
+            $c = Get-AiMeterClassification 'X' 'Y' $Name 'AI + Machine Learning' 'Guid'
+            $c.TokenDirection | Should -BeExactly $Direction;  $c.x_TokenType | Should -BeExactly $Type
+            $c.TokenCacheAction | Should -BeExactly $Cache;  $c.x_ContextWindowSize | Should -BeExactly $Window
         }
 
         It 'takes the model creator from the meter name when the subcategory names a host' {
             $c = Get-AiMeterClassification 'Foundry Models' 'Azure Fireworks Models' 'FW Kimi K3 Inp DZ Tokens' 'AI + Machine Learning' 'Guid'
-            $c.ModelCreator | Should -Be 'Moonshot'
+            $c.ModelDeveloper | Should -Be 'Moonshot'
         }
 
         It 'classifies a cached token meter with a dotless model version' {
             $c = Get-AiMeterClassification 'Foundry Models' 'Azure OpenAI GPT5' '56luna LoCo Cd Inp Fl Gl 1M Tokens' 'AI + Machine Learning' 'Guid'
-            $c.ModelVersion | Should -Be '5.6';  $c.TokenType | Should -Be 'Input';  $c.IsCachedToken | Should -BeTrue
+            $c.ModelVersion | Should -Be '5.6';  $c.TokenDirection | Should -Be 'Input';  $c.TokenCacheAction | Should -Be 'Read'
         }
 
         It 'classifies a meter that is both a token meter and a Copilot meter' {
             $c = Get-AiMeterClassification 'X' 'Y' 'Copilot Input Tokens' 'Microsoft 365 Copilot' 'Guid'
-            $c.IsTokenMeter | Should -BeTrue;  $c.TokenType | Should -Be 'Input';  $c.Provider | Should -Be 'Microsoft'
-            $c.IsCopilotMeter | Should -BeTrue;  $c.CopilotProvider | Should -Be 'Microsoft';  $c.CopilotType | Should -Be 'M365'
-            $c.IsConsumptionMeter | Should -BeTrue;  $c.IsAgentMeter | Should -BeTrue;  $c.AgentType | Should -Be 'Copilot - M365'
-            $c.IsCommitmentMeter | Should -BeFalse
+            $c.TokenDirection | Should -Be 'Input';  $c.x_CopilotType | Should -Be 'M365'
+            $c.x_AgentType | Should -BeExactly '';  $c.x_CommitmentType | Should -BeExactly ''
         }
 
         It 'classifies a Copilot credit reservation as a commitment' {
             $c = Get-AiMeterClassification 'X' 'Copilot Credit Reservation' 'Copilot Credit Unit' 'Microsoft 365 Copilot' 'Guid'
-            $c.IsCopilotMeter | Should -BeTrue;  $c.IsCommitmentMeter | Should -BeTrue;  $c.CopilotType | Should -Be 'M365'
+            $c.x_CommitmentType | Should -Be 'Reservation';  $c.x_CopilotType | Should -Be 'M365'
         }
 
         It 'classifies Copilot row <Sub> / <Family>' -ForEach @(
-            @{ Cat = 'Microsoft Copilot Studio'; Sub = 'Microsoft Copilot Studio'; Name = 'Pay As You Go Copilot Credit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = 'Copilot - M365'; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'Microsoft Copilot Studio'; Sub = 'Microsoft 365 Agent'; Name = 'Pay As You Go Copilot Credit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = 'Agent 365'; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'X'; Sub = 'Microsoft Dragon Copilot'; Name = 'Dragon Copilot Unit'; Family = 'Security'; Kind = 'Guid'; Type = 'Dragon'; Agent = 'Copilot - Dragon'; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'GitHub'; Sub = 'GitHub Copilot'; Name = 'AI Credit GAC'; Family = 'Developer Tools'; Kind = 'Other'; Type = 'GitHub'; Agent = 'Copilot - GitHub'; Commit = $false; CopilotProvider = 'Vendor' }
-            @{ Cat = 'Microsoft Fabric'; Sub = 'Fabric Capacity'; Name = 'Copilot and AI Capacity Usage CU'; Family = 'Data'; Kind = 'Guid'; Type = 'Fabric'; Agent = 'Copilot - Fabric'; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'X'; Sub = 'Y'; Name = 'Security Copilot Unit'; Family = 'Security'; Kind = 'Guid'; Type = 'Security'; Agent = 'Copilot - Security'; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'X'; Sub = 'Y'; Name = 'Some Copilot Unit'; Family = 'Compute'; Kind = 'Guid'; Type = ''; Agent = ''; Commit = $false; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'X'; Sub = 'Copilot Credit Pre-Purchase Plan'; Name = 'Copilot Credit Commit Unit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = 'Copilot - M365'; Commit = $true; CopilotProvider = 'Microsoft' }
-            @{ Cat = 'GitHub'; Sub = 'GitHub AI Credits Pre-Purchase Plan'; Name = '100,000 GHAICCUs GitHub AI Credit Commit Unit'; Family = 'Developer Tools'; Kind = 'Guid'; Type = 'GitHub'; Agent = ''; Commit = $true; CopilotProvider = 'Microsoft' }
+            @{ Cat = 'Microsoft Copilot Studio'; Sub = 'Microsoft Copilot Studio'; Name = 'Pay As You Go Copilot Credit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = ''; Commit = '' }
+            @{ Cat = 'Microsoft Copilot Studio'; Sub = 'Microsoft 365 Agent'; Name = 'Pay As You Go Copilot Credit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = 'Agent 365'; Commit = '' }
+            @{ Cat = 'X'; Sub = 'Microsoft Dragon Copilot'; Name = 'Dragon Copilot Unit'; Family = 'Security'; Kind = 'Guid'; Type = 'Dragon'; Agent = ''; Commit = '' }
+            @{ Cat = 'GitHub'; Sub = 'GitHub Copilot'; Name = 'AI Credit GAC'; Family = 'Developer Tools'; Kind = 'Other'; Type = 'GitHub'; Agent = ''; Commit = '' }
+            @{ Cat = 'Microsoft Fabric'; Sub = 'Fabric Capacity'; Name = 'Copilot and AI Capacity Usage CU'; Family = 'Data'; Kind = 'Guid'; Type = 'Fabric'; Agent = ''; Commit = '' }
+            @{ Cat = 'X'; Sub = 'Y'; Name = 'Security Copilot Unit'; Family = 'Security'; Kind = 'Guid'; Type = 'Security'; Agent = ''; Commit = '' }
+            @{ Cat = 'Foundry Tools'; Sub = 'Foundry Agents'; Name = 'Copilot Harness vCPU Usage'; Family = 'AI + Machine Learning'; Kind = 'Guid'; Type = 'Foundry'; Agent = ''; Commit = '' }
+            @{ Cat = 'X'; Sub = 'Y'; Name = 'Some Copilot Unit'; Family = 'Compute'; Kind = 'Guid'; Type = ''; Agent = ''; Commit = '' }
+            @{ Cat = 'X'; Sub = 'Copilot Credit Pre-Purchase Plan'; Name = 'Copilot Credit Commit Unit'; Family = 'Microsoft 365 Copilot'; Kind = 'Guid'; Type = 'M365'; Agent = ''; Commit = 'PrePurchasePlan' }
+            @{ Cat = 'GitHub'; Sub = 'GitHub AI Credits Pre-Purchase Plan'; Name = '100,000 GHAICCUs GitHub AI Credit Commit Unit'; Family = 'Developer Tools'; Kind = 'Guid'; Type = 'GitHub'; Agent = ''; Commit = 'PrePurchasePlan' }
         ) {
             $c = Get-AiMeterClassification $Cat $Sub $Name $Family $Kind
-            $c.IsCopilotMeter | Should -BeTrue;  $c.IsConsumptionMeter | Should -BeTrue;  $c.IsAgentMeter | Should -BeTrue
-            $c.CopilotType | Should -Be $Type;  $c.AgentType | Should -Be $Agent
-            $c.IsCommitmentMeter | Should -Be $Commit;  $c.CopilotProvider | Should -Be $CopilotProvider
+            $c.x_CopilotType | Should -BeExactly $Type;  $c.x_AgentType | Should -BeExactly $Agent
+            $c.x_CommitmentType | Should -BeExactly $Commit
         }
 
-        It 'classifies DAX Copilot as a Dragon Copilot from a vendor' {
+        It 'classifies DAX Copilot as a Dragon Copilot' {
             $c = Get-AiMeterClassification 'SaaS' 'DAX Copilot (US)' 'DAX Copilot (US) - Example Plan - DAX Copilot Pricing' 'SaaS' 'Other'
-            $c.IsCopilotMeter | Should -BeTrue;  $c.CopilotType | Should -Be 'Dragon'
-            $c.AgentType | Should -Be 'Copilot - Dragon';  $c.CopilotProvider | Should -Be 'Vendor'
+            $c.x_CopilotType | Should -Be 'Dragon';  $c.x_AgentType | Should -BeExactly ''
         }
 
         It 'leaves out a third-party Copilot product' {
             Get-AiMeterClassification 'SaaS' 'Agroz Copilot' 'Agroz Copilot - Basic - Seat' 'SaaS' 'Other' | Should -BeNullOrEmpty
-        }
-
-        It 'classifies a first-party Copilot meter of another type' {
-            $c = Get-AiMeterClassification 'Foundry Tools' 'Foundry Agents' 'Copilot Agent Unit' 'AI + Machine Learning' 'Guid'
-            $c.IsCopilotMeter | Should -BeTrue;  $c.CopilotType | Should -BeExactly '';  $c.AgentType | Should -BeExactly ''
         }
 
         It 'takes the model version of a Marketplace meter from the offer name: <Sub>' -ForEach @(
@@ -494,33 +499,28 @@ Describe 'Update-SkuDetailsAI' {
             @{ Sub = 'Claude Sonnet 5.5'; Name = 'Claude Sonnet 5.5 - anthropic-claude-sonnet-5-5-plan - paygo-inf-longctx-cache-hit-tokens'; Version = '5.5'; Creator = 'Anthropic' }
         ) {
             $c = Get-AiMeterClassification 'SaaS' $Sub $Name 'SaaS' 'Other'
-            $c.ModelVersion | Should -BeExactly $Version;  $c.ModelCreator | Should -Be $Creator
+            $c.ModelVersion | Should -BeExactly $Version;  $c.ModelDeveloper | Should -Be $Creator
         }
 
         It 'classifies a cached Marketplace token meter with the version from the offer' {
             $c = Get-AiMeterClassification 'SaaS' 'Claude Sonnet 5.5' 'Claude Sonnet 5.5 - anthropic-claude-sonnet-5-5-plan - paygo-inf-longctx-cache-hit-tokens' 'SaaS' 'Other'
-            $c.TokenType | Should -Be 'Input';  $c.IsCachedToken | Should -BeTrue
+            $c.TokenDirection | Should -Be 'Input';  $c.TokenCacheAction | Should -Be 'Read'
         }
 
         It 'classifies agent row <Sub> as <Agent>' -ForEach @(
-            @{ Sub = 'Azure Agent Unit'; Agent = 'Azure SRE Agent'; Commit = $false }
-            @{ Sub = 'Azure Monitor Observability Agent'; Agent = 'Azure Monitor Observability Agent'; Commit = $false }
-            @{ Sub = 'Microsoft 365 Agent'; Agent = 'Agent 365'; Commit = $false }
-            @{ Sub = 'Microsoft Agent Pre-Purchase Plan'; Agent = ''; Commit = $true }
+            @{ Sub = 'Azure Agent Unit'; Agent = 'Azure SRE Agent'; Commit = '' }
+            @{ Sub = 'Azure Monitor Observability Agent'; Agent = 'Azure Monitor Observability Agent'; Commit = '' }
+            @{ Sub = 'Microsoft 365 Agent'; Agent = 'Agent 365'; Commit = '' }
+            @{ Sub = 'Microsoft Agent Pre-Purchase Plan'; Agent = ''; Commit = 'PrePurchasePlan' }
         ) {
             $c = Get-AiMeterClassification 'X' $Sub 'Unit' 'AI + Machine Learning' 'Guid'
-            $c.IsAgentMeter | Should -BeTrue;  $c.AgentType | Should -Be $Agent;  $c.IsCommitmentMeter | Should -Be $Commit
-            $c.IsCopilotMeter | Should -BeFalse;  $c.IsTokenMeter | Should -BeFalse;  $c.TokenType | Should -BeExactly ''
+            $c.x_AgentType | Should -BeExactly $Agent;  $c.x_CommitmentType | Should -BeExactly $Commit
+            $c.x_CopilotType | Should -BeExactly '';  $c.TokenDirection | Should -BeExactly '';  $c.x_ProcessingTier | Should -BeExactly ''
         }
 
         It 'classifies the Claude consumption unit meter' {
             $c = Get-AiMeterClassification 'X' 'Claude Models' 'Consumption Unit' '' 'ClaudeConsumptionUnits'
-            $c.Provider | Should -Be 'Anthropic';  $c.IsTokenMeter | Should -BeTrue
-            $c.TokenType | Should -Be 'ConsumptionUnit';  $c.IsConsumptionMeter | Should -BeTrue
-        }
-
-        It 'stops on a Copilot meter from Anthropic' {
-            { Get-AiMeterClassification 'X' 'Claude Models' 'Claude Copilot Unit' '' 'Guid' } | Should -Throw '*Claude Copilot Unit*'
+            $c.ModelDeveloper | Should -Be 'Anthropic';  $c.TokenDirection | Should -BeExactly '';  $c.x_TokenType | Should -BeExactly ''
         }
     }
 
@@ -692,8 +692,8 @@ Describe 'Update-SkuDetailsAI' {
         It 'reads the five rule inputs exactly as written and ignores classification columns' {
             $path = "$TestDrive/in.csv"
             $rows = @(
-                [pscustomobject]@{ x_SkuMeterCategory = ''; x_SkuMeterSubcategory = 'Sub, "q"'; SkuMeter = 'Modèle ß  Input Tokens'; x_SkuServiceFamily = 'F'; MeterIdKind = 'Other'; Provider = 'Zzz' }
-                [pscustomobject]@{ x_SkuMeterCategory = 'C'; x_SkuMeterSubcategory = 'S'; SkuMeter = 'N Tokens'; x_SkuServiceFamily = ''; MeterIdKind = 'Guid'; Provider = 'Zzz' }
+                [pscustomobject]@{ x_SkuMeterCategory = ''; x_SkuMeterSubcategory = 'Sub, "q"'; SkuMeter = 'Modèle ß  Input Tokens'; x_SkuServiceFamily = 'F'; x_SkuMeterIdType = 'Other'; TokenDirection = 'Zzz' }
+                [pscustomobject]@{ x_SkuMeterCategory = 'C'; x_SkuMeterSubcategory = 'S'; SkuMeter = 'N Tokens'; x_SkuServiceFamily = ''; x_SkuMeterIdType = 'Guid'; TokenDirection = 'Zzz' }
             )
             $rows | Export-Csv -Path $path -UseQuotes Always -NoTypeInformation -Encoding utf8
             $r = Import-AiMeterInput $path
@@ -709,7 +709,7 @@ Describe 'Update-SkuDetailsAI' {
 
         It 'returns an empty hashtable for a file with only the header' {
             $path = "$TestDrive/header.csv"
-            Set-Content -LiteralPath $path -Value '"x_SkuMeterCategory","x_SkuMeterSubcategory","SkuMeter","x_SkuServiceFamily","MeterIdKind","IsDefault"' -Encoding utf8
+            Set-Content -LiteralPath $path -Value '"x_SkuMeterCategory","x_SkuMeterSubcategory","SkuMeter","x_SkuServiceFamily","x_SkuMeterIdType","TokenDirection"' -Encoding utf8
             (Import-AiMeterInput $path).Count | Should -Be 0
         }
 
@@ -718,7 +718,7 @@ Describe 'Update-SkuDetailsAI' {
             @([pscustomobject]@{ x_SkuMeterCategory = 'C'; SkuMeter = 'N'; ServiceName = 'S' }) | Export-Csv -Path $path -UseQuotes Always -NoTypeInformation -Encoding utf8
             $err = { Import-AiMeterInput $path } | Should -Throw -PassThru
             $err.Exception.Message | Should -BeLike '*other.csv*'
-            $err.Exception.Message | Should -BeLike '*x_SkuMeterSubcategory, x_SkuServiceFamily, MeterIdKind*'
+            $err.Exception.Message | Should -BeLike '*x_SkuMeterSubcategory, x_SkuServiceFamily, x_SkuMeterIdType*'
         }
 
         It 'stops on an empty file' {
@@ -749,53 +749,15 @@ Describe 'Update-SkuDetailsAI' {
     }
 
     Context 'ConvertTo-AiMeterRow' {
-        It 'marks the row whose subcategory equals the category as default' {
-            $in = @{}
-            foreach ($sub in 'Microsoft 365 Agent', 'Microsoft Copilot Studio', 'Microsoft Contact Center Intelligence')
-            {
-                $in[(Get-AiMeterKey 'Microsoft Copilot Studio' $sub 'Pay As You Go Copilot Credit')] = New-MeterInput 'Microsoft Copilot Studio' $sub 'Pay As You Go Copilot Credit' 'Microsoft 365 Copilot'
-            }
-            $rows = ConvertTo-AiMeterRow $in
-            @($rows | Where-Object IsDefault -eq 'true').x_SkuMeterSubcategory | Should -Be 'Microsoft Copilot Studio'
-            @($rows | Where-Object IsDefault -eq 'false').Count | Should -Be 2
-        }
-
-        It 'falls back to the first subcategory when none equals the category' {
-            $in = @{}
-            foreach ($sub in 'b sub', 'A sub')
-            {
-                $in[(Get-AiMeterKey 'Cat' $sub 'Input Tokens')] = New-MeterInput 'Cat' $sub 'Input Tokens'
-            }
-            $rows = ConvertTo-AiMeterRow $in
-            @($rows | Where-Object IsDefault -eq 'true').x_SkuMeterSubcategory | Should -Be 'A sub'
-            @($rows | Where-Object IsDefault -eq 'true').Count | Should -Be 1
-        }
-
-        It 'picks one default per category and meter name pair' {
-            $in = @{}
-            foreach ($n in 'One Tokens', 'Two Tokens')
-            {
-                foreach ($sub in 'S1', 'S2')
-                {
-                    $in[(Get-AiMeterKey 'Cat' $sub $n)] = New-MeterInput 'Cat' $sub $n
-                }
-            }
-            $rows = ConvertTo-AiMeterRow $in
-            $rows.Count | Should -Be 4
-            @($rows | Where-Object IsDefault -eq 'true').Count | Should -Be 2
-        }
-
-        It 'writes the 22 columns in order, with lowercase booleans' {
+        It 'writes the 16 columns in order' {
             $in = @{ (Get-AiMeterKey 'Cat' 'Sub' 'GPT-4o Input Tokens') = New-MeterInput 'Cat' 'Sub' 'GPT-4o Input Tokens' }
             $rows = @(ConvertTo-AiMeterRow $in)
             $rows[0].PSObject.Properties.Name | Should -Be @(
-                'x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'MeterIdKind', 'IsDefault',
-                'Provider', 'IsTokenMeter', 'TokenType', 'IsCachedToken', 'IsBatchToken', 'TokenContextType', 'TokenLocation',
-                'IsCopilotMeter', 'CopilotProvider', 'IsCommitmentMeter', 'IsConsumptionMeter', 'CopilotType', 'IsAgentMeter',
-                'AgentType', 'ModelVersion', 'ModelCreator')
-            $rows[0].IsTokenMeter | Should -BeExactly 'true'
-            $rows[0].IsCopilotMeter | Should -BeExactly 'false'
-            $rows[0].IsDefault | Should -BeExactly 'true'
+                'x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'x_SkuMeterIdType',
+                'TokenDirection', 'x_TokenType', 'TokenCacheAction', 'x_ProcessingTier', 'x_ContextWindowSize', 'x_RegionType',
+                'x_CommitmentType', 'x_CopilotType', 'x_AgentType', 'ModelVersion', 'ModelDeveloper')
+            $rows[0].x_SkuMeterIdType | Should -BeExactly 'Guid'
+            $rows[0].TokenDirection | Should -BeExactly 'Input'
             $rows[0].x_SkuMeterCategory | Should -BeExactly 'Cat'
             $rows[0].SkuMeter | Should -BeExactly 'GPT-4o Input Tokens'
         }
@@ -823,13 +785,13 @@ Describe 'Update-SkuDetailsAI' {
 
     Context 'Get-AiMeterSummary' {
         BeforeAll {
-            # Builds one CSV row with the key, the given token type, and fixed values elsewhere.
+            # Builds one CSV row with the key, the given token direction, and fixed values elsewhere.
             function New-SummaryRow
             {
-                param([string]$Name, [string]$TokenType = 'Input')
+                param([string]$Name, [string]$Direction = 'Input')
                 $row = [ordered]@{ x_SkuMeterCategory = 'Cat'; x_SkuMeterSubcategory = 'Sub'; SkuMeter = $Name }
                 foreach ($column in (Get-AiMeterColumn).Classification) { $row[$column] = '' }
-                $row.TokenType = $TokenType
+                $row.TokenDirection = $Direction
                 return [pscustomobject]$row
             }
         }
@@ -850,14 +812,14 @@ Describe 'Update-SkuDetailsAI' {
             $new = @((New-SummaryRow 'A Tokens' 'Output'), (New-SummaryRow 'B Tokens' 'Input'), (New-SummaryRow 'C Tokens' 'Output'))
             $s = Get-AiMeterSummary -OldRows @() -NewRows $new -SheetKeys @()
             @($s.ValueCounts.Keys) | Should -Be (Get-AiMeterColumn).Classification
-            $s.ValueCounts.TokenType | Should -Be @('Input=1', 'Output=2')
-            $s.ValueCounts.Provider | Should -Be @('(empty)=3')
+            $s.ValueCounts.TokenDirection | Should -Be @('Input=1', 'Output=2')
+            $s.ValueCounts.x_TokenType | Should -Be @('(empty)=3')
         }
 
         It 'labels an empty value (empty) and keeps counts of real values' {
             $new = @((New-SummaryRow 'A Tokens' ''), (New-SummaryRow 'B Tokens' 'Input'))
             $s = Get-AiMeterSummary -OldRows @() -NewRows $new -SheetKeys @()
-            $s.ValueCounts.TokenType | Should -Be @('(empty)=1', 'Input=1')
+            $s.ValueCounts.TokenDirection | Should -Be @('(empty)=1', 'Input=1')
         }
 
         It 'counts every row as new when there is no existing file' {
@@ -896,8 +858,8 @@ Describe 'Update-SkuDetailsAI' {
             $after.Count | Should -Be 2
             $b = $after | Where-Object SkuMeter -eq 'Beta Output Tokens'
             $b | Should -Not -BeNullOrEmpty
-            $b.TokenType | Should -Be (($before | Where-Object SkuMeter -eq 'Beta Output Tokens').TokenType)
-            $b.IsTokenMeter | Should -BeExactly 'true'
+            $b.TokenDirection | Should -Be (($before | Where-Object SkuMeter -eq 'Beta Output Tokens').TokenDirection)
+            $b.x_ProcessingTier | Should -BeExactly 'Standard'
         }
 
         It 'round-trips keys with commas, quotes, non-ASCII characters, and repeated spaces' {

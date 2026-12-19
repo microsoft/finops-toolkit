@@ -17,10 +17,10 @@ Describe 'SkuDetailsAI open data' {
             'Test-AiTokenMeter'
             'Test-AiCopilotMeter'
             'Test-AiMeterIncluded'
-            'Get-AiMeterProvider'
             'Get-AiTokenType'
             'Test-AiCachedToken'
             'Test-AiBatchToken'
+            'Get-AiProcessingTier'
             'Get-AiTokenContextType'
             'Get-AiTokenLocation'
             'Get-AiModelVersion'
@@ -36,10 +36,9 @@ Describe 'SkuDetailsAI open data' {
         }
 
         $expectedColumns = @(
-            'x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'MeterIdKind', 'IsDefault',
-            'Provider', 'IsTokenMeter', 'TokenType', 'IsCachedToken', 'IsBatchToken', 'TokenContextType', 'TokenLocation',
-            'IsCopilotMeter', 'CopilotProvider', 'IsCommitmentMeter', 'IsConsumptionMeter', 'CopilotType', 'IsAgentMeter',
-            'AgentType', 'ModelVersion', 'ModelCreator'
+            'x_SkuMeterCategory', 'x_SkuMeterSubcategory', 'SkuMeter', 'x_SkuServiceFamily', 'x_SkuMeterIdType',
+            'TokenDirection', 'x_TokenType', 'TokenCacheAction', 'x_ProcessingTier', 'x_ContextWindowSize', 'x_RegionType',
+            'x_CommitmentType', 'x_CopilotType', 'x_AgentType', 'ModelVersion', 'ModelDeveloper'
         )
 
         $rows = @(Import-Csv $csvPath)
@@ -47,11 +46,11 @@ Describe 'SkuDetailsAI open data' {
 
         # Do the per-row work once, so the tests only assert.
         $keys = @($rows | ForEach-Object { Get-AiMeterKey $_.x_SkuMeterCategory $_.x_SkuMeterSubcategory $_.SkuMeter })
-        $derivedColumns = $expectedColumns[6..21]
+        $derivedColumns = $expectedColumns[5..15]
         $mismatches = [System.Collections.Generic.List[string]]::new()
         foreach ($row in $rows)
         {
-            $c = Get-AiMeterClassification $row.x_SkuMeterCategory $row.x_SkuMeterSubcategory $row.SkuMeter $row.x_SkuServiceFamily $row.MeterIdKind
+            $c = Get-AiMeterClassification $row.x_SkuMeterCategory $row.x_SkuMeterSubcategory $row.SkuMeter $row.x_SkuServiceFamily $row.x_SkuMeterIdType
             if ($null -eq $c)
             {
                 $mismatches.Add("not an AI meter: $($row.x_SkuMeterCategory) | $($row.x_SkuMeterSubcategory) | $($row.SkuMeter)")
@@ -59,8 +58,7 @@ Describe 'SkuDetailsAI open data' {
             }
             foreach ($column in $derivedColumns)
             {
-                $actual = $c[$column]
-                $text = if ($actual -is [bool]) { if ($actual) { 'true' } else { 'false' } } else { [string]$actual }
+                $text = [string]$c[$column]
                 if ($text -cne $row.$column)
                 {
                     $mismatches.Add("$column expected '$text' but is '$($row.$column)': $($row.x_SkuMeterCategory) | $($row.x_SkuMeterSubcategory) | $($row.SkuMeter)")
@@ -76,8 +74,8 @@ Describe 'SkuDetailsAI open data' {
         Test-Path "$PSScriptRoot/../../Private/Get-OpenDataSkuDetailsAI.ps1" | Should -BeFalse
     }
 
-    It 'has the 22 columns in order' {
-        $header | Should -HaveCount 22
+    It 'has the 16 columns in order' {
+        $header | Should -HaveCount 16
         ($header -join ',') | Should -BeExactly ($expectedColumns -join ',')
     }
 
@@ -86,15 +84,17 @@ Describe 'SkuDetailsAI open data' {
         $duplicates | Should -BeNullOrEmpty
     }
 
-    It 'has exactly one default row per category and meter name' {
+    It 'has the same classification for every row of a category and meter name, except the agent type' {
+        # Consumers match on category and meter name when a subcategory is unknown, so these rows must agree.
+        $shared = @($derivedColumns | Where-Object { $_ -ne 'x_AgentType' })
         $bad = @($rows | Group-Object { "$($_.x_SkuMeterCategory)".ToLowerInvariant() + [char]31 + "$($_.SkuMeter)".ToLowerInvariant() } |
-                Where-Object { @($_.Group | Where-Object IsDefault -ceq 'true').Count -ne 1 } |
+                Where-Object { @($_.Group | ForEach-Object { $row = $_; ($shared | ForEach-Object { $row.$_ }) -join [char]31 } | Sort-Object -Unique -CaseSensitive).Count -gt 1 } |
                 ForEach-Object { $_.Name -replace [char]31, ' | ' })
         $bad | Should -BeNullOrEmpty
     }
 
     It 'has a known meter ID kind in every row' {
-        $unknown = @($rows | Where-Object { $_.MeterIdKind -cnotin @('Guid', 'ClaudeConsumptionUnits', 'Other') })
+        $unknown = @($rows | Where-Object { $_.x_SkuMeterIdType -cnotin @('Guid', 'ClaudeConsumptionUnits', 'Other') })
         $unknown | Should -BeNullOrEmpty
     }
 
@@ -115,7 +115,7 @@ Describe 'SkuDetailsAI open data' {
     }
 
     It 'has no placeholder value in a classification column' {
-        # Unknown values stay empty. MeterIdKind is a rule input, so its 'Other' value is allowed.
+        # Unknown values stay empty. x_SkuMeterIdType is a rule input, so its 'Other' value is allowed.
         $placeholderValues = @('Other', 'Generic', 'Ambiguous', 'Unknown')
         $placeholders = @($rows | ForEach-Object {
                 $row = $_
