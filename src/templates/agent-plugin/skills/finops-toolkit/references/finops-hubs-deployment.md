@@ -210,7 +210,7 @@ Cost Management exports don't include savings plan recommendations. To ingest th
    - Subscription or resource group: Cost Management Reader
 4. The `savingsPlanRecommendations_DailySchedule` trigger runs once per day. To run it now, trigger the `savingsPlanRecommendations_ExecuteETL` pipeline.
 
-Other scopes (EA departments and enrollment accounts, MCA billing accounts and invoice sections, management groups) are skipped. Results replace the previous run per scope, term, and lookback period. An empty API response keeps the last ingested recommendation.
+Other scopes (EA departments and enrollment accounts, MCA billing accounts and invoice sections, management groups) are skipped. Results replace the previous run per scope, term, and lookback period. An empty API response removes the previous recommendation for that scope, term, and lookback period.
 
 For details, see [Configure savings plan recommendations](https://learn.microsoft.com/cloud-computing/finops/toolkit/hubs/configure-recommendations#savings-plan-recommendations).
 
