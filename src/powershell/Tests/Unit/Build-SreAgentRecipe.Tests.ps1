@@ -147,22 +147,28 @@ Describe 'SRE Agent deployment artifacts' {
 }
 
 Describe 'SRE Agent bulk deployments' {
-    It 'Targets each subscription exactly once across Resource Graph pages: <Profile> <Tool>' -ForEach @(
+    It 'Writes each target exactly once across Resource Graph pages: <Profile> <Tool>' -ForEach @(
         @{ Profile = 'native'; Tool = 'deploy-bulk-budgets' }
         @{ Profile = 'native'; Tool = 'deploy-bulk-anomaly-alerts' }
+        @{ Profile = 'native'; Tool = 'suppress-advisor-recommendations' }
         @{ Profile = 'hub'; Tool = 'deploy-bulk-budgets' }
         @{ Profile = 'hub'; Tool = 'deploy-bulk-anomaly-alerts' }
+        @{ Profile = 'hub'; Tool = 'suppress-advisor-recommendations' }
     ) {
         $python = if ($IsWindows) { 'python' } else { 'python3' }
         $fixture = @'
 import json, re, sys
 from unittest.mock import Mock
+from urllib.parse import urlsplit
 from uuid import UUID
 
 with open(sys.argv[1], encoding="utf-8") as recipe:
     tools = json.load(recipe)["tools"]
 code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] == sys.argv[2])
-subscriptions = [str(UUID(int=i)) for i in range(1, 1002)]
+advisor = sys.argv[2] == "suppress-advisor-recommendations"
+key = "id" if advisor else "subscriptionId"
+prefix = f"/subscriptions/{UUID(int=1)}/providers/Microsoft.Advisor/recommendations/" if advisor else ""
+expected = [prefix + str(UUID(int=i)) for i in range(1, 1002)]
 
 def graph(url, *, json, **kwargs):
     assert json["managementGroups"] == ["test-group"]
@@ -170,9 +176,12 @@ def graph(url, *, json, **kwargs):
     size = json["options"]["$top"]
     assert 0 < size <= 1000 and skip == (http.post.call_count - 1) * size, "Paging did not advance"
     # Unordered results can change order between requests even for the same inventory.
-    ordered = re.search(r"\b(?:order|sort)\s+by\s+subscriptionId\b", json["query"], re.I)
-    ids = subscriptions if ordered or not skip else subscriptions[::-1]
-    rows = [{"subscriptionId": sub} for sub in ids[skip:skip + size]]
+    ordered = re.search(rf"\b(?:order|sort)\s+by\s+{key}\b", json["query"], re.I)
+    ids = expected if ordered or not skip else expected[::-1]
+    rows = [{key: target} for target in ids[skip:skip + size]]
+    # The final page can overlap the previous one even if resource ID casing differs.
+    if advisor and skip and 0 < len(rows) < size:
+        rows.insert(0, {"id": expected[skip - 1].upper()})
     return Mock(**{"json.return_value": {"data": rows}})
 
 sys.modules["azure"] = Mock()
@@ -183,11 +192,17 @@ http.get.return_value.status_code = 404
 http.put.return_value.status_code = 201
 scope = {}
 exec(code, scope)
-args = {"amount": "100", "contact_emails": "test@example.org"} if sys.argv[2] == "deploy-bulk-budgets" else {"email_recipients": "test@example.org"}
-result = scope["main"](management_group="test-group", **args)
-assert result["created_or_updated"] == len(subscriptions), result.get("error")
-targets = [call.args[0].split("/subscriptions/")[1].split("/")[0] for call in http.put.call_args_list]
-assert sorted(targets) == subscriptions, f"{len(set(targets))} distinct targets for {len(subscriptions)} subscriptions"
+if advisor:
+    result = scope["main"](management_group_id="test-group")
+    targets = [urlsplit(call.args[0]).path.split("/suppressions/")[0] for call in http.put.call_args_list]
+else:
+    args = {"amount": "100", "contact_emails": "test@example.org"} if sys.argv[2] == "deploy-bulk-budgets" else {"email_recipients": "test@example.org"}
+    result = scope["main"](management_group="test-group", **args)
+    assert result["created_or_updated"] == len(expected), result.get("error")
+    targets = [call.args[0].split("/subscriptions/")[1].split("/")[0] for call in http.put.call_args_list]
+assert sorted(targets) == expected, f"{len(targets)} writes, {len(set(t.lower() for t in targets))} distinct targets for {len(expected)} expected"
+if advisor:
+    assert result["found_count"] == result["suppressed_count"] == len(expected)
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
