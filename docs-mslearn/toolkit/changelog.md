@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/21/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -154,6 +154,7 @@ _**Breaking change**_
 
 - **Fixed**
   - Fixed Fabric eventhouse deployments leaving the Data Factory identity without access to the Ingestion and Hub databases. [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) `-FabricQueryUri` now grants the admin role automatically, and warns that Fabric ingestion might not pass the storage firewall in VNet or private modes. Approach informed by [Zahir Hussain Shah](https://github.com/zhshah/Azure-FinOps-Automation-Deployment-Utility) (MIT) ([#2061](https://github.com/microsoft/finops-toolkit/issues/2061)).
+  - Fixed [Start-FinOpsCostExport](powershell/cost/start-finopscostexport.md) failing on HTTP 429 throttling instead of waiting for the server retry delay and retrying ([#2257](https://github.com/microsoft/finops-toolkit/issues/2257)).
 
 ### [Open data](open-data.md) v16
 
