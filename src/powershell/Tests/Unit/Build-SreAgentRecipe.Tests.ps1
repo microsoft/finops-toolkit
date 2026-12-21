@@ -70,6 +70,11 @@ configure_fabric_recipe "$3"
         $connector = $fabric.connectors | Where-Object name -EQ 'finops-hub-fabric'
         $connector.properties.extendedProperties.endpoint | Should -BeExactly $uri
         $connector.properties.dataConnectorType | Should -BeExactly 'Mcp'
+        $connector.properties.identity | Should -BeExactly 'system'
+        $connector.properties.extendedProperties.armScope | Should -BeExactly 'https://api.fabric.microsoft.com/.default'
+        $connector.properties.extendedProperties.selectedTools | Should -BeExactly @('executeQuery')
+        $fabric.toolPermissions.allow | Should -Not -Contain 'KustoClient'
+        $fabric.toolOverrides.name | Should -Not -Contain 'KustoClient'
         $fabric.tools.spec.type | Should -Not -Contain 'KustoTool'
         $fabric.scheduledTasks.spec.prompt -join "`n" | Should -Not -Match 'finops-hub-kusto'
         foreach ($agent in $hub.subagents)
@@ -90,6 +95,102 @@ configure_fabric_recipe "$3"
                 $target.spec.mcpTools | Should -Not -Contain 'finops-hub-fabric_executeQuery'
             }
         }
+    }
+}
+
+Describe 'SRE Agent deployment artifacts' {
+    BeforeAll {
+        $root = (Resolve-Path "$PSScriptRoot/../../../templates/sre-agent").Path
+        $script:bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+        $script:preview = Get-Content "$root/../../../docs/deploy/sre-agent-preview.json" -Raw | ConvertFrom-Json -Depth 100
+    }
+
+    It 'Ships a Linux-compatible <_> script' -ForEach 'apply-recipe.sh', 'apply-extras.sh' {
+        $path = "$root/bicep/$_".Replace('\', '/')
+        (Get-Content $path -Raw) | Should -Not -Match "`r"
+        & $script:bash -n $path
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'Embeds the same recipe launcher in both preview deployments' {
+        $launcher = Get-Content "$root/bicep/apply-recipe.sh" -Raw
+        $embedded = foreach ($module in $script:preview.resources.properties.template) {
+            $module.variables.PSObject.Properties.Value | Where-Object { $_ -is [string] -and $_.StartsWith('#!/bin/bash') }
+        }
+        $embedded | Should -BeExactly @($launcher, $launcher)
+    }
+
+    It 'Publishes the current portal form with outputs matching the deployment parameters' {
+        $form = Get-Content "$root/createUiDefinition.json" -Raw | ConvertFrom-Json
+        $published = Get-Content "$root/../../../docs/deploy/sre-agent-preview.ui.json" -Raw | ConvertFrom-Json
+        ($published | ConvertTo-Json -Depth 100) | Should -BeExactly ($form | ConvertTo-Json -Depth 100)
+        $outputs = $form.parameters.outputs.PSObject.Properties.Name
+        foreach ($name in $outputs) {
+            $script:preview.parameters.PSObject.Properties.Name | Should -Contain $name
+        }
+        foreach ($parameter in $script:preview.parameters.PSObject.Properties) {
+            if ('defaultValue' -notin $parameter.Value.PSObject.Properties.Name) {
+                $outputs | Should -Contain $parameter.Name
+            }
+        }
+    }
+
+    It 'Provides Hub replacements for Native schedules, tools, and subagents on upgrade' {
+        $native = Get-Content "$root/extras-native.json" -Raw | ConvertFrom-Json -Depth 100
+        $hub = Get-Content "$root/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
+        foreach ($kind in 'scheduledTasks', 'tools', 'subagents') {
+            foreach ($name in $native.$kind.metadata.name) {
+                $hub.$kind.metadata.name | Should -Contain $name -Because "the installer updates $kind by name"
+            }
+        }
+    }
+}
+
+Describe 'SRE Agent bulk deployments' {
+    It 'Targets each subscription exactly once across Resource Graph pages: <Profile> <Tool>' -ForEach @(
+        @{ Profile = 'native'; Tool = 'deploy-bulk-budgets' }
+        @{ Profile = 'native'; Tool = 'deploy-bulk-anomaly-alerts' }
+        @{ Profile = 'hub'; Tool = 'deploy-bulk-budgets' }
+        @{ Profile = 'hub'; Tool = 'deploy-bulk-anomaly-alerts' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, re, sys
+from unittest.mock import Mock
+from uuid import UUID
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    tools = json.load(recipe)["tools"]
+code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] == sys.argv[2])
+subscriptions = [str(UUID(int=i)) for i in range(1, 1002)]
+
+def graph(url, *, json, **kwargs):
+    assert json["managementGroups"] == ["test-group"]
+    skip = json["options"]["$skip"]
+    size = json["options"]["$top"]
+    assert 0 < size <= 1000 and skip == (http.post.call_count - 1) * size, "Paging did not advance"
+    # Unordered results can change order between requests even for the same inventory.
+    ordered = re.search(r"\b(?:order|sort)\s+by\s+subscriptionId\b", json["query"], re.I)
+    ids = subscriptions if ordered or not skip else subscriptions[::-1]
+    rows = [{"subscriptionId": sub} for sub in ids[skip:skip + size]]
+    return Mock(**{"json.return_value": {"data": rows}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.post.side_effect = graph
+http.get.return_value.status_code = 404
+http.put.return_value.status_code = 201
+scope = {}
+exec(code, scope)
+args = {"amount": "100", "contact_emails": "test@example.org"} if sys.argv[2] == "deploy-bulk-budgets" else {"email_recipients": "test@example.org"}
+result = scope["main"](management_group="test-group", **args)
+assert result["created_or_updated"] == len(subscriptions), result.get("error")
+targets = [call.args[0].split("/subscriptions/")[1].split("/")[0] for call in http.put.call_args_list]
+assert sorted(targets) == subscriptions, f"{len(set(targets))} distinct targets for {len(subscriptions)} subscriptions"
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }
 

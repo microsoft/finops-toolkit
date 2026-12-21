@@ -171,6 +171,21 @@ Rerunning the template recreates the apply identity and role assignments automat
 
 ## Validation
 
+Run the offline tests from the repository root with Pester 6, Bash, jq, and Python 3. On Windows, the tests use Bash from Git for Windows. The tests simulate Azure and HTTP responses.
+
+```powershell
+Invoke-Pester -Path ./src/powershell/Tests/Unit/*SreAgent*.Tests.ps1
+```
+
+To test the four Azure OpenAI reports with synthetic data, sign in to the correct tenant with the Azure CLI. Use an Azure Data Explorer cluster where you can query the `Hub` database. The tests don't read or change hub data.
+
+```powershell
+$container = New-PesterContainer -Path ./src/powershell/Tests/Integration/SreAgentKql.Tests.ps1 -Data @{
+    ClusterUri = 'https://example-cluster.eastus2.kusto.windows.net'
+}
+Invoke-Pester -Container $container
+```
+
 From the repository root, build the template and validate the generated profiles before publishing a release:
 
 ```bash
