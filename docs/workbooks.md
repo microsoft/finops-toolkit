@@ -20,9 +20,9 @@ Engineering hub to maximize cloud ROI through FinOps.
 FinOps workbooks are Azure workbooks that provide a series of tools to help engineers perform targeted FinOps tasks, modeled after the Well-Architected Framework guidance.
 
 <div id="whats-new" class="ftk-new">
-    <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
+    <h3>What's new in December 2026<span class="ftk-version">v16</span></h3>
     <p>
-        In October, FinOps workbooks fixed savings plan and Azure Hybrid Benefit queries that were silently dropping or missing recommendations due to implicit join behavior.
+        In December, FinOps workbooks added Export to Excel to the optimization workbook storage queries and clarified Azure Hybrid Benefit core counts.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
