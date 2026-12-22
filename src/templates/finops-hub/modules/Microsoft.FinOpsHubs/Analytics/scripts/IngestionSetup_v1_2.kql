@@ -232,8 +232,13 @@ Prices_transform_v1_2()
         x_TotalUnitPriceDiscountPercent = 1.0 * x_TotalUnitPriceDiscount / ListUnitPrice * 100
 }
 
-// Prices_final_v1_2 table
-.create-merge table Prices_final_v1_2 (
+// Prices_final_v1_2 table -- Create the table if it doesn't exist
+.create-merge table Prices_final_v1_2 ( BillingAccountId: string )
+
+// Prices_final_v1_2 table -- Define all columns and their order
+// NOTE: .create-merge adds new columns to the end of an existing table, but the update policy requires the same column order as Prices_transform_v1_2().
+//       .alter sets the column order and keeps the data of every listed column. Removing a column from this list deletes its data.
+.alter table Prices_final_v1_2 (
     BillingAccountId:                     string,
     BillingAccountName:                   string,
     BillingCurrency:                      string,
