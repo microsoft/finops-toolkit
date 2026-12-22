@@ -22,7 +22,7 @@ FinOps toolkit open data is used to transform Cost Management actual and amortiz
 <div id="whats-new" class="ftk-new">
     <h3>What's new in December 2026<span class="ftk-version">v16</span></h3>
     <p>
-        In December, open data added a Services column that splits resource types shared by multiple services, like Azure Backup and Azure Site Recovery.
+        In December, open data added an `x_SkuMeterCategory` column to the Services dataset that splits resource types shared by multiple services, like Azure Backup and Azure Site Recovery.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
