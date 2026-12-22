@@ -20,9 +20,9 @@ Scan your Azure environment for cost optimization, governance, and FinOps insigh
 FinOps Explorer scans an Azure environment for cost optimization, governance, and FinOps insights, grounded in your live resource state. It reports on cost trends, orphaned resources, idle VMs, tag hygiene, reservation and savings plan utilization, Azure Hybrid Benefit opportunities, budgets, anomaly alerts, and policy compliance. Run it from an interactive terminal UI, or call it as tools from an AI agent.
 
 <div id="whats-new" class="ftk-new">
-    <h3>New in the FinOps toolkit<span class="ftk-version">v15</span></h3>
+    <h3>New in the FinOps toolkit<span class="ftk-version">v16</span></h3>
     <p>
-        FinOps Explorer is a new addition to the FinOps toolkit. It provides 30 read-only scan modules, with 26 in the terminal menu, plus agent skills for AI assistants and a FinOps hub Kusto data path for large environments.
+        FinOps Explorer is new in December: it scans an Azure environment for cost optimization, governance, and FinOps insights through a PowerShell terminal UI, with agent skills and a FinOps hub data path for large environments.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
