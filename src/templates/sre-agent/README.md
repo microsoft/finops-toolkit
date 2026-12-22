@@ -177,6 +177,8 @@ Run the offline tests from the repository root with Pester 6, Bash, jq, and Pyth
 Invoke-Pester -Path ./src/powershell/Tests/Unit/*SreAgent*.Tests.ps1
 ```
 
+The Linux workflow also runs the shared KQL checks. It requires the Bicep CLI and ShellCheck; local runs skip those checks if the tools aren't installed. Template compilation uses a temporary directory and doesn't change `release/sre-agent`. The additional minimal-recipe installer tests run on Linux and macOS.
+
 To test the four Azure OpenAI reports with synthetic data, sign in to the correct tenant with the Azure CLI. Use an Azure Data Explorer cluster where you can query the `Hub` database. The tests don't read or change hub data.
 
 ```powershell
