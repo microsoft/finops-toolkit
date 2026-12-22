@@ -19,6 +19,7 @@ Accelerate your cost optimization efforts with scheduled notifications that cont
 
 Designed with flexibility in mind, FinOps alerts run on a fully configurable schedule, continuously scanning your selected subscriptions for idle resources.
 
+<!--
 <div id="whats-new" class="ftk-new">
     <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
     <p>
@@ -26,6 +27,7 @@ Designed with flexibility in mind, FinOps alerts run on a fully configurable sch
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
+-->
 <a name="features"></a>
 
 ## Actionable insights for smarter cloud management
