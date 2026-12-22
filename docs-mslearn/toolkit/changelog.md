@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/22/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -68,6 +68,7 @@ _Released November 2026_
     - Defaults to false to avoid changing the authentication model on existing deployments.
   - Added optional guidance to scope FinOps hub data by team with row-level security, so each team sees only its own scopes in KQL queries, dashboards, and AI agents ([#2374](https://github.com/microsoft/finops-toolkit/pull/2374)).
   - Added the [instance size flexibility](open-data.md#instance-size-flexibility) open data to the Data Explorer database. The hub initialization pipeline loads it into a new `InstanceSizeFlexibility` table, and the `InstanceSizeFlexibility()` function exposes it in the Hub database.
+  - Added an optional pipeline that copies an AWS FOCUS data export from Amazon S3 into the **ingestion** container every day. To set it up, see [Ingest AWS costs from Amazon S3](hubs/deploy.md#ingest-aws-costs-from-amazon-s3) ([#1545](https://github.com/microsoft/finops-toolkit/issues/1545)).
   - Added support for Microsoft Fabric F0 capacities with on-demand billing. Select **F0 (on-demand billing)** in the deployment UI or set `fabricCapacityUnits` to `0`. Data ingestion uses the same concurrency as an F2 capacity ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
 - **Changed**
   - Updated the [InternalServiceError](help/errors.md#internalserviceerror) mitigation to use the Fabric eventhouse **Capacity Planner**, which replaced the minimum consumption sizes like Medium (18 CUs).

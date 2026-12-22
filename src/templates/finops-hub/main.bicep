@@ -42,6 +42,22 @@ param remoteHubStorageUri string = ''
 @secure()
 param remoteHubStorageKey string = ''
  
+@description('Optional. AWS account ID that owns the AWS FOCUS data export to ingest from Amazon S3. Required to ingest AWS costs.')
+param awsAccountId string = ''
+
+@description('Optional. Name of the Amazon S3 bucket with the AWS FOCUS data export. Required to ingest AWS costs.')
+param awsS3BucketName string = ''
+
+@description('Optional. Path of the AWS FOCUS data export in the S3 bucket, including the export name and without leading or trailing slashes. Example: "focus/my-export". Required to ingest AWS costs.')
+param awsS3ExportPath string = ''
+
+@description('Optional. Access key ID for an AWS IAM user with read access to the S3 bucket. Required to ingest AWS costs.')
+param awsS3AccessKeyId string = ''
+
+@description('Optional. Secret access key for the AWS IAM user. Stored in Key Vault. AWS costs are only ingested when this is specified. Default: "" (do not ingest AWS costs).')
+@secure()
+param awsS3SecretAccessKey string = ''
+
 @description('Optional. Enable managed exports where your FinOps hub instance will create and run Cost Management exports on your behalf. Not supported for Microsoft Customer Agreement (MCA) billing profiles. Requires the ability to grant the Role Based Access Control Administrator role to FinOps hubs, which is required to create Cost Management exports. Default: true.')
 param enableManagedExports bool = true
 
@@ -213,6 +229,11 @@ module hub 'modules/hub.bicep' = {
     dataExplorerFinalRetentionInMonths: dataExplorerFinalRetentionInMonths
     remoteHubStorageUri: remoteHubStorageUri
     remoteHubStorageKey: remoteHubStorageKey
+    awsAccountId: awsAccountId
+    awsS3BucketName: awsS3BucketName
+    awsS3ExportPath: awsS3ExportPath
+    awsS3AccessKeyId: awsS3AccessKeyId
+    awsS3SecretAccessKey: awsS3SecretAccessKey
     enablePublicAccess: enablePublicAccess
     enableNatGateway: enableNatGateway
     virtualNetworkAddressPrefix: virtualNetworkAddressPrefix
