@@ -242,12 +242,12 @@ function Invoke-FinOpsExplorer {
   ║   ██║     ██║██║ ╚████║╚██████╔╝██║     ███████║                       ║
   ║   ╚═╝     ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝     ╚══════╝                       ║
   ║                                                                        ║
-  ║   ███╗   ███╗██╗   ██╗██╗  ████████╗██╗████████╗ ██████╗  ██████╗ ██╗  ║
-  ║   ████╗ ████║██║   ██║██║  ╚══██╔══╝██║╚══██╔══╝██╔═══██╗██╔═══██╗██║  ║
-  ║   ██╔████╔██║██║   ██║██║     ██║   ██║   ██║   ██║   ██║██║   ██║██║  ║
-  ║   ██║╚██╔╝██║██║   ██║██║     ██║   ██║   ██║   ██║   ██║██║   ██║██║  ║
-  ║   ██║ ╚═╝ ██║╚██████╔╝███████╗██║   ██║   ██║   ╚██████╔╝╚██████╔╝███████╗
-  ║   ╚═╝     ╚═╝ ╚═════╝ ╚══════╝╚═╝   ╚═╝   ╚═╝    ╚═════╝  ╚═════╝ ╚══════╝
+  ║   ███████╗██╗  ██╗██████╗ ██╗      ██████╗ ██████╗ ███████╗██████╗     ║
+  ║   ██╔════╝╚██╗██╔╝██╔══██╗██║     ██╔═══██╗██╔══██╗██╔════╝██╔══██╗    ║
+  ║   █████╗   ╚███╔╝ ██████╔╝██║     ██║   ██║██████╔╝█████╗  ██████╔╝    ║
+  ║   ██╔══╝   ██╔██╗ ██╔═══╝ ██║     ██║   ██║██╔══██╗██╔══╝  ██╔══██╗    ║
+  ║   ███████╗██╔╝ ██╗██║     ███████╗╚██████╔╝██║  ██║███████╗██║  ██║    ║
+  ║   ╚══════╝╚═╝  ╚═╝╚═╝     ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝    ║
   ║                                                                        ║
   ║   Azure FinOps Scanner & Optimizer$verPad$verText     ║
   ║                                                                        ║
@@ -387,7 +387,9 @@ function Invoke-FinOpsExplorer {
             throw 'No export candidates could be verified. Some definitions or destinations may be inaccessible; this does not establish that no exports exist. Check access and network connectivity to the intended export destination, then retry with -Verbose for details.'
         }
         Write-FinOpsConsole '  Export data will be filtered to the selected subscriptions. Missing coverage will not be filled with live API costs.' -ForegroundColor DarkGray
-        $readable = @($candidates | Where-Object { [string]$_.Format -match '(?i)^csv' -and -not ($_.ScopeKind -ne 'Storage' -and $_.Type -eq 'AmortizedCost') })
+        # Export definitions also cover price sheets and reservation data, which hold no cost rows to scan.
+        $nonCostDatasets = @('PriceSheet', 'ReservationDetails', 'ReservationRecommendations', 'ReservationTransactions')
+        $readable = @($candidates | Where-Object { [string]$_.Format -match '(?i)^csv' -and -not ($_.ScopeKind -ne 'Storage' -and $_.Type -in (@('AmortizedCost') + $nonCostDatasets)) })
         for ($exportIndex = 0; $exportIndex -lt $candidates.Count; $exportIndex++) {
             $candidate = $candidates[$exportIndex]
             $format = if ($candidate.Format) { $candidate.Format } else { 'Unknown format' }
@@ -415,6 +417,7 @@ function Invoke-FinOpsExplorer {
         if (-not $selectedExport) { throw 'No export was selected. No export data was read.' }
         if ($selectedExport.Format -notmatch '(?i)^csv') { throw "The selected export uses '$($selectedExport.Format)'. This reader supports CSV and CSV.gz exports; it will not switch to live API costs." }
         if ($selectedExport.ScopeKind -ne 'Storage' -and $selectedExport.Type -eq 'AmortizedCost') { throw 'The selected export contains amortized cost. The current export-backed scans require ActualCost or FOCUS BilledCost; no live fallback was attempted.' }
+        if ($selectedExport.ScopeKind -ne 'Storage' -and $selectedExport.Type -in $nonCostDatasets) { throw "The selected export contains the $($selectedExport.Type) dataset, not cost data. The current export-backed scans require ActualCost or FOCUS BilledCost; no live fallback was attempted." }
         Write-FinOpsConsole '  CSV parts are loaded into local memory. For very large exports, use a compatible FinOps Hub Kusto database.' -ForegroundColor Yellow
         return @{ Source = 'Export'; Export = $selectedExport; TenantId = $TenantId; Environment = if ($context.Environment.Name) { $context.Environment.Name } else { 'AzureCloud' }; HubStorage = $null }
     }

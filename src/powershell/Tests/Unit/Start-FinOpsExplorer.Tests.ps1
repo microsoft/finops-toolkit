@@ -502,6 +502,55 @@ function Invoke-FinOpsExplorer {
                 if ($WrongTenant) { Should -Invoke Find-CostExport -Times 0 -Exactly; Should -Invoke Find-CostExportFromStorage -Times 0 -Exactly }
             }
 
+            It 'Rejects a <Dataset> export definition because it holds no cost data' -Tag 'GenericExportPicker' -ForEach @(
+                @{ Dataset = 'PriceSheet' }
+                @{ Dataset = 'ReservationDetails' }
+                @{ Dataset = 'ReservationRecommendations' }
+                @{ Dataset = 'ReservationTransactions' }
+            ) {
+                # Definition discovery returns every dataset of a scope, not only cost datasets.
+                $candidateDataset = $Dataset
+                $env:FINOPS_HUB_KUSTO_URI = $null
+                Set-Variable -Name NonInteractive -Value $true -Scope Local
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
+                foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
+                Mock Find-CostExport {
+                    [pscustomobject]@{ Name = 'example-other'; Format = 'Csv'; Type = $candidateDataset; ScopeKind = 'BillingAccount'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/example'; Container = 'exports'; RootFolder = 'other' }
+                }
+                Mock Find-CostExportFromStorage { @() }
+                Mock Get-ExportStorageCandidates { @() }
+                Mock Get-CostExportData { throw 'No export should be read.' }
+                $subscriptions = @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Example'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' })
+
+                { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Export } | Should -Throw "*$Dataset dataset, not cost data*"
+
+                Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -match 'example-other.*not readable by this source' }
+                Should -Invoke Get-CostExportData -Times 0 -Exactly
+                Should -Invoke Read-Host -Times 0 -Exactly
+            }
+
+            It 'Selects the only cost export unattended when other datasets share the scope' -Tag 'GenericExportPicker' {
+                $env:FINOPS_HUB_KUSTO_URI = $null
+                Set-Variable -Name NonInteractive -Value $true -Scope Local
+                $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RealExplorerRoot 'Invoke-FinOpsExplorer.ps1'), [ref]$null, [ref]$null)
+                foreach ($definition in $launcherAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in @('Select-DataSource', 'Select-ExportSource', 'Write-FinOpsConsole') }, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
+                Mock Find-CostExport {
+                    foreach ($dataset in @('PriceSheet', 'ReservationDetails', 'ActualCost', 'ReservationRecommendations', 'ReservationTransactions')) {
+                        [pscustomobject]@{ Name = "example-$($dataset.ToLowerInvariant())"; Format = 'Csv'; Type = $dataset; ScopeKind = 'BillingAccount'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/example'; Container = 'exports'; RootFolder = $dataset.ToLowerInvariant() }
+                    }
+                }
+                Mock Find-CostExportFromStorage { @() }
+                Mock Get-ExportStorageCandidates { @() }
+                $subscriptions = @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Example'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' })
+
+                $choice = Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Export
+
+                $choice.Source | Should -Be 'Export'
+                $choice.Export.Name | Should -Be 'example-actualcost'
+                Should -Invoke Write-Host -Times 4 -Exactly -ParameterFilter { $Object -match 'not readable by this source' }
+                Should -Invoke Read-Host -Times 0 -Exactly
+            }
+
             It 'Offers the API only by explicit menu answer when no export is found: <Case>' -Tag 'GenericExportPicker' -ForEach @(
                 @{ Case = 'no Hub, answer Y'; HubAvailable = $false; Preselected = $null; Answers = @('1', 'Y'); ExpectedSource = 'API' }
                 @{ Case = 'Hub found, answer yes'; HubAvailable = $true; Preselected = $null; Answers = @('2', 'yes'); ExpectedSource = 'API' }

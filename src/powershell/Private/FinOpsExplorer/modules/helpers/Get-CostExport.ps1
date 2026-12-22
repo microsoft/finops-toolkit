@@ -441,7 +441,11 @@ function Find-CostExport {
         [string]$TenantId
     )
 
-    $apiVer = '2023-08-01'
+    # A list call with 2023-08-01 leaves out every export created with a newer API
+    # version, such as the ones New-FinOpsCostExport creates. A list call with
+    # 2025-03-01 returns both kinds, and it's the version the toolkit's export
+    # commands use.
+    $apiVer = '2025-03-01'
     $found = [System.Collections.Generic.List[PSCustomObject]]::new()
     $scopes = [Collections.Generic.List[object]]::new()
     $selectedIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -824,15 +828,21 @@ function Get-CostExportData {
     $runParts = @($csvBlobs | Where-Object { ($_.Name -replace '/[^/]+$', '/') -ceq $runFolder })
     if ($runParts.Count -eq 0) { $runParts = @($newest) }
 
-    # Improved exports write manifest.json beside the parts, declaring every
-    # partition in the run. Without this check a run that is still being written,
-    # or one whose parts are partly unreadable, would total up as if complete.
-    $manifestBlob = @($blobs | Where-Object { ([string]$_.Name) -ceq ($runFolder + 'manifest.json') })[0]
+    # Exports write a manifest beside the parts, declaring every partition in the
+    # run. Without this check a run that is still being written, or one whose parts
+    # are partly unreadable, would total up as if complete. Improved exports name it
+    # manifest.json; partitioned exports created with API version 2023-08-01 name it
+    # _manifest.json. Both list their parts in blobs[].blobName as container paths.
+    $manifestBlob = $null
+    foreach ($manifestName in @('manifest.json', '_manifest.json')) {
+        $manifestBlob = @($blobs | Where-Object { ([string]$_.Name) -ceq ($runFolder + $manifestName) })[0]
+        if ($manifestBlob) { break }
+    }
     # Partitioned and run-ID folders come from exports that always write a manifest.
     $requiresManifest = [bool]$Export.Partitioned -or $runFolder -match '/[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}/$' -or
         @($runParts | Where-Object { $_.Name -match '/part_\d+(?:_\d+)?\.csv(?:\.gz)?$' }).Count -gt 0
     if (-not $manifestBlob -and $requiresManifest) {
-        throw 'The export run has no manifest.json, so it might still be writing or be incomplete. No export data was read.'
+        throw 'The export run has no manifest.json or _manifest.json, so it might still be writing or be incomplete. No export data was read.'
     }
     if ($manifestBlob) {
         $manifestEncoded = (($manifestBlob.Name -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/')
