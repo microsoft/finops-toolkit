@@ -317,7 +317,7 @@ resource dataFactory 'Microsoft.DataFactory/factories@2018-06-01' existing = {
         }
         { // Set Has No Rows
           name: 'Set Has No Rows'
-          description: 'Check if there are no blobs or no data rows in the export.'
+          description: 'Check if the manifest reports no blobs or no data rows in the export.'
           type: 'SetVariable'
           dependsOn: [
             {
@@ -338,6 +338,226 @@ resource dataFactory 'Microsoft.DataFactory/factories@2018-06-01' existing = {
               value: '@or(equals(activity(\'Read Manifest\').output.firstRow.blobCount, null), equals(activity(\'Read Manifest\').output.firstRow.blobCount, 0), and(contains(activity(\'Read Manifest\').output.firstRow, \'dataRowCount\'), equals(activity(\'Read Manifest\').output.firstRow.dataRowCount, 0)))'
               type: 'Expression'
             }
+          }
+        }
+        { // Check for Data Rows
+          name: 'Check for Data Rows'
+          description: 'Cost Management does not set dataRowCount for some datasets (for example, reservation details), so the manifest cannot tell an empty export from one with data. When the row count is missing and the export has one file, read the first row of that file to find out. Switch statement handles the different file types.'
+          type: 'Switch'
+          dependsOn: [
+            {
+              activity: 'Set Has No Rows'
+              dependencyConditions: [
+                'Succeeded'
+              ]
+            }
+          ]
+          userProperties: []
+          typeProperties: {
+            on: {
+              value: '@if(and(not(variables(\'hasNoRows\')), and(equals(activity(\'Read Manifest\').output.firstRow.blobCount, 1), or(not(contains(activity(\'Read Manifest\').output.firstRow, \'dataRowCount\')), equals(activity(\'Read Manifest\').output.firstRow.dataRowCount, null)))), last(array(split(activity(\'Read Manifest\').output.firstRow.blobs[0].blobName, \'.\'))), \'ignore\')'
+              type: 'Expression'
+            }
+            cases: [
+              { // csv
+                value: 'csv'
+                activities: [
+                  {
+                    name: 'Read First Row in CSV'
+                    description: 'Reads the first data row of the exported file. The output has no firstRow property when the file has no data rows.'
+                    type: 'Lookup'
+                    dependsOn: []
+                    policy: {
+                      timeout: '0.12:00:00'
+                      retry: 0
+                      retryIntervalInSeconds: 30
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      source: {
+                        type: 'DelimitedTextSource'
+                        storeSettings: {
+                          type: 'AzureBlobFSReadSettings'
+                          recursive: false
+                          enablePartitionDiscovery: false
+                        }
+                        formatSettings: {
+                          type: 'DelimitedTextReadSettings'
+                        }
+                      }
+                      dataset: {
+                        referenceName: dataFactory::dataset_msexports.name
+                        type: 'DatasetReference'
+                        parameters: {
+                          blobPath: {
+                            value: '@activity(\'Read Manifest\').output.firstRow.blobs[0].blobName'
+                            type: 'Expression'
+                          }
+                        }
+                      }
+                    }
+                  }
+                  {
+                    name: 'Set Has No Rows for CSV'
+                    type: 'SetVariable'
+                    dependsOn: [
+                      {
+                        activity: 'Read First Row in CSV'
+                        dependencyConditions: [
+                          'Succeeded'
+                        ]
+                      }
+                    ]
+                    policy: {
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      variableName: 'hasNoRows'
+                      value: {
+                        value: '@not(contains(activity(\'Read First Row in CSV\').output, \'firstRow\'))'
+                        type: 'Expression'
+                      }
+                    }
+                  }
+                ]
+              }
+              { // gz
+                value: 'gz'
+                activities: [
+                  {
+                    name: 'Read First Row in Gzip CSV'
+                    description: 'Reads the first data row of the exported file. The output has no firstRow property when the file has no data rows.'
+                    type: 'Lookup'
+                    dependsOn: []
+                    policy: {
+                      timeout: '0.12:00:00'
+                      retry: 0
+                      retryIntervalInSeconds: 30
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      source: {
+                        type: 'DelimitedTextSource'
+                        storeSettings: {
+                          type: 'AzureBlobFSReadSettings'
+                          recursive: false
+                          enablePartitionDiscovery: false
+                        }
+                        formatSettings: {
+                          type: 'DelimitedTextReadSettings'
+                        }
+                      }
+                      dataset: {
+                        referenceName: dataFactory::dataset_msexports_gzip.name
+                        type: 'DatasetReference'
+                        parameters: {
+                          blobPath: {
+                            value: '@activity(\'Read Manifest\').output.firstRow.blobs[0].blobName'
+                            type: 'Expression'
+                          }
+                        }
+                      }
+                    }
+                  }
+                  {
+                    name: 'Set Has No Rows for Gzip CSV'
+                    type: 'SetVariable'
+                    dependsOn: [
+                      {
+                        activity: 'Read First Row in Gzip CSV'
+                        dependencyConditions: [
+                          'Succeeded'
+                        ]
+                      }
+                    ]
+                    policy: {
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      variableName: 'hasNoRows'
+                      value: {
+                        value: '@not(contains(activity(\'Read First Row in Gzip CSV\').output, \'firstRow\'))'
+                        type: 'Expression'
+                      }
+                    }
+                  }
+                ]
+              }
+              { // parquet
+                value: 'parquet'
+                activities: [
+                  {
+                    name: 'Read First Row in Parquet'
+                    description: 'Reads the first data row of the exported file. The output has no firstRow property when the file has no data rows.'
+                    type: 'Lookup'
+                    dependsOn: []
+                    policy: {
+                      timeout: '0.12:00:00'
+                      retry: 0
+                      retryIntervalInSeconds: 30
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      source: {
+                        type: 'ParquetSource'
+                        storeSettings: {
+                          type: 'AzureBlobFSReadSettings'
+                          recursive: false
+                          enablePartitionDiscovery: false
+                        }
+                        formatSettings: {
+                          type: 'ParquetReadSettings'
+                        }
+                      }
+                      dataset: {
+                        referenceName: dataFactory::dataset_msexports_parquet.name
+                        type: 'DatasetReference'
+                        parameters: {
+                          blobPath: {
+                            value: '@activity(\'Read Manifest\').output.firstRow.blobs[0].blobName'
+                            type: 'Expression'
+                          }
+                        }
+                      }
+                    }
+                  }
+                  {
+                    name: 'Set Has No Rows for Parquet'
+                    type: 'SetVariable'
+                    dependsOn: [
+                      {
+                        activity: 'Read First Row in Parquet'
+                        dependencyConditions: [
+                          'Succeeded'
+                        ]
+                      }
+                    ]
+                    policy: {
+                      secureOutput: false
+                      secureInput: false
+                    }
+                    userProperties: []
+                    typeProperties: {
+                      variableName: 'hasNoRows'
+                      value: {
+                        value: '@not(contains(activity(\'Read First Row in Parquet\').output, \'firstRow\'))'
+                        type: 'Expression'
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           }
         }
         { // Set Export Dataset Type
@@ -422,7 +642,7 @@ resource dataFactory 'Microsoft.DataFactory/factories@2018-06-01' existing = {
           type: 'Switch'
           dependsOn: [
             {
-              activity: 'Set Has No Rows'
+              activity: 'Check for Data Rows'
               dependencyConditions: [
                 'Succeeded'
               ]

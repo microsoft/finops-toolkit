@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/22/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -107,6 +107,9 @@ _Released November 2026_
     - Billing account ID, billing account type, and pricing currency now use the short billing profile ID too.
   - Fixed reservation details exports being skipped with no error when the export manifest has a null `dataRowCount` ([#2173](https://github.com/microsoft/finops-toolkit/issues/2173)).
     - Runs of `msexports_ExecuteETL` reported success while `CommitmentDiscountUsage` stopped updating. Exports with a `dataRowCount` of 0 are still skipped.
+    - When the manifest has no row count and the export has one file, the pipeline reads the first row of that file. An export without data rows is skipped, like an export with a `dataRowCount` of 0 ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
+  - Fixed a failed Data Explorer ingestion removing the data that was ingested before for the same month and scope. The post-ingestion cleanup now runs only after the ingestion succeeds ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
+  - Fixed failed Data Explorer ingestion runs ending with "Failed to interpret Ingestion Failed Error fail message or error code". The run now ends with the [DataExplorerIngestionFailed](help/errors.md#dataexploreringestionfailed) error and the error of the failed activity ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
   - Fixed FinOps hub deployments failing when Data Factory has leftover triggers from older versions (for example, v0.7) with an invalid time zone. Deployment now only starts the triggers the hub creates ([#1995](https://github.com/microsoft/finops-toolkit/issues/1995)).
   - Fixed reservation recommendations missing `x_RecommendationDate` and `x_RecommendationDetails` after ingestion.
   - Fixed the `monthly-cost-change-percentage` query returning `inf` when the prior month's cost was zero, which can happen when a month is fully covered by commitment discounts. The change percentage is now empty when there's no prior month or the prior month's cost was zero ([#2323](https://github.com/microsoft/finops-toolkit/issues/2323)).
