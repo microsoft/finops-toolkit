@@ -766,7 +766,7 @@ if [[ "$count" -gt 0 ]]; then
       else
         rdomain="github.com"
       fi
-      if [[ -n "$_byoapp_domains" ]] && echo "$rdomain" | grep -qE "^(${_byoapp_domains})$"; then
+      if [[ -n "$_byoapp_domains" ]] && grep -qE "^(${_byoapp_domains})$" <<< "$rdomain"; then
         byoapp_repos+=("$name")
       else
         oauth_repos+=("$name")

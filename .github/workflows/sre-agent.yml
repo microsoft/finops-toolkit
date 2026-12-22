@@ -1,0 +1,70 @@
+name: 'Azure SRE Agent Tests'
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/sre-agent.yml'
+      - 'src/templates/sre-agent/**'
+      - 'docs/deploy/sre-agent-preview*.json'
+      - 'src/powershell/Tests/Unit/SreAgent*.Tests.ps1'
+      - 'src/powershell/Tests/Unit/Build-SreAgentRecipe.Tests.ps1'
+      - 'src/powershell/Tests/Unit/HubsKqlOperators.Tests.ps1'
+      - 'src/powershell/Tests/Lint/KqlJoinKinds.Tests.ps1'
+      - 'src/scripts/Build-*.ps1'
+      - 'src/scripts/Get-Version.ps1'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+jobs:
+  sre_agent_linux:
+    name: Azure SRE Agent (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install and cache test dependencies
+        uses: potatoqualitee/psmodulecache@6ddbb51013cf9f558d8c6346aba1b82e4fd1d969 # v6.4
+        with:
+          modules-to-cache: Pester:6.0.0
+          shell: pwsh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bicep CLI
+        shell: pwsh
+        run: |
+          az bicep install
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $HOME '.azure/bin')
+      - name: Run Azure SRE Agent tests
+        shell: pwsh
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($tool in 'bash', 'jq', 'bicep', 'shellcheck') {
+              if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing required tool: $tool" }
+          }
+          Import-Module Pester -RequiredVersion 6.0.0 -Force
+          $paths = @('SreAgentApplyExtras', 'SreAgentKql', 'SreAgentTemplate', 'Build-SreAgentRecipe', 'HubsKqlOperators' | ForEach-Object {
+              Join-Path 'src/powershell/Tests/Unit' "$_.Tests.ps1"
+          })
+          $paths += 'src/powershell/Tests/Lint/KqlJoinKinds.Tests.ps1'
+          foreach ($path in $paths) {
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing test: $path" }
+          }
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Path = $paths
+          $configuration.Run.PassThru = $true
+          $configuration.Run.Exit = $false
+          $configuration.Output.Verbosity = 'Detailed'
+          $result = Invoke-Pester -Configuration $configuration
+          $result | Select-Object Result, TotalCount, PassedCount, FailedCount, SkippedCount, FailedContainersCount
+          "Azure SRE Agent tests: $($result.Result); passed $($result.PassedCount), failed $($result.FailedCount), skipped $($result.SkippedCount)." |
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($null -eq $result -or $result.Result -ne 'Passed' -or
+              $result.PassedCount -le 0 -or $result.SkippedCount -ne 0 -or
+              $result.FailedCount -ne 0 -or $result.FailedContainersCount -ne 0 -or
+              $result.FailedBlocksCount -ne 0 -or $result.Containers.Count -ne $paths.Count) {
+              throw 'Azure SRE Agent tests failed, were skipped, or discovery was incomplete.'
+          }

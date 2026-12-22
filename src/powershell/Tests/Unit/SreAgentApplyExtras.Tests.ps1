@@ -1,6 +1,292 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
+# Minimal recipes exercise installer guards independently of the shipped profile definitions.
+Describe 'SRE Agent installer guards and policy ownership' {
+    BeforeDiscovery {
+        $script:canRun = (-not $IsWindows) -and (Get-Command bash -ErrorAction SilentlyContinue) -and (Get-Command jq -ErrorAction SilentlyContinue)
+    }
+
+    BeforeAll {
+        $root = (Resolve-Path "$PSScriptRoot/../../../templates/sre-agent").Path
+        $script:applyScript = "$root/bicep/apply-extras.sh"
+        $script:binDir = (New-Item -ItemType Directory -Path "$TestDrive/bin").FullName
+
+        function Write-TestStub([string]$Name, [string]$Code) {
+            # Here-strings retain checkout line endings, including in the interpreter path.
+            Set-Content -NoNewline -LiteralPath "$script:binDir/$Name" -Value $Code.Replace("`r`n", "`n")
+        }
+
+        Write-TestStub sleep "#!/bin/bash`nexit 0`n"
+        Write-TestStub az @'
+#!/bin/bash
+echo "az $*" >> "$STUB_DIR/calls.log"
+if [[ "$1 $2" == "account get-access-token" ]]; then
+  [[ -f "$STUB_DIR/no-token" ]] && exit 1
+  echo stub-token
+  exit 0
+fi
+if [[ "$1" == rest ]]; then
+  method=GET
+  url=''
+  while (( $# )); do
+    case "$1" in
+      -m|--method) method=$2; shift ;;
+      --url) url=$2; shift ;;
+    esac
+    shift
+  done
+  if [[ "$method" != GET ]]; then
+    printf '%s %s\n' "$method" "$url" >> "$STUB_DIR/mutations"
+  fi
+  case "$method $url" in
+    'GET '*/connectors\?*) cat "$STUB_DIR/connectors.json"; exit ;;
+    'GET '*/agents/agent\?*) cat "$STUB_DIR/agent.json"; exit ;;
+    'PATCH '*/agents/agent\?*|'PUT '*/connectors/*) exit 0 ;;
+  esac
+fi
+echo "Unexpected az call: $method $url" >> "$STUB_DIR/unexpected"
+exit 97
+'@
+        Write-TestStub curl @'
+#!/bin/bash
+method=GET
+url=''
+body=''
+headers=''
+wfmt=''
+dump=false
+outfile=''
+while (( $# )); do
+  case "$1" in
+    -X) method=$2; shift ;;
+    -w) wfmt=$2; shift ;;
+    -D-|-i) dump=true ;;
+    -o) outfile=$2; shift ;;
+    -H) headers+="$2"$'\n'; shift ;;
+    -F) shift ;;
+    --data|--data-raw|--data-binary)
+      body=$2
+      [[ "$body" != @* ]] || body=$(cat "${body:1}")
+      shift ;;
+    https://*) url=$1 ;;
+  esac
+  shift
+done
+echo "$method $url" >> "$STUB_DIR/calls.log"
+if [[ "$method" != GET ]]; then
+  printf '%s %s\n' "$method" "$url" >> "$STUB_DIR/mutations"
+fi
+code=200
+resp='{}'
+etag=''
+case "$method $url" in
+  'GET '*/agent/settings/global)
+    if [[ -f "$STUB_DIR/settings.json" ]]; then
+      resp=$(cat "$STUB_DIR/settings.json")
+      etag='"e1"'
+    else
+      code=404
+    fi ;;
+  'GET '*/extendedAgent/scheduledtasks/*)
+    name="${url##*/}"
+    if [[ -f "$STUB_DIR/tasks/$name.json" ]]; then
+      resp=$(cat "$STUB_DIR/tasks/$name.json")
+    else
+      code=404
+    fi ;;
+  'GET '*/extendedAgent/scheduledtasks) resp=$(cat "$STUB_DIR/tasks-list.json") ;;
+  'PUT '*/agent/settings/global|'PUT '*/extendedAgent/scheduledtasks/*)
+    mkdir -p "$STUB_DIR/puts"
+    n=$(find "$STUB_DIR/puts" -name '*.json' | wc -l | tr -d ' ')
+    printf '%s' "$body" > "$STUB_DIR/puts/$n.json"
+    printf '%s' "$url" > "$STUB_DIR/puts/$n.url"
+    printf '%s' "$headers" > "$STUB_DIR/puts/$n.headers" ;;
+  *)
+    echo "Unexpected curl call: $method $url" >> "$STUB_DIR/unexpected"
+    exit 97 ;;
+esac
+if $dump; then
+  printf 'HTTP/2 %s\r\n' "$code"
+  [[ -z "$etag" ]] || printf 'ETag: %s\r\n' "$etag"
+  printf '\r\n'
+fi
+if [[ -n "$outfile" ]]; then
+  printf '%s' "$resp" > "$outfile"
+else
+  printf '%s' "$resp"
+fi
+printf '%b' "${wfmt//%\{http_code\}/$code}"
+'@
+        & chmod +x "$script:binDir/az" "$script:binDir/curl" "$script:binDir/sleep"
+
+        function Invoke-Apply {
+            param(
+                [hashtable]$Tags = @{},
+                $Connectors = @(),
+                $Settings = $null,
+                [hashtable]$Tasks = @{},
+                [hashtable]$Extras = @{},
+                [hashtable]$Environment = @{},
+                [switch]$NoToken
+            )
+            $dir = (New-Item -ItemType Directory -Path "$TestDrive/$([guid]::NewGuid())").FullName
+            New-Item -ItemType Directory -Path "$dir/tasks" | Out-Null
+            @{
+                properties = @{ agentEndpoint = 'https://agent.test' }
+                identity = @{ userAssignedIdentities = @{ '/uami/x' = @{} } }
+                tags = $Tags
+            } | ConvertTo-Json -Depth 20 | Set-Content "$dir/agent.json"
+            @{ value = @($Connectors) } | ConvertTo-Json -Depth 20 | Set-Content "$dir/connectors.json"
+            if ($null -ne $Settings) { $Settings | ConvertTo-Json -Depth 20 | Set-Content "$dir/settings.json" }
+            foreach ($name in $Tasks.Keys) { $Tasks[$name] | ConvertTo-Json -Depth 20 | Set-Content "$dir/tasks/$name.json" }
+            @{ value = @($Tasks.Keys | ForEach-Object { @{ name = $_ } }) } |
+                ConvertTo-Json -Depth 20 | Set-Content "$dir/tasks-list.json"
+            if ($NoToken) { Set-Content "$dir/no-token" 'x' }
+            $Extras | ConvertTo-Json -Depth 20 | Set-Content "$dir/extras.json"
+
+            $saved = @{}
+            $vars = @{
+                STUB_DIR = $dir
+                PATH = "$script:binDir$([IO.Path]::PathSeparator)$env:PATH"
+                costSourceMode = $null
+                finopsHubClusterUri = $null
+                GITHUB_PAT = $null
+                ADO_PAT = $null
+                ADO_USE_AAD = $null
+                ADO_USE_MI = $null
+            }
+            foreach ($name in $Environment.Keys) { $vars[$name] = $Environment[$name] }
+            foreach ($name in $vars.Keys) {
+                $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+                [Environment]::SetEnvironmentVariable($name, $vars[$name])
+            }
+            try {
+                $output = & bash $script:applyScript sub rg agent "$dir/extras.json" 2>&1
+                $code = $LASTEXITCODE
+            } finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+            Test-Path "$dir/unexpected" | Should -BeFalse -Because ((Get-Content "$dir/unexpected" -ErrorAction SilentlyContinue) -join "`n")
+            $puts = @(Get-ChildItem "$dir/puts/*.json" -ErrorAction SilentlyContinue | Sort-Object { [int]$_.BaseName } | ForEach-Object {
+                @{
+                    Url = Get-Content ($_.FullName -replace '\.json$', '.url') -Raw
+                    Body = Get-Content $_.FullName -Raw
+                    Headers = Get-Content ($_.FullName -replace '\.json$', '.headers') -Raw
+                }
+            })
+            [pscustomobject]@{ ExitCode = $code; Output = $output -join "`n"; Puts = $puts; Dir = $dir }
+        }
+    }
+
+    Context 'Profile guards' -Skip:(-not $script:canRun) {
+        It 'Rejects a Native downgrade detected by <Trigger> before any write' -ForEach @(
+            @{ Trigger = 'profile tag' }
+            @{ Trigger = 'cluster tag' }
+            @{ Trigger = 'ADX connector' }
+            @{ Trigger = 'Fabric connector' }
+            @{ Trigger = 'Hub Teams connector' }
+            @{ Trigger = 'health schedule' }
+        ) {
+            $parameters = @{
+                Environment = @{ costSourceMode = 'Native' }
+                Extras = @{ toolPermissions = @{ ask = @('deploy-budget') } }
+            }
+            switch ($Trigger) {
+                'profile tag' { $parameters.Tags = @{ 'finops-toolkit-cost-source' = 'Hub' } }
+                'cluster tag' { $parameters.Tags = @{ 'finops-toolkit-hub-cluster' = 'https://old.kusto.windows.net/Hub' } }
+                'ADX connector' { $parameters.Connectors = @(@{ name = 'finops-hub-kusto' }) }
+                'Fabric connector' { $parameters.Connectors = @(@{ name = 'finops-hub-fabric' }) }
+                'Hub Teams connector' { $parameters.Connectors = @(@{ name = 'finops-hubs-teams' }) }
+                'health schedule' { $parameters.Tasks = @{ HubsHealthCheck = @{ properties = @{ status = 'Paused' } } } }
+            }
+            $result = Invoke-Apply @parameters
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'switch from FinOps hubs to Microsoft Cost Management'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Rejects a different Hub cluster recorded in the tags' {
+            $result = Invoke-Apply -Tags @{
+                'finops-toolkit-cost-source' = 'Hub'
+                'finops-toolkit-hub-cluster' = 'https://old.eastus.kusto.windows.net/Hub'
+            } -Environment @{ costSourceMode = 'Hub'; finopsHubClusterUri = 'https://new.eastus.kusto.windows.net/Hub' } -Extras @{
+                toolPermissions = @{ ask = @('deploy-budget') }
+            }
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'different FinOps hub cluster'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Accepts case differences in the same Hub cluster' {
+            $result = Invoke-Apply -Tags @{
+                'finops-toolkit-cost-source' = 'Hub'
+                'finops-toolkit-hub-cluster' = 'https://Old.EastUS.kusto.windows.net/hub'
+            } -Environment @{ costSourceMode = 'Hub'; finopsHubClusterUri = 'https://old.eastus.kusto.windows.net/Hub' }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+        }
+    }
+
+    Context 'Data-plane token' -Skip:(-not $script:canRun) {
+        It 'Reports skipped items and makes no writes without a token' {
+            $result = Invoke-Apply -NoToken -Extras @{
+                toolPermissions = @{ ask = @('deploy-budget') }
+                scheduledTasks = @(@{ metadata = @{ name = 'T1' }; spec = @{ name = 'T1'; schedule = '0 9 * * *'; prompt = 'p'; agent = 'a'; mode = 'Review' } })
+            }
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'toolPermissions'
+            $result.Output | Should -Match 'scheduledTask/T1'
+            $result.Puts.Count | Should -Be 0
+        }
+    }
+
+    Context 'Tool permission ownership' -Skip:(-not $script:canRun) {
+        It 'Keeps the saved allow, ask, and deny policy without merging recipe defaults' {
+            $settings = @{ permissions = @{ allow = @('KeepAllow'); ask = @('keep-ask'); deny = @('keep-deny', 'deploy-budget') } }
+            $result = Invoke-Apply -Settings $settings -Extras @{
+                toolPermissions = @{ allow = @('RecipeAllow'); ask = @('deploy-budget', 'new-ask'); deny = @() }
+            }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $result.Output | Should -Match 'Keeping existing tool permissions'
+            $result.Puts.Count | Should -Be 0
+            Get-Content "$($result.Dir)/calls.log" -Raw | Should -Match 'GET .*/agent/settings/global'
+        }
+
+        It 'Bootstraps recipe allow and ask entries when no policy exists' {
+            $result = Invoke-Apply -Extras @{
+                toolPermissions = @{ allow = @('RecipeAllow'); ask = @('deploy-budget'); deny = @() }
+            }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $put = @($result.Puts | Where-Object { $_.Url -like '*/agent/settings/global' })
+            $put.Count | Should -Be 1
+            $put[0].Headers | Should -Match '(?m)^If-Match: \*$'
+            $put[0].Headers | Should -Match '(?m)^If-None-Match: \*$'
+            $permissions = ($put[0].Body | ConvertFrom-Json).permissions
+            $permissions.allow | Should -Contain 'RecipeAllow'
+            $permissions.ask | Should -Contain 'deploy-budget'
+        }
+    }
+
+    Context 'Scheduled tasks' -Skip:(-not $script:canRun) {
+        It 'Preserves an active task and starts a new task paused' {
+            $result = Invoke-Apply -Tasks @{ Existing = @{ properties = @{ status = 'Active' } } } -Extras @{
+                scheduledTasks = @(
+                    @{ metadata = @{ name = 'Existing' }; spec = @{ name = 'Existing'; schedule = '0 9 * * *'; prompt = 'p'; agent = 'a'; mode = 'Review'; enabled = $false } }
+                    @{ metadata = @{ name = 'Fresh' }; spec = @{ name = 'Fresh'; schedule = '0 9 * * *'; prompt = 'p'; agent = 'a'; mode = 'Review'; enabled = $false } }
+                )
+            }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $status = @{}
+            foreach ($put in ($result.Puts | Where-Object { $_.Url -like '*/scheduledtasks/*' })) {
+                $body = $put.Body | ConvertFrom-Json
+                $status[$body.name] = $body.properties.status
+            }
+            $status.Existing | Should -Be 'Active'
+            $status.Fresh | Should -Be 'Paused'
+        }
+    }
+}
+
 Describe 'SRE Agent profile installation' {
     BeforeAll {
         $bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
