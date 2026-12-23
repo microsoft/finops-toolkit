@@ -1128,6 +1128,28 @@ console.log('Credit, numeric, and unavailable sorting passed');
             ($captured -join '') | Should -Not -Match '\\u000[AD]|[\p{Cc}\p{Cf}]'
         }
 
+        It 'Draws every banner row at the box width (version <Version>)' -ForEach @(
+            @{ Version = '0.0' }
+            @{ Version = '16.0.0-dev.0' }
+        ) {
+            $captured = [Collections.Generic.List[string]]::new()
+            $fixtureVersion = $Version
+            function Get-VersionNumber { $fixtureVersion }
+            Mock Clear-Host { }
+            Mock Write-Host { [void]$captured.Add([string]$Object) }
+
+            Show-Banner
+
+            # A row wider than the box pushes its letters past the right border.
+            $rows = @($captured | Where-Object { $_.Trim() })
+            $rows.Count | Should -Be 19
+            @($rows | ForEach-Object { $_.Length } | Select-Object -Unique) | Should -Be @(76)
+            $rows[0] | Should -Match '^  \u2554\u2550{72}\u2557$'
+            $rows[-1] | Should -Match '^  \u255A\u2550{72}\u255D$'
+            @($rows[1..($rows.Count - 2)] | Where-Object { $_ -notmatch '^  \u2551.{72}\u2551$' }).Count | Should -Be 0
+            ($rows -join "`n") | Should -Match ([regex]::Escape("v$Version"))
+        }
+
         It 'Keeps hostile tag controls out of terminal output without changing scan data' {
             $reportRoot = Join-Path $TestDrive 'terminal-controls'
             $captured = [Collections.Generic.List[string]]::new()
@@ -3590,6 +3612,60 @@ Describe 'FinOps Explorer cost math' {
                 Should -Invoke Search-AzGraphSafe -Times 1 -Exactly -ParameterFilter { @($Subscription).Count -eq 1 -and $Subscription[0] -eq '11111111-1111-1111-1111-111111111111' -and $All }
                 Should -Invoke Get-FinOpsBillingScope -Times 1 -Exactly -ParameterFilter { @($Subscriptions).Count -eq 1 -and $Subscriptions[0].Id -eq '11111111-1111-1111-1111-111111111111' }
                 Should -Invoke Invoke-AzRestMethodWithRetry -Times 0 -Exactly -ParameterFilter { $Path -match '/managementGroups/unrelated/|/billingAccounts/outside/|/managementGroups\?' }
+            }
+        }
+
+        It 'Lists export definitions and run history with the API version that returns every export' -Tag 'AutomaticExportDiscovery' {
+            InModuleScope FinOpsExplorer {
+                # A list call with 2023-08-01 leaves out exports created with a newer API version,
+                # so the fixture answers only the version that returns both kinds.
+                $subscriptionId = '11111111-1111-1111-1111-111111111111'
+                $storageId = "/subscriptions/$subscriptionId/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/example"
+                Mock Invoke-AzRestMethodWithRetry {
+                    if ($Path -notmatch '[?&]api-version=2025-03-01(?:&|$)') { return [pscustomobject]@{ StatusCode = 200; Content = '{"value":[]}' } }
+                    if ($Path -match '/runHistory\?') {
+                        return [pscustomobject]@{ StatusCode = 200; Content = (@{ value = @(
+                                        @{ properties = @{ status = 'Completed'; executionType = 'OnDemand'; submittedTime = '2026-09-15T01:00:00Z'; processingEndTime = '2026-09-15T01:05:00Z'; startDate = '2026-09-01T00:00:00Z'; endDate = '2026-09-30T00:00:00Z' } }
+                                        @{ properties = @{ status = 'Completed'; executionType = 'Scheduled'; submittedTime = '2026-09-16T01:00:00Z'; processingEndTime = '2026-09-16T01:05:00Z'; startDate = '2026-09-01T00:00:00Z'; endDate = '2026-09-30T00:00:00Z' } }
+                                    )
+                                } | ConvertTo-Json -Depth 6)
+                        }
+                    }
+                    $definitions = @(
+                        @{ name = 'improved-actual'; properties = @{ format = 'Csv'; partitionData = $true; dataOverwriteBehavior = 'OverwritePreviousReport'; compressionMode = 'None'
+                                definition = @{ type = 'ActualCost'; timeframe = 'MonthToDate'; dataSet = @{ granularity = 'Daily'; configuration = @{ columns = @(); dataVersion = '2021-10-01'; filters = @() } } }
+                                deliveryInfo = @{ destination = @{ type = 'AzureBlob'; resourceId = $storageId; container = 'exports'; rootFolderPath = 'improved' } }
+                            }
+                        }
+                        @{ name = 'improved-focus'; properties = @{ format = 'Parquet'; partitionData = $true; dataOverwriteBehavior = 'CreateNewReport'; compressionMode = 'Snappy'
+                                definition = @{ type = 'FocusCost'; timeframe = 'MonthToDate'; dataSet = @{ granularity = 'Daily'; configuration = @{ columns = @(); dataVersion = '1.2-preview'; filters = @() } } }
+                                deliveryInfo = @{ destination = @{ type = 'AzureBlob'; resourceId = $storageId; container = 'exports'; rootFolderPath = 'focus' } }
+                            }
+                        }
+                        @{ name = 'classic-actual'; properties = @{ format = 'Csv'; partitionData = $false
+                                definition = @{ type = 'ActualCost'; timeframe = 'MonthToDate'; dataSet = @{ granularity = 'Daily' } }
+                                deliveryInfo = @{ destination = @{ resourceId = $storageId; container = 'exports'; rootFolderPath = 'classic' } }
+                            }
+                        }
+                    )
+                    [pscustomobject]@{ StatusCode = 200; Content = (@{ value = $definitions } | ConvertTo-Json -Depth 10) }
+                }
+
+                $result = @(Find-CostExport -Subscriptions @([pscustomobject]@{ Id = $subscriptionId; Name = 'Example' }))
+
+                $result.Name | Should -Be @('improved-actual', 'improved-focus', 'classic-actual')
+                $result.Type | Should -Be @('ActualCost', 'FocusCost', 'ActualCost')
+                $result.Format | Should -Be @('Csv', 'Parquet', 'Csv')
+                $result.Partitioned | Should -Be @($true, $true, $false)
+                $result.RootFolder | Should -Be @('improved', 'focus', 'classic')
+                $result.Granularity | Select-Object -Unique | Should -Be 'Daily'
+                $result.Container | Select-Object -Unique | Should -Be 'exports'
+                $result.StorageResourceId | Select-Object -Unique | Should -Be $storageId
+                $result.ScopeKind | Select-Object -Unique | Should -Be 'Subscription'
+                $result[0].LastRunDate.ToUniversalTime() | Should -Be ([datetime]::new(2026, 9, 16, 1, 5, 0, [DateTimeKind]::Utc))
+                Should -Invoke Invoke-AzRestMethodWithRetry -Times 1 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Path -eq '/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft.CostManagement/exports?api-version=2025-03-01' }
+                Should -Invoke Invoke-AzRestMethodWithRetry -Times 3 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Path -match '^/subscriptions/11111111-1111-1111-1111-111111111111/providers/Microsoft\.CostManagement/exports/[^/]+/runHistory\?api-version=2025-03-01$' }
+                Should -Invoke Invoke-AzRestMethodWithRetry -Times 0 -Exactly -ParameterFilter { $Path -notmatch '[?&]api-version=2025-03-01(?:&|$)' }
             }
         }
 

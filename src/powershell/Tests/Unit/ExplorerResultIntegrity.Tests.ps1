@@ -730,13 +730,16 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
             @{ Signal = 'the export is partitioned'; Partitioned = $true; BlobName = 'costs/selected/20260901-20260930/run/data.csv' }
             @{ Signal = 'the run folder is a run ID'; Partitioned = $false; BlobName = 'costs/selected/20260901-20260930/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/data.csv' }
             @{ Signal = 'the file is a partition'; Partitioned = $false; BlobName = 'costs/selected/20260901-20260930/run/part_0.csv' }
+            @{ Signal = 'the run uses the 2023-08-01 partitioned layout'; Partitioned = $true; BlobName = 'costs/selected/20260901-20260930/202609160100/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/000001.csv' }
+            @{ Signal = 'the only manifest belongs to another run'; Partitioned = $true; BlobName = 'costs/selected/20260901-20260930/202609160100/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/000001.csv'; OtherBlobName = 'costs/selected/20260901-20260930/202609150100/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/_manifest.json' }
+            @{ Signal = 'the manifest name only resembles a known one'; Partitioned = $true; BlobName = 'costs/selected/20260901-20260930/run/part_0.csv'; OtherBlobName = 'costs/selected/20260901-20260930/run/__manifest.json' }
         ) {
-            InModuleScope FinOpsExplorer -Parameters @{ Partitioned = $Partitioned; BlobName = $BlobName } {
-                param($Partitioned, $BlobName)
-                $fixtureBlobName = $BlobName
+            InModuleScope FinOpsExplorer -Parameters @{ Partitioned = $Partitioned; BlobName = $BlobName; OtherBlobName = $OtherBlobName } {
+                param($Partitioned, $BlobName, $OtherBlobName)
+                $fixtureBlobNames = @($BlobName) + @($OtherBlobName | Where-Object { $_ })
                 Mock Get-PlainAccessToken { 'synthetic-token' }
                 Mock Get-StorageBlobList {
-                    @{ Listed = $true; Blobs = @([pscustomobject]@{ Name = $fixtureBlobName; LastModified = [datetime]'2026-09-16' }) }
+                    @{ Listed = $true; Blobs = @($fixtureBlobNames | ForEach-Object { [pscustomobject]@{ Name = $_; LastModified = [datetime]'2026-09-16' } }) }
                 }
                 Mock Get-StorageBlobBytes { throw 'An unverified run must not be downloaded.' }
                 $export = [pscustomobject]@{ Name = 'selected'; Format = 'Csv'; Type = 'FocusCost'; Partitioned = $Partitioned; RootFolder = 'costs'; Container = 'exports'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/fixturestore' }
@@ -801,6 +804,84 @@ Describe 'FinOps Explorer result scope, currency, and coverage' {
 
                 $data.RowCount | Should -Be 2
                 ($data.Rows | Measure-Object -Property BilledCost -Sum).Sum | Should -Be 30
+            }
+        }
+
+        It 'Reads an export run that <ManifestName> verifies' -ForEach @(
+            @{ ManifestName = 'manifest.json'; Folder = 'costs/selected/20260901-20260930/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; Parts = @('part_0_0001.csv', 'part_1_0001.csv') }
+            @{ ManifestName = '_manifest.json'; Folder = 'costs/selected/20260901-20260930/202609160100/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; Parts = @('000001.csv', '000002.csv') }
+        ) {
+            InModuleScope FinOpsExplorer -Parameters @{ ManifestName = $ManifestName; Folder = $Folder; Parts = $Parts } {
+                param($ManifestName, $Folder, $Parts)
+                # Cost Management names the manifest _manifest.json for a partitioned export created
+                # with API version 2023-08-01, and manifest.json for one created with a newer version.
+                $fixtureManifestPath = "$Folder/$ManifestName"
+                $fixtureParts = @($Parts | ForEach-Object { "$Folder/$_" })
+                $fixtureManifest = @{ manifestVersion = '2021-01-01'; blobCount = $fixtureParts.Count; blobs = @($fixtureParts | ForEach-Object { @{ blobName = $_; dataRowCount = 1 } }) } | ConvertTo-Json -Depth 4
+                Mock Get-PlainAccessToken { 'synthetic-token' }
+                Mock Get-StorageBlobList {
+                    @{ Listed = $true; Blobs = @(@($fixtureParts + $fixtureManifestPath) | ForEach-Object { [pscustomobject]@{ Name = $_; LastModified = [datetime]'2026-09-16' } }) }
+                }
+                Mock Get-StorageBlobBytes {
+                    if ($Uri -like '*.json') { return , [Text.Encoding]::UTF8.GetBytes($fixtureManifest) }
+                    $amount = if ($Uri -match '(?:part_1_0001|000002)\.csv$') { 20 } else { 10 }
+                    , [Text.Encoding]::UTF8.GetBytes("SubscriptionId,CostInBillingCurrency,BillingCurrencyCode,Date`n11111111-1111-1111-1111-111111111111,$amount,USD,09/15/2026")
+                }
+                $export = [pscustomobject]@{ Name = 'selected'; Format = 'Csv'; Type = 'ActualCost'; ScopeKind = 'Subscription'; Partitioned = $true; RootFolder = 'costs'; Container = 'exports'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/fixturestore' }
+
+                $data = Get-CostExportData -Export $export
+
+                $data.RowCount | Should -Be 2
+                $data.CostBasis | Should -Be 'ActualCost'
+                ($data.Rows | Measure-Object -Property CostInBillingCurrency -Sum).Sum | Should -Be 30
+                Should -Invoke Get-StorageBlobBytes -Times 1 -Exactly -ParameterFilter { $Uri -like "*/$ManifestName" }
+                Should -Invoke Get-StorageBlobBytes -Times 3 -Exactly
+            }
+        }
+
+        It 'Prefers manifest.json when a run folder holds both manifest names' {
+            InModuleScope FinOpsExplorer {
+                $fixtureFolder = 'costs/selected/20260901-20260930/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+                $fixtureManifest = @{ blobs = @(@{ blobName = "$fixtureFolder/part_0_0001.csv" }) } | ConvertTo-Json -Depth 4
+                Mock Get-PlainAccessToken { 'synthetic-token' }
+                Mock Get-StorageBlobList {
+                    @{ Listed = $true; Blobs = @(@('_manifest.json', 'manifest.json', 'part_0_0001.csv') | ForEach-Object { [pscustomobject]@{ Name = "$fixtureFolder/$_"; LastModified = [datetime]'2026-09-16' } }) }
+                }
+                Mock Get-StorageBlobBytes {
+                    if ($Uri -like '*/_manifest.json') { throw 'The other manifest must not be downloaded.' }
+                    if ($Uri -like '*/manifest.json') { return , [Text.Encoding]::UTF8.GetBytes($fixtureManifest) }
+                    , [Text.Encoding]::UTF8.GetBytes("SubscriptionId,BilledCost,BillingCurrency,ChargePeriodStart`n11111111-1111-1111-1111-111111111111,10,USD,2026-09-15")
+                }
+                $export = [pscustomobject]@{ Name = 'selected'; Format = 'Csv'; Type = 'FocusCost'; Partitioned = $true; RootFolder = 'costs'; Container = 'exports'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/fixturestore' }
+
+                $data = Get-CostExportData -Export $export
+
+                $data.RowCount | Should -Be 1
+                Should -Invoke Get-StorageBlobBytes -Times 0 -Exactly -ParameterFilter { $Uri -like '*/_manifest.json' }
+            }
+        }
+
+        It 'Rejects a _manifest.json run when <Defect>' -ForEach @(
+            @{ Defect = 'a declared part is not stored'; Stored = @('000001.csv'); Declared = @('000001.csv', '000002.csv'); Expected = '*declares 2 partition(s) but 1 readable CSV part(s) matched*' }
+            @{ Defect = 'a stored part is not declared'; Stored = @('000001.csv', '000002.csv'); Declared = @('000001.csv'); Expected = '*declares 1 partition(s) but 2 readable CSV part(s) matched*' }
+            @{ Defect = 'it lists no parts'; Stored = @('000001.csv'); Declared = @(); Expected = '*manifest lists no partitions*' }
+        ) {
+            InModuleScope FinOpsExplorer -Parameters @{ Stored = $Stored; Declared = $Declared; Expected = $Expected } {
+                param($Stored, $Declared, $Expected)
+                $fixtureFolder = 'costs/selected/20260901-20260930/202609160100/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+                $fixtureManifest = @{ manifestVersion = '2021-01-01'; blobs = @($Declared | ForEach-Object { @{ blobName = "$fixtureFolder/$_" } }) } | ConvertTo-Json -Depth 4
+                $fixtureBlobs = @(@($Stored + '_manifest.json') | ForEach-Object { [pscustomobject]@{ Name = "$fixtureFolder/$_"; LastModified = [datetime]'2026-09-16' } })
+                Mock Get-PlainAccessToken { 'synthetic-token' }
+                Mock Get-StorageBlobList { @{ Listed = $true; Blobs = $fixtureBlobs } }
+                Mock Get-StorageBlobBytes {
+                    if ($Uri -like '*/_manifest.json') { return , [Text.Encoding]::UTF8.GetBytes($fixtureManifest) }
+                    throw 'An unverified run must not be downloaded.'
+                }
+                $export = [pscustomobject]@{ Name = 'selected'; Format = 'Csv'; Type = 'ActualCost'; ScopeKind = 'Subscription'; Partitioned = $true; RootFolder = 'costs'; Container = 'exports'; StorageResourceId = '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/fixture/providers/Microsoft.Storage/storageAccounts/fixturestore' }
+
+                { Get-CostExportData -Export $export } | Should -Throw $Expected
+                Should -Invoke Get-StorageBlobBytes -Times 1 -Exactly -ParameterFilter { $Uri -like '*/_manifest.json' }
+                Should -Invoke Get-StorageBlobBytes -Times 0 -Exactly -ParameterFilter { $Uri -like '*.csv' }
             }
         }
 
