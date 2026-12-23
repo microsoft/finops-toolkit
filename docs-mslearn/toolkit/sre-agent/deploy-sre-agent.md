@@ -116,8 +116,8 @@ To assign roles after deployment, make sure you have the required assignment per
 
 The FinOps template doesn't configure Teams. For scheduled delivery, set up Teams after deployment.
 
-- [Set up Teams integration (preview)](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-integration) and follow the [Microsoft Entra Agent ID setup guide](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-entra-agent-id).
-- If you use the legacy connector, [set up the Teams connector](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-connector).
+- [Set up Teams integration (preview)](/azure/sre-agent/set-up-teams-integration) and follow the [Microsoft Entra Agent ID setup guide](/azure/sre-agent/set-up-entra-agent-id).
+- If you use the legacy connector, [set up the Teams connector](/azure/sre-agent/set-up-teams-connector).
 
 ## Remove the deployment script identity
 
