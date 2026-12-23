@@ -5,7 +5,8 @@
 with (docstring = 'Return details about the specified ID.', folder = 'OpenData/Internal')
 _resource_type_2(id: string) {
     dynamic({
-        "microsoft.classicstorage/storageaccounts": { "SingularDisplayName": "Storage account (classic)" }
+        "microsoft.classicnetwork/virtualnetworks": { "SingularDisplayName": "Virtual network (classic)" }
+        ,"microsoft.classicstorage/storageaccounts": { "SingularDisplayName": "Storage account (classic)" }
         ,"microsoft.classicstorage/storageaccounts/disks": { "SingularDisplayName": "Disk (classic)" }
         ,"microsoft.classicstorage/storageaccounts/osimages": { "SingularDisplayName": "OS image (classic)" }
         ,"microsoft.classicstorage/storageaccounts/vmimages": { "SingularDisplayName": "VM image (classic)" }
@@ -504,6 +505,5 @@ _resource_type_2(id: string) {
         ,"microsoft.hybridnetwork/servicemanagementcontainers/updatespecifications/rollouts": { "SingularDisplayName": "Microsoft.HybridNetwork service management containers update specifications rollout" }
         ,"microsoft.hybridnetwork/servicemanagementcontainers/updatespecifications/rollouts/statuses": { "SingularDisplayName": "Microsoft.HybridNetwork service management containers update specifications rollouts statuse" }
         ,"microsoft.hybridnetwork/sitenetworkservices": { "SingularDisplayName": "Site Network Service" }
-        ,"microsoft.hybridnetwork/sites": { "SingularDisplayName": "Site" }
     })[tolower(id)]
 }

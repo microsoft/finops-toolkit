@@ -124,7 +124,8 @@ parse_resourceid(resourceId: string) {
     let x_ResourceTypePath = trim(@'/+', replace_string(strcat_array(array_iff(
         dynamic([true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false]),
         segments, dynamic([])), '/'), '//', '/'));
-    let xRT = iff(isempty(x_ResourceProvider) or isempty(x_ResourceTypePath), '', strcat(x_ResourceProvider, '/', x_ResourceTypePath));
+    // Odd segment counts (e.g., a GUID after the resource name) put the GUID in the type path; trim it
+    let xRT = replace_regex(iff(isempty(x_ResourceProvider) or isempty(x_ResourceTypePath), '', strcat(x_ResourceProvider, '/', x_ResourceTypePath)), @'(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})+$', '');
     // TODO: Remove ResourceType in 0.9
     bag_pack('ResourceId', ResourceId, 'ResourceName', ResourceName, 'ResourceType', xRT, 'SubAccountId', SubAccountId, 'x_ResourceGroupName', x_ResourceGroupName, 'x_ResourceProvider', x_ResourceProvider, 'x_ResourceType', xRT)
 }

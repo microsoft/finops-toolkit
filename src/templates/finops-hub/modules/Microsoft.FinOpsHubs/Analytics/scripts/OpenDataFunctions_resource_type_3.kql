@@ -5,7 +5,8 @@
 with (docstring = 'Return details about the specified ID.', folder = 'OpenData/Internal')
 _resource_type_3(id: string) {
     dynamic({
-        "microsoft.hybridnetwork/vendors": { "SingularDisplayName": "Azure Network Function Manager ? vendor" }
+        "microsoft.hybridnetwork/sites": { "SingularDisplayName": "Site" }
+        ,"microsoft.hybridnetwork/vendors": { "SingularDisplayName": "Azure Network Function Manager ? vendor" }
         ,"microsoft.hybridonboarding/extensionmanagers": { "SingularDisplayName": "Microsoft.HybridOnboarding extension manager" }
         ,"microsoft.impact/connectors": { "SingularDisplayName": "Impact Reporting Connector" }
         ,"microsoft.impact/impactcategories": { "SingularDisplayName": "Microsoft.Impact impact category" }
@@ -399,6 +400,8 @@ _resource_type_3(id: string) {
         ,"microsoft.network/dnsresolverdomainlists": { "SingularDisplayName": "DNS Domain List" }
         ,"microsoft.network/dnsresolverpolicies": { "SingularDisplayName": "DNS Security Policy" }
         ,"microsoft.network/dnsresolvers": { "SingularDisplayName": "DNS private resolver" }
+        ,"microsoft.network/dnsresolvers/inboundendpoints": { "SingularDisplayName": "DNS private resolver inbound endpoint" }
+        ,"microsoft.network/dnsresolvers/outboundendpoints": { "SingularDisplayName": "DNS private resolver outbound endpoint" }
         ,"microsoft.network/dnszones": { "SingularDisplayName": "DNS zone" }
         ,"microsoft.network/dscpconfigurations": { "SingularDisplayName": "Microsoft.Network DSCP configuration" }
         ,"microsoft.network/expressroutecircuits": { "SingularDisplayName": "ExpressRoute circuit" }
@@ -502,8 +505,5 @@ _resource_type_3(id: string) {
         ,"microsoft.nexusidentity/identitycontrollers": { "SingularDisplayName": "Microsoft.NexusIdentity identity controller" }
         ,"microsoft.nexusidentity/identitysets": { "SingularDisplayName": "Microsoft.NexusIdentity identity set" }
         ,"microsoft.notebooks/notebookproxies": { "SingularDisplayName": "Microsoft.Notebooks notebook proxy" }
-        ,"microsoft.notificationhubs/namespaces": { "SingularDisplayName": "Notification Hub Namespace" }
-        ,"microsoft.notificationhubs/namespaces/notificationhubs": { "SingularDisplayName": "Notification Hub" }
-        ,"microsoft.objectstore/osnamespaces": { "SingularDisplayName": "Microsoft.ObjectStore os namespace" }
     })[tolower(id)]
 }

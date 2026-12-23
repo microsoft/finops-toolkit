@@ -5,7 +5,10 @@
 with (docstring = 'Return details about the specified ID.', folder = 'OpenData/Internal')
 _resource_type_4(id: string) {
     dynamic({
-        "microsoft.offazure/hypervsites": { "SingularDisplayName": "Microsoft.OffAzure hyperv site" }
+        "microsoft.notificationhubs/namespaces": { "SingularDisplayName": "Notification Hub Namespace" }
+        ,"microsoft.notificationhubs/namespaces/notificationhubs": { "SingularDisplayName": "Notification Hub" }
+        ,"microsoft.objectstore/osnamespaces": { "SingularDisplayName": "Microsoft.ObjectStore os namespace" }
+        ,"microsoft.offazure/hypervsites": { "SingularDisplayName": "Microsoft.OffAzure hyperv site" }
         ,"microsoft.offazure/hypervsites/clusters": { "SingularDisplayName": "Microsoft.OffAzure hyperv sites cluster" }
         ,"microsoft.offazure/hypervsites/hosts": { "SingularDisplayName": "Microsoft.OffAzure hyperv sites host" }
         ,"microsoft.offazure/hypervsites/jobs": { "SingularDisplayName": "Microsoft.OffAzure hyperv sites job" }
@@ -502,8 +505,5 @@ _resource_type_4(id: string) {
         ,"paloaltonetworks.cloudngfw/globalrulestacks": { "SingularDisplayName": "Global Rulestack" }
         ,"paloaltonetworks.cloudngfw/localrulestacks": { "SingularDisplayName": "Local Rulestack for Cloud NGFW by Palo Alto Networks" }
         ,"pinecone.vectordb/organizations": { "SingularDisplayName": "Azure Native Pinecone Cloud Service" }
-        ,"purestorage.block/reservations": { "SingularDisplayName": "Azure Native Pure Storage Cloud Service" }
-        ,"purestorage.block/storagepools": { "SingularDisplayName": "Storage pool" }
-        ,"purestorage.block/storagepools/avsstoragecontainers": { "SingularDisplayName": "PureStorage.Block storage pools avs storage container" }
     })[tolower(id)]
 }

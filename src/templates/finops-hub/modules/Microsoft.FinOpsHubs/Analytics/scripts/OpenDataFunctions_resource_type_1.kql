@@ -502,8 +502,8 @@ _resource_type_1(id: string) {
         ,"microsoft.classiccompute/domainnames": { "SingularDisplayName": "Cloud service (classic)" }
         ,"microsoft.classiccompute/domainnames/slots/roles": { "SingularDisplayName": "Cloud service role (classic)" }
         ,"microsoft.classiccompute/virtualmachines": { "SingularDisplayName": "Virtual machine (classic)" }
+        ,"microsoft.classicnetwork/ipv4vip": { "SingularDisplayName": "Virtual IP address (classic)" }
         ,"microsoft.classicnetwork/networksecuritygroups": { "SingularDisplayName": "Network security group (classic)" }
         ,"microsoft.classicnetwork/reservedips": { "SingularDisplayName": "Reserved IP address (classic)" }
-        ,"microsoft.classicnetwork/virtualnetworks": { "SingularDisplayName": "Virtual network (classic)" }
     })[tolower(id)]
 }
