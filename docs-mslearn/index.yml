@@ -7,8 +7,8 @@ brand: visual-studio
 metadata:
   title: FinOps documentation
   description: FinOps combines financial management principles with cloud engineering and operations to provide organizations with a better understanding of their cloud spending. It also helps you make informed decisions on how to allocate and manage your cloud costs.
-  author: flanakin
-  ms.author: micflan
+  author: MSBrett
+  ms.author: brettwil
   ms.date: 05/07/2025
   ms.topic: landing-page
   ms.custom: intro-landing-hub
