@@ -502,13 +502,16 @@ function Invoke-FinOpsExplorer {
                 if ($WrongTenant) { Should -Invoke Find-CostExport -Times 0 -Exactly; Should -Invoke Find-CostExportFromStorage -Times 0 -Exactly }
             }
 
-            It 'Rejects a <Dataset> export definition because it holds no cost data' -Tag 'GenericExportPicker' -ForEach @(
+            It 'Rejects a <Dataset> export definition because the scans cannot read it' -Tag 'GenericExportPicker' -ForEach @(
                 @{ Dataset = 'PriceSheet' }
                 @{ Dataset = 'ReservationDetails' }
                 @{ Dataset = 'ReservationRecommendations' }
                 @{ Dataset = 'ReservationTransactions' }
+                @{ Dataset = 'Usage' }
+                @{ Dataset = 'FutureDataset' }
             ) {
-                # Definition discovery returns every dataset of a scope, not only cost datasets.
+                # Definition discovery returns every dataset of a scope. Only ActualCost and FocusCost are candidates,
+                # so a dataset that Cost Management adds later is rejected until the scans support it.
                 $candidateDataset = $Dataset
                 $env:FINOPS_HUB_KUSTO_URI = $null
                 Set-Variable -Name NonInteractive -Value $true -Scope Local
@@ -522,7 +525,7 @@ function Invoke-FinOpsExplorer {
                 Mock Get-CostExportData { throw 'No export should be read.' }
                 $subscriptions = @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Example'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' })
 
-                { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Export } | Should -Throw "*$Dataset dataset, not cost data*"
+                { Select-DataSource -TenantId 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' -Subscriptions $subscriptions -Preselected Export } | Should -Throw "*$Dataset dataset. The current export-backed scans require ActualCost or FOCUS BilledCost*"
 
                 Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -match 'example-other.*not readable by this source' }
                 Should -Invoke Get-CostExportData -Times 0 -Exactly
