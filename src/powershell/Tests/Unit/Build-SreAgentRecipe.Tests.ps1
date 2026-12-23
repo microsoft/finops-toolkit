@@ -112,12 +112,12 @@ Describe 'SRE Agent deployment artifacts' {
         $LASTEXITCODE | Should -Be 0
     }
 
-    It 'Embeds the same recipe launcher in both preview deployments' {
+    It 'Embeds the same recipe launcher in the preview validation and apply deployments' {
         $launcher = Get-Content "$root/bicep/apply-recipe.sh" -Raw
         $embedded = foreach ($module in $script:preview.resources.properties.template) {
             $module.variables.PSObject.Properties.Value | Where-Object { $_ -is [string] -and $_.StartsWith('#!/bin/bash') }
         }
-        $embedded | Should -BeExactly @($launcher, $launcher)
+        $embedded | Should -BeExactly @($launcher, $launcher, $launcher)
     }
 
     It 'Publishes the current portal form with outputs matching the deployment parameters' {
@@ -205,6 +205,89 @@ if advisor:
     assert result["found_count"] == result["suppressed_count"] == len(expected)
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent capacity utilization evidence' {
+    It 'Reports complete utilization or an explicit group error: <Case>' -ForEach @(
+        @{ Case = 'missing-view' }
+        @{ Case = 'missing-reservations' }
+        @{ Case = 'null-reservations' }
+        @{ Case = 'missing-utilization' }
+        @{ Case = 'missing-capacity' }
+        @{ Case = 'boolean-capacity' }
+        @{ Case = 'negative-capacity' }
+        @{ Case = 'missing-allocated' }
+        @{ Case = 'null-allocated' }
+        @{ Case = 'invalid-vm' }
+        @{ Case = 'mixed-reservations' }
+        @{ Case = 'empty-group' }
+        @{ Case = 'empty' }
+        @{ Case = 'idle' }
+        @{ Case = 'allocated' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import copy, json, sys
+from unittest.mock import Mock
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    tools = json.load(recipe)["tools"]
+code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] == "capacity-reservation-groups")
+case = sys.argv[2]
+prefix = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/capacityReservationGroups/"
+groups = [{"name": name, "id": prefix + name} for name in ("first", "second")]
+valid = {"name": "r1", "utilizationInfo": {"currentCapacity": 8, "virtualMachinesAllocated": [{"id": "/vm/a"}, {"id": "/vm/b"}]}}
+detail = {"properties": {"instanceView": {"capacityReservations": [copy.deepcopy(valid)]}}}
+reservations = detail["properties"]["instanceView"]["capacityReservations"]
+utilization = reservations[0]["utilizationInfo"]
+if case == "missing-view": detail["properties"].pop("instanceView")
+elif case == "missing-reservations": detail["properties"]["instanceView"].pop("capacityReservations")
+elif case == "null-reservations": detail["properties"]["instanceView"]["capacityReservations"] = None
+elif case == "missing-utilization": reservations[0].pop("utilizationInfo")
+elif case == "missing-capacity": utilization.pop("currentCapacity")
+elif case == "boolean-capacity": utilization["currentCapacity"] = True
+elif case == "negative-capacity": utilization["currentCapacity"] = -1
+elif case == "missing-allocated": utilization.pop("virtualMachinesAllocated")
+elif case == "null-allocated": utilization["virtualMachinesAllocated"] = None
+elif case == "invalid-vm": utilization["virtualMachinesAllocated"] = [{}]
+elif case == "mixed-reservations": reservations.append({"name": "r2", "utilizationInfo": {"currentCapacity": 8}})
+elif case == "empty-group": reservations.clear()
+elif case == "empty": utilization.update(currentCapacity=0, virtualMachinesAllocated=[])
+elif case == "idle": utilization["virtualMachinesAllocated"] = []
+
+def get(url, **kwargs):
+    if "/capacityReservationGroups?" in url:
+        payload = {"value": groups}
+    elif "/first?" in url:
+        payload = detail
+    elif "/second?" in url:
+        payload = {"properties": {"instanceView": {"capacityReservations": [copy.deepcopy(valid)]}}}
+    else:
+        raise AssertionError(url)
+    return Mock(**{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+result = scope["main"](subscription_id="sub")
+assert "error" not in result, result
+items = result["capacity_reservation_groups"]
+assert items[-1]["name"] == "second", result
+if case in ("empty-group", "empty", "idle", "allocated"):
+    assert len(items) == 2 and not result.get("errors"), result
+    expected = {"empty-group": (0, 0, 0), "empty": (0, 0, 0), "idle": (8, 0, 8), "allocated": (8, 2, 6)}[case]
+    assert tuple(items[0][key] for key in ("reserved_count", "allocated_count", "waste_count")) == expected, result
+else:
+    assert len(items) == 1, result
+    assert len(result.get("errors", [])) == 1 and result["errors"][0]["name"] == "first", result
+    assert "utilization" in result["errors"][0]["error"].lower(), result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-hub.json" $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }

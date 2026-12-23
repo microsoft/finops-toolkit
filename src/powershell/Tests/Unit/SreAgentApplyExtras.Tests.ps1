@@ -74,6 +74,10 @@ while (( $# )); do
   shift
 done
 echo "$method $url" >> "$STUB_DIR/calls.log"
+if [[ "$method $url" == 'GET https://github.com/microsoft/finops-toolkit/releases/download/'* ]]; then
+  cp "$STUB_DIR"/sre-agent-recipe-*.zip "$outfile"
+  exit 0
+fi
 if [[ "$method" != GET ]]; then
   printf '%s %s\n' "$method" "$url" >> "$STUB_DIR/mutations"
 fi
@@ -128,7 +132,8 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
                 [hashtable]$Tasks = @{},
                 [hashtable]$Extras = @{},
                 [hashtable]$Environment = @{},
-                [switch]$NoToken
+                [switch]$NoToken,
+                [switch]$Packaged
             )
             $dir = (New-Item -ItemType Directory -Path "$TestDrive/$([guid]::NewGuid())").FullName
             New-Item -ItemType Directory -Path "$dir/tasks" | Out-Null
@@ -144,6 +149,14 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
                 ConvertTo-Json -Depth 20 | Set-Content "$dir/tasks-list.json"
             if ($NoToken) { Set-Content "$dir/no-token" 'x' }
             $Extras | ConvertTo-Json -Depth 20 | Set-Content "$dir/extras.json"
+            if ($Packaged) {
+                New-Item -ItemType Directory -Path "$dir/bicep" | Out-Null
+                Copy-Item $script:applyScript "$dir/bicep/apply-extras.sh"
+                Copy-Item "$dir/extras.json" "$dir/extras-native.json"
+                Copy-Item "$dir/extras.json" "$dir/extras-hub.json"
+                & "$root/../../scripts/Build-SreAgentRecipe.ps1" -DestDir $dir
+                $release = Get-Content "$dir/recipe-release.json" -Raw | ConvertFrom-Json
+            }
 
             $saved = @{}
             $vars = @{
@@ -155,6 +168,14 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
                 ADO_PAT = $null
                 ADO_USE_AAD = $null
                 ADO_USE_MI = $null
+                validateProfileOnly = $null
+            }
+            if ($Packaged) {
+                $vars.recipeArchiveUri = $release.uri
+                $vars.recipeArchiveSha256 = $release.sha256
+                $vars.subscriptionId = 'sub'
+                $vars.resourceGroupName = 'rg'
+                $vars.agentName = 'agent'
             }
             foreach ($name in $Environment.Keys) { $vars[$name] = $Environment[$name] }
             foreach ($name in $vars.Keys) {
@@ -162,7 +183,16 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
                 [Environment]::SetEnvironmentVariable($name, $vars[$name])
             }
             try {
-                $output = & bash $script:applyScript sub rg agent "$dir/extras.json" 2>&1
+                if ($Packaged) {
+                    Push-Location $dir
+                    try {
+                        $output = & bash "$root/bicep/apply-recipe.sh" 2>&1
+                    } finally {
+                        Pop-Location
+                    }
+                } else {
+                    $output = & bash $script:applyScript sub rg agent "$dir/extras.json" 2>&1
+                }
                 $code = $LASTEXITCODE
             } finally {
                 foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
@@ -206,15 +236,40 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
             Test-Path "$($result.Dir)/mutations" | Should -BeFalse
         }
 
-        It 'Rejects a different Hub cluster recorded in the tags' {
+        It 'Rejects a different Hub cluster recorded in the tags during <Phase>' -ForEach @(
+            @{ Phase = 'apply'; ValidateOnly = 'false' }
+            @{ Phase = 'validation'; ValidateOnly = 'true' }
+        ) {
             $result = Invoke-Apply -Tags @{
                 'finops-toolkit-cost-source' = 'Hub'
                 'finops-toolkit-hub-cluster' = 'https://old.eastus.kusto.windows.net/Hub'
-            } -Environment @{ costSourceMode = 'Hub'; finopsHubClusterUri = 'https://new.eastus.kusto.windows.net/Hub' } -Extras @{
+            } -Environment @{ costSourceMode = 'Hub'; finopsHubClusterUri = 'https://new.eastus.kusto.windows.net/Hub'; validateProfileOnly = $ValidateOnly } -Packaged:($ValidateOnly -eq 'true') -Extras @{
                 toolPermissions = @{ ask = @('deploy-budget') }
             }
             $result.ExitCode | Should -Be 1 -Because $result.Output
             $result.Output | Should -Match 'different FinOps hub cluster'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Validates a Native-to-Hub upgrade without changing the agent or its profile' {
+            $result = Invoke-Apply -Packaged -Tags @{ 'finops-toolkit-cost-source' = 'Native' } -Environment @{
+                costSourceMode = 'Hub'
+                finopsHubClusterUri = 'https://new.eastus.kusto.windows.net/Hub'
+                validateProfileOnly = 'true'
+            }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $result.Output | Should -Match 'Profile validation complete'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Rejects Fabric-to-ADX validation before any profile writes' {
+            $result = Invoke-Apply -Packaged -Connectors @(@{ name = 'finops-hub-fabric' }) -Environment @{
+                costSourceMode = 'Hub'
+                finopsHubClusterUri = 'https://new.eastus.kusto.windows.net/Hub'
+                validateProfileOnly = 'true'
+            }
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'Deploy a new agent to change Hub backends'
             Test-Path "$($result.Dir)/mutations" | Should -BeFalse
         }
 

@@ -70,7 +70,7 @@ Describe 'SRE Agent KQL enrichment' {
 
     It 'Bounds COIN recommendations to the reporting end before selecting snapshots' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
-        $query | Should -Match '\| where x_RecommendationDate < endDate'
+        $query | Should -Match '\| where isnull\(x_RecommendationDate\) or x_RecommendationDate < endDate'
         $query.IndexOf('x_RecommendationDate < endDate') | Should -BeLessThan $query.IndexOf('arg_max(')
     }
 
@@ -88,6 +88,15 @@ Describe 'SRE Agent KQL enrichment' {
             }
         }
         $snapshots[1].Index | Should -BeLessThan $query.IndexOf('sum(x_EffectiveCostSavings)')
+    }
+
+    It 'Does not report an optimized COIN score from undated or alternative recommendations' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query | Should -Match 'countif\(isnull\(x_RecommendationDate\)\)'
+        $query | Should -Match 'summarize by Scope, Lookback, Term\s*\| count'
+        $query | Should -Match 'iff\(isnotempty\(recommendationIssue\), real\(null\),'
+        $query | Should -Match 'RecommendationIssue = recommendationIssue'
+        $query | Should -Not -Match 'coalesce\(totalSavingsOpportunity, 0\.0\)'
     }
 
     It 'Ranks resource groups by full ARM ID in <Name>' -ForEach @(

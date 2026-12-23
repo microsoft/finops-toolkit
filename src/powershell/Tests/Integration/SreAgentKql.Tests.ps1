@@ -109,8 +109,6 @@ let Recommendations = () {
         "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-22), 100,
         "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-02-05), datetime(2026-02-05), 1000,
         "/subscriptions/b", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 50,
-        "/subscriptions/a", "Shared", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 20,
-        "/subscriptions/a", "Single", "P7D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 10,
         "/subscriptions/a", "Single", "P30D", "meter2", datetime(2026-01-20), datetime(2026-01-20), 25
     ]
     | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
@@ -137,6 +135,85 @@ let Costs = () {
         $LASTEXITCODE | Should -Be 0
         $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
         $rows.Count | Should -Be 1
-        $rows[0] | Should -BeExactly @('HubWide', 205, 1000, 79.5)
+        $rows[0] | Should -BeExactly @('HubWide', 175, 1000, 82.5, '')
+    }
+
+    It 'Keeps COIN unavailable for incomplete or alternative evidence: <Case>' -ForEach @(
+        @{ Case = 'undated'; Reason = 'dates are missing' }
+        @{ Case = 'mixed-dates'; Reason = 'dates are missing' }
+        @{ Case = 'undated-zero-cost'; Reason = 'dates are missing' }
+        @{ Case = 'alternative-term'; Reason = 'Alternative reservation' }
+        @{ Case = 'alternative-scope'; Reason = 'Alternative reservation' }
+        @{ Case = 'alternative-lookback'; Reason = 'Alternative reservation' }
+        @{ Case = 'cross-subscription-alternative'; Reason = 'Alternative reservation' }
+        @{ Case = 'missing-scope'; Reason = 'scenarios are missing' }
+        @{ Case = 'missing-lookback'; Reason = 'scenarios are missing' }
+        @{ Case = 'missing-term'; Reason = 'scenarios are missing' }
+        @{ Case = 'missing-savings'; Reason = 'savings are missing' }
+        @{ Case = 'empty'; Reason = '' }
+        @{ Case = 'consistent'; Reason = '' }
+        @{ Case = 'zero-cost'; Reason = '' }
+    ) {
+        $date = 'datetime(2026-01-20)'
+        $scope = 'Single'
+        $lookback = 'P30D'
+        $term = '12'
+        $savings = '100.0'
+        $cost = 1000
+        $extra = ''
+        switch ($Case) {
+            'undated' { $date = 'datetime(null)' }
+            'undated-zero-cost' { $date = 'datetime(null)'; $cost = 0 }
+            'mixed-dates' { $extra = ', "b", "Single", "P30D", 12, datetime(null), 50.0' }
+            'alternative-term' { $extra = ', "a", "Single", "P30D", 36, datetime(2026-01-20), 200.0' }
+            'alternative-scope' { $extra = ', "a", "Shared", "P30D", 12, datetime(2026-01-20), 200.0' }
+            'alternative-lookback' { $extra = ', "a", "Single", "P7D", 12, datetime(2026-01-20), 200.0' }
+            'cross-subscription-alternative' { $extra = ', "b", "Single", "P30D", 36, datetime(2026-01-20), 200.0' }
+            'missing-scope' { $scope = '' }
+            'missing-lookback' { $lookback = '' }
+            'missing-term' { $term = 'int(null)' }
+            'missing-savings' { $savings = 'real(null)' }
+            'zero-cost' { $cost = 0 }
+        }
+        $data = if ($Case -eq 'empty') { '' } else { "`"a`", `"$scope`", `"$lookback`", $term, $date, $savings$extra" }
+        $fixture = @"
+let Recommendations = () {
+    datatable(SubAccountId:string, Scope:string, Lookback:string, Term:int, x_RecommendationDate:datetime, x_EffectiveCostSavings:real) [
+        $data
+    ]
+    | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
+        x_IngestionTime = datetime(2026-01-25),
+        x_RecommendationDetails = bag_pack(
+            "RegionId", "eastus", "CommitmentDiscountScope", Scope, "LookbackPeriodDuration", Lookback,
+            "CommitmentDiscountNormalizedSize", "Standard_D2s_v5", "CommitmentDiscountNormalizedGroup", "Dv5",
+            "SkuMeterId", "meter", "SkuTerm", Term)
+};
+let Costs = () {
+    print ChargePeriodStart = datetime(2026-01-10), EffectiveCost = todouble($cost),
+        ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+};
+"@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'coin-evidence-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 1
+        $rows[0][0] | Should -Be 'HubWide'
+        $rows[0][2] | Should -Be $cost
+        if ($Reason) {
+            $rows[0][1] | Should -BeNullOrEmpty
+            $rows[0][3] | Should -BeNullOrEmpty
+            $rows[0][4] | Should -Match $Reason
+        } else {
+            $expectedSavings = if ($Case -eq 'empty') { 0 } else { 100 }
+            $expectedScore = if ($cost -eq 0) { 0 } elseif ($Case -eq 'empty') { 100 } else { 90 }
+            $rows[0][1] | Should -Be $expectedSavings
+            $rows[0][3] | Should -Be $expectedScore
+            $rows[0][4] | Should -BeNullOrEmpty
+        }
     }
 }

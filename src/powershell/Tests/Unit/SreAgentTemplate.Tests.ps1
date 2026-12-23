@@ -52,6 +52,22 @@ Describe 'SRE Agent template' {
             $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
             $json = Get-Content $path -Raw | ConvertFrom-Json -Depth 100
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'embedded scripts run in a Linux container'
+            $validation = $json.resources | Where-Object name -Match "'validate-hub-"
+            $grants = $json.resources | Where-Object name -Match "'kusto-"
+            $apply = $json.resources | Where-Object name -Match "'apply-hub-"
+            $validation.Count | Should -Be 1
+            $validation.condition | Should -BeExactly $grants.condition
+            $validation.condition | Should -BeExactly "[and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), not(parameters('skipRoleAssignments')))]"
+            $json.variables.useFabric | Should -BeExactly "[startsWith(parameters('finopsHubClusterUri'), variables('fabricPrefix'))]"
+            $apply.condition | Should -BeExactly "[equals(parameters('costSourceMode'), 'Hub')]"
+            $validation.properties.parameters.validateProfileOnly.value | Should -BeTrue
+            $validationScript = $validation.properties.template.resources.script
+            ($validationScript.properties.environmentVariables | Where-Object name -EQ 'validateProfileOnly').value |
+                Should -BeExactly "[if(parameters('validateProfileOnly'), 'true', 'false')]"
+            $grants.dependsOn -join "`n" | Should -Match "'validate-hub-"
+            $grants.dependsOn -join "`n" | Should -Not -Match "'apply-hub-"
+            $apply.dependsOn -join "`n" | Should -Match "'kusto-"
+            $apply.dependsOn -join "`n" | Should -Match "'ext-"
         }
     }
 
