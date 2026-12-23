@@ -68,3 +68,4 @@ jobs:
               $result.FailedBlocksCount -ne 0 -or $result.Containers.Count -ne $paths.Count) {
               throw 'Azure SRE Agent tests failed, were skipped, or discovery was incomplete.'
           }
+          exit 0
