@@ -415,7 +415,7 @@ This error isn't caused by the script itself; it means the underlying ACI never 
 **Mitigation**:
 
 1. **Retry the deployment.** Most instances of this error are transient — simply redeploying resolves it.
-2. **If it keeps failing, set the `SecurityControl` tag to `Ignore` on the target resource group before deploying.** Some tenant security policies disable the shared storage account key that deployment scripts rely on. This tag bypasses that restriction for the deployment.
+2. **If it keeps failing, inspect the deployment-script and ACI diagnostics and contact your tenant security administrator.** Confirm whether a policy is blocking shared-key access. If an exception is required, use an approved, narrowly scoped, time-limited exemption rather than a blanket resource-group bypass.
 
 Report unresolved issues at <https://aka.ms/ftk/ideas>.
 

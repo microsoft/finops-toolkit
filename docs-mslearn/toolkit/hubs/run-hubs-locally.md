@@ -106,7 +106,7 @@ foreach ($db in 'Ingestion', 'Hub') {
 
 Download the hub's setup scripts from the latest toolkit release and load each script into its database. These scripts use the same `finops-hub-fabric-setup-*.kql` files that you use to set up a [Microsoft Fabric hub](deploy.md#optional-set-up-microsoft-fabric). Each script is a single `.execute database script` that creates every table, mapping, transform function, and update policy.
 
-The Ingestion script includes one placeholder, `$$rawRetentionInDays$$`, which sets how long to keep raw data. Replace it with a number of days before loading.
+The ingestion script includes one placeholder, `$$rawRetentionInDays$$`, which sets how long to keep raw data. Replace it with a number of days before loading.
 
 ```powershell
 $release = 'https://github.com/microsoft/finops-toolkit/releases/latest/download'
@@ -187,7 +187,9 @@ Get-AzStorageBlob -Container $container -Context $ctx -Prefix $prefix |
 
 ## Ingest the data
 
-Ingest each Parquet file into the matching raw table. As rows land, the update policy created by the schema runs the FOCUS transform automatically and appends the result to the final table — the same mechanism a deployed hub uses. Cost exports go to `Costs_raw`; price sheets go to `Prices_raw`.
+Start with an empty local hub and download one container into a clean export folder. For monthly and month-to-date exports, the script selects the latest complete run for each scope, dataset, and month. For custom data with an empty `manifest.json`, put only one complete snapshot in each `Costs/yyyy/mm/scope` or `Prices/yyyy/mm/scope` folder.
+
+The script loads each selected Parquet file into the matching raw table. As rows land, the update policy created by the schema runs the FOCUS transform automatically and appends the result to the final table — the same mechanism a deployed hub uses. Cost exports go to `Costs_raw`; price sheets go to `Prices_raw`.
 
 For large exports, use a small amount of parallelism. Start with about one ingestion thread per 8 GB of emulator memory. For the 16 GB container in the following example, use two threads; if you increase the container to 32 GB, four threads is a good starting point.
 
@@ -196,13 +198,78 @@ Ingest price sheets before cost data. The cost transform enriches rows with miss
 ```powershell
 $ingestConcurrency = 2
 
-# Group exports by manifest type, then ingest each dataset's Parquet files
-$ingestJobs = Get-ChildItem $exportPath -Recurse -Filter manifest.json | ForEach-Object {
-  # Default to FocusCost; treat as PriceSheet only when the manifest type or path says so.
-  $manifest = Get-Content $_.FullName -Raw
-  $isPrice  = $manifest -match '"type"\s*:\s*"PriceSheet"' -or $_.FullName -match '(?i)price'
-  $target   = if ($isPrice) { 'Prices_raw', 'Prices_raw_mapping' } else { 'Costs_raw', 'Costs_raw_mapping' }
-  Get-ChildItem $_.Directory -Filter *.parquet | ForEach-Object {
+# The update policies append rows. Start with empty tables, even after a partial import.
+foreach ($table in 'Costs_raw', 'Costs_final_v1_2', 'Prices_raw', 'Prices_final_v1_2') {
+  $count = (Invoke-Kusto Ingestion "$table | take 1 | count" -Endpoint query).Tables[0].Rows[0][0]
+  if ($count -ne 0) { throw "$table already contains data. Use a fresh local hub." }
+}
+
+$runs = Get-ChildItem $exportPath -Recurse -File -Filter manifest.json | ForEach-Object {
+  $raw = Get-Content -LiteralPath $_.FullName -Raw
+  $manifest = if ($raw) { $raw | ConvertFrom-Json -ErrorAction Stop }
+  $dataset = $manifest.exportConfig.type
+  $folder = $_.DirectoryName
+  $relativePath = [IO.Path]::GetRelativePath((Resolve-Path $exportPath).Path, $folder)
+  if (-not $dataset) {
+    $dataset = ($relativePath -split '[\\/]')[0]
+  }
+  $isPrice = switch ($dataset) {
+    'FocusCost' { $false }
+    'Costs' { $false }
+    'PriceSheet' { $true }
+    'Prices' { $true }
+    default { $null }
+  }
+  if ($null -eq $isPrice) {
+    Write-Warning "Skipping unsupported dataset: $($_.FullName)"
+    return
+  }
+
+  $run = $manifest.runInfo
+  if ($manifest.exportConfig.type) {
+    $scope = ($manifest.exportConfig.resourceId -split '/providers/Microsoft\.CostManagement/exports/')[0]
+    if (-not $scope -or -not $run.startDate -or -not $run.submittedTime) {
+      throw "Missing scope or run dates in $($_.FullName)"
+    }
+    $month = ([datetime]$run.startDate).ToString('yyyy-MM')
+    $submitted = [datetimeoffset]$run.submittedTime
+    # Match only this run's parts, including renamed files in the ingestion container.
+    $files = foreach ($blob in $manifest.blobs) {
+      $source = [IO.Path]::GetFileName($blob.blobName)
+      $name = $source -replace '\.csv(\.gz)?$', '.parquet'
+      if ($name -notlike '*.parquet') { continue }
+      $path = Join-Path $folder "$($run.runId)__$name"
+      if (-not (Test-Path -LiteralPath $path)) { $path = Join-Path $folder $name }
+      if (Test-Path -LiteralPath $path -PathType Leaf) {
+        $part = Get-Item -LiteralPath $path
+        if ($part.Length -gt 0 -and ($part.Name -ne $source -or
+            -not $blob.byteCount -or $part.Length -eq $blob.byteCount)) { $part }
+      }
+    }
+    $files = @($files | Sort-Object FullName -Unique)
+    if (-not $files -or $files.Count -ne $manifest.blobCount) {
+      Write-Warning "Skipping incomplete export: $folder"
+      return
+    }
+  } else {
+    # An empty marker identifies a single snapshot in Costs/yyyy/mm/scope or Prices/yyyy/mm/scope.
+    if ($relativePath -notmatch '^(Costs|Prices)[\\/](\d{4})[\\/](\d{2})[\\/](.+)$') {
+      throw "Unexpected ingestion path: $relativePath"
+    }
+    $scope = '/' + ($Matches[4] -replace '\\', '/')
+    $month = "$($Matches[2])-$($Matches[3])"
+    $submitted = [datetimeoffset]::MinValue
+    $files = Get-ChildItem -LiteralPath $folder -File -Filter *.parquet
+    if (-not $files) { throw "No Parquet files in $folder" }
+  }
+  [PSCustomObject]@{ Scope = $scope; Month = $month; IsPrice = $isPrice; Submitted = $submitted; Files = $files }
+}
+
+$ingestJobs = $runs | Group-Object Scope, Month, IsPrice | ForEach-Object {
+  $latest = $_.Group | Sort-Object Submitted -Descending | Select-Object -First 1
+  $isPrice = $latest.IsPrice
+  $target = if ($isPrice) { 'Prices_raw', 'Prices_raw_mapping' } else { 'Costs_raw', 'Costs_raw_mapping' }
+  $latest.Files | ForEach-Object {
     [PSCustomObject]@{
       Table   = $target[0]
       Mapping = $target[1]
@@ -235,7 +302,7 @@ foreach ($phase in $ingestJobs | Group-Object Phase | Sort-Object Name) {
 }
 ```
 
-If the emulator exits with code 137, it ran out of memory. Reduce `$ingestConcurrency`, increase the container memory, or ingest one month at a time and restart the emulator between batches. For very large imports, keep a per-file log so you can retry failed files without restarting the entire load.
+If the emulator exits with code 137, it ran out of memory. Reduce `$ingestConcurrency` or increase the container memory. To avoid duplicate costs, the script stops if any cost or price table already contains data. To retry a partial load or refresh the snapshot, [start a new emulator](#start-the-emulator) with a new, empty `$dataPath` and repeat the setup steps.
 
 Confirm the data landed and the final tables filled in:
 
@@ -266,7 +333,7 @@ You now have a working local FinOps hub. To explore it visually, connect the [Az
 
 ## Clean up
 
-Remove the container when you're done. Your downloaded data stays in the export folder you created (`$exportPath`), but removing the container deletes its databases. Re-creating the container means re-loading the schema and open data and re-ingesting. To keep the loaded data between sessions, use `docker stop finops-hub-local` instead and restart it later with `docker start finops-hub-local`.
+Remove the container when you're done. Your downloaded data stays in `$exportPath`, and the databases stay in the mounted `$dataPath` folder. To keep the loaded data between sessions, use `docker stop finops-hub-local` instead and restart it later with `docker start finops-hub-local`.
 
 ```powershell
 docker rm -f finops-hub-local
