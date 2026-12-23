@@ -4,7 +4,7 @@ description: Learn about the FinOps capabilities that help you establish your Fi
 author: flanakin
 ms.author: micflan
 ms.date: 10/28/2026
-ms.topic: conceptual
+ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
 ms.reviewer: kedelaro
