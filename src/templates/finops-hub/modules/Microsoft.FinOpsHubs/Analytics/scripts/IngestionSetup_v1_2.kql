@@ -220,7 +220,6 @@ Prices_transform_v1_2()
         x_SkuRegion,
         x_SkuServiceFamily,
         x_SkuOfferId,
-        x_SkuOrderName = ProductOrderName,
         x_SkuPartNumber,
         x_SkuTerm,
         x_SkuTier,
@@ -280,7 +279,6 @@ Prices_transform_v1_2()
     x_SkuRegion:                          string,    // Azure
     x_SkuServiceFamily:                   string,    // Azure
     x_SkuOfferId:                         string,    // Azure EA
-    x_SkuOrderName:                       string,    // Azure MCA 2024-08-01+
     x_SkuPartNumber:                      string,    // Azure EA
     x_SkuTerm:                            int,       // Azure
     x_SkuTier:                            real,      // Azure MCA
