@@ -157,8 +157,81 @@ function Start-FinOpsCostExport
     if ($months -lt 1) { $months = 1 } # Assume at least 1 month to avoid errors
     $estimatedSecPerMonth = 6 # Estimated time to trigger a single month export accounting for throttling (10 per minute)
 
+    function getRetryDelaySeconds($Headers, [int]$DefaultSeconds = 60)
+    {
+        if ($null -eq $Headers)
+        {
+            return $DefaultSeconds
+        }
+
+        # Cost Management Exports Run API returns x-ms-ratelimit-microsoft.consumption-retry-after
+        # on HTTP 429; also honor standard Retry-After (seconds or HTTP-date).
+        # See https://learn.microsoft.com/rest/api/cost-management/exports/execute
+        $headerNames = @(
+            'x-ms-ratelimit-microsoft.consumption-retry-after'
+            'Retry-After'
+        )
+        $maxDelaySeconds = 0
+        foreach ($headerName in $headerNames)
+        {
+            $rawValues = @()
+            if ($Headers -is [System.Net.Http.Headers.HttpHeaders])
+            {
+                $values = $null
+                if ($Headers.TryGetValues($headerName, [ref]$values))
+                {
+                    $rawValues = @($values)
+                }
+            }
+            elseif ($Headers -is [System.Collections.IDictionary])
+            {
+                foreach ($key in $Headers.Keys)
+                {
+                    if ([string]::Equals([string]$key, $headerName, [System.StringComparison]::OrdinalIgnoreCase))
+                    {
+                        $rawValues += @($Headers[$key])
+                    }
+                }
+            }
+
+            foreach ($rawValue in $rawValues)
+            {
+                if ($null -eq $rawValue) { continue }
+                $text = ([string]$rawValue).Trim()
+                if ([string]::IsNullOrEmpty($text)) { continue }
+
+                $parsedSeconds = 0
+                $parsedDate = [datetimeoffset]::MinValue
+                if ([int]::TryParse($text, [System.Globalization.NumberStyles]::Integer, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsedSeconds))
+                {
+                    if ($parsedSeconds -gt $maxDelaySeconds)
+                    {
+                        $maxDelaySeconds = $parsedSeconds
+                    }
+                }
+                elseif ([datetimeoffset]::TryParse($text, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsedDate))
+                {
+                    $dateDelaySeconds = [int][Math]::Ceiling(($parsedDate - [datetimeoffset]::UtcNow).TotalSeconds)
+                    if ($dateDelaySeconds -gt $maxDelaySeconds)
+                    {
+                        $maxDelaySeconds = $dateDelaySeconds
+                    }
+                }
+            }
+        }
+
+        if ($maxDelaySeconds -gt 0)
+        {
+            return $maxDelaySeconds
+        }
+        return $DefaultSeconds
+    }
+
     # Loop thru each month
     $monthToExport = 0
+    $maxThrottleRetries = 3
+    $throttleRetries = 0
+    $defaultRetryDelaySeconds = 60
     $success = $true
     $body = $null
     if ($StartDate)
@@ -220,6 +293,7 @@ function Start-FinOpsCostExport
         }
 
         $response = Invoke-Rest -Method POST -Uri $runpath -Body $body -CommandName "Start-FinOpsCostExport"
+        $retryCurrentRequest = $false
         if ($response.Success)
         {
             Write-Verbose "Export executed successfully"
@@ -229,35 +303,43 @@ function Start-FinOpsCostExport
             Write-Error "Export failed to execute: ($($response.Content.error.code)) $($response.Content.error.message)"
         }
 
-        # If export throttled, wait 60 seconds and try again
-        if ($response.Throttled)
+        # If export throttled, wait for the server-provided retry delay and retry up to $maxThrottleRetries times
+        # https://learn.microsoft.com/rest/api/cost-management/exports/execute
+        if ($response.Throttled -and $throttleRetries -lt $maxThrottleRetries)
         {
-            Write-Verbose "Export request throttled. Waiting 60 seconds and retrying."
+            $throttleRetries++
+            $retryDelaySeconds = getRetryDelaySeconds -Headers $response.Headers -DefaultSeconds $defaultRetryDelaySeconds
+            Write-Verbose "Export request throttled. Waiting $retryDelaySeconds seconds and retrying ($throttleRetries/$maxThrottleRetries)."
 
             # Report progress
             if ($months -gt 1)
             {
                 Write-Progress `
                     -Activity $progressActivity `
-                    -Status "$percent% complete - Throttled by Cost Management. Waiting 60 seconds." `
-
+                    -Status "$percent% complete - Throttled by Cost Management. Waiting $retryDelaySeconds seconds."
             }
             else
             {
-                Write-Information "Requests are being throttled by Cost Management. Waiting 60 seconds and retrying..."
+                Write-Information "Requests are being throttled by Cost Management. Waiting $retryDelaySeconds seconds and retrying..."
             }
-            Start-Sleep -Seconds 60
-            # Don't increment $monthToExport - retry the same month
+            Start-Sleep -Seconds $retryDelaySeconds
+            $retryCurrentRequest = $true
         }
         else
         {
-            # If not retrying, then track the success
-            $success = $success -and $response.Success
+            if ($response.Throttled)
+            {
+                $errorCode = if ($response.Content.error.code) { $response.Content.error.code } else { $response.StatusCode }
+                $errorMessage = if ($response.Content.error.message) { $response.Content.error.message } else { 'Too many requests.' }
+                Write-Error "Export failed to execute after $maxThrottleRetries retries: ($errorCode) $errorMessage"
+            }
 
-            # Only increment month if not throttled
+            # If not retrying, then track the success and move to the next month
+            $success = $success -and $response.Success
+            $throttleRetries = 0
             $monthToExport += 1
         }
-    } while ($months -gt 1 -and $EndDate.AddMonths($monthToExport * -1) -ge $StartDate)
+    } while ($retryCurrentRequest -or ($months -gt 1 -and $EndDate.AddMonths($monthToExport * -1) -ge $StartDate))
 
     if ($months -gt 1)
     {
