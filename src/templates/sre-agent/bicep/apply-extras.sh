@@ -682,70 +682,6 @@ if [[ "$count" -gt 0 ]]; then
   fi
 fi
 
-# 1c. scheduledTasks — data-plane PUT
-# Route: PUT /api/v2/extendedAgent/scheduledtasks/{name}
-# Body: { name, type: "ScheduledTask", tags: [], properties: { description, cronExpression, agentPrompt, agentMode } }
-count=$(jq '.scheduledTasks // [] | length' "$FILE")
-if [[ "$count" -gt 0 ]]; then
-  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
-    echo "scheduledTasks: ${count}"
-    for i in $(seq 0 $((count - 1))); do
-      name=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
-      spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
-      task_name=$(printf '%s' "$name" | jq -sRr @uri)
-      task_url="${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}"
-      existing_task=$(dataplane_request GET "$task_url" -i)
-      task_code=$(printf '%s\n' "$existing_task" | tail -1)
-      task_status=""
-      task_condition=""
-      case "$task_code" in
-        200)
-          task_etag=$(printf '%s\n' "$existing_task" | tr -d '\r' | sed -n '1,/^$/ { /^[Ee][Tt][Aa][Gg]:/ { s/^[^:]*:[[:space:]]*//; s/[[:space:]]*$//; p; }; }')
-          if [[ -n "$task_etag" && "$task_etag" != '*' ]]; then
-            task_condition="If-Match: ${task_etag}"
-          fi
-          if ! task_status=$(printf '%s\n' "$existing_task" | sed '1,/^\r\{0,1\}$/d; $d' | jq -er '
-            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
-            echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
-            exit 1
-          fi
-          ;;
-        404) task_condition='If-None-Match: *' ;;
-        *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
-      esac
-      # Normalize field names
-      props=$(jq -c --arg n "$name" --arg status "$task_status" '{
-        name: (.name // ""),
-        description: (.description // ""),
-        cronExpression: (.schedule // .cronExpression // ""),
-        agentPrompt: (.prompt // .agentPrompt // ""),
-        agent: (.handlingAgent // .agent // ""),
-        agentMode: (.mode // .agentMode // "Review"),
-        status: (if $status != "" then $status else "Paused" end)
-      }' <<< "$spec")
-      task_body=$(jq -nc --arg name "$name" --argjson props "$props" \
-        '{name:$name,type:"ScheduledTask",tags:[],properties:$props}')
-      task_write_code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$task_url" \
-        -H "Authorization: Bearer $(_dp_token)" -H 'Content-Type: application/json' \
-        ${task_condition:+-H "$task_condition"} --data "$task_body")
-      case "$task_write_code" in
-        2??) echo "  ok scheduledtasks/${name}" ;;
-        409|412)
-          echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code}). The schedule changed during deployment. Rerun setup to apply the recipe against its current state." >&2
-          exit 1
-          ;;
-        *) echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code})" >&2; exit 1 ;;
-      esac
-    done
-  else
-    echo "scheduledTasks: ${count} — ⚠ skipped (no data-plane token)"
-    for i in $(seq 0 $((count - 1))); do
-      tname=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
-      DP_SKIPPED_ITEMS+=("scheduledTask/${tname}")
-    done
-  fi
-fi
-
 # 2. repos — data-plane only (requires azuresre.dev token)
 # Split repos into two buckets:
 #   - byoapp_repos: domain has a GitHubApp entry in githubDomains → push directly after githubDomains are applied
@@ -1270,6 +1206,70 @@ if [[ "$(jq '.toolOverrides // [] | length' "$FILE")" -gt 0 ]]; then
   fi
 fi
 
+
+# Reconcile schedules only after their connectors, tools, and subagents are ready.
+# Route: PUT /api/v2/extendedAgent/scheduledtasks/{name}
+# Body: { name, type: "ScheduledTask", tags: [], properties: { description, cronExpression, agentPrompt, agentMode } }
+count=$(jq '.scheduledTasks // [] | length' "$FILE")
+if [[ "$count" -gt 0 ]]; then
+  if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
+    echo "scheduledTasks: ${count}"
+    for i in $(seq 0 $((count - 1))); do
+      name=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
+      spec=$(jq -c --argjson i "$i" '.scheduledTasks[$i].spec' "$FILE")
+      task_name=$(printf '%s' "$name" | jq -sRr @uri)
+      task_url="${AGENT_ENDPOINT}/api/v2/extendedAgent/scheduledtasks/${task_name}"
+      existing_task=$(dataplane_request GET "$task_url" -i)
+      task_code=$(printf '%s\n' "$existing_task" | tail -1)
+      task_status=""
+      task_condition=""
+      case "$task_code" in
+        200)
+          task_etag=$(printf '%s\n' "$existing_task" | tr -d '\r' | sed -n '1,/^$/ { /^[Ee][Tt][Aa][Gg]:/ { s/^[^:]*:[[:space:]]*//; s/[[:space:]]*$//; p; }; }')
+          if [[ -n "$task_etag" && "$task_etag" != '*' ]]; then
+            task_condition="If-Match: ${task_etag}"
+          fi
+          if ! task_status=$(printf '%s\n' "$existing_task" | sed '1,/^\r\{0,1\}$/d; $d' | jq -er '
+            (.properties.status // .spec.status // .status) | select(type == "string" and length > 0)'); then
+            echo "FAILED — Could not read existing status for scheduledtasks/${name}." >&2
+            exit 1
+          fi
+          ;;
+        404) task_condition='If-None-Match: *' ;;
+        *) echo "FAILED — GET scheduledtasks/${name} (HTTP ${task_code})" >&2; exit 1 ;;
+      esac
+      # Normalize field names
+      props=$(jq -c --arg n "$name" --arg status "$task_status" '{
+        name: (.name // ""),
+        description: (.description // ""),
+        cronExpression: (.schedule // .cronExpression // ""),
+        agentPrompt: (.prompt // .agentPrompt // ""),
+        agent: (.handlingAgent // .agent // ""),
+        agentMode: (.mode // .agentMode // "Review"),
+        status: (if $status != "" then $status else "Paused" end)
+      }' <<< "$spec")
+      task_body=$(jq -nc --arg name "$name" --argjson props "$props" \
+        '{name:$name,type:"ScheduledTask",tags:[],properties:$props}')
+      task_write_code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$task_url" \
+        -H "Authorization: Bearer $(_dp_token)" -H 'Content-Type: application/json' \
+        ${task_condition:+-H "$task_condition"} --data "$task_body")
+      case "$task_write_code" in
+        2??) echo "  ok scheduledtasks/${name}" ;;
+        409|412)
+          echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code}). The schedule changed during deployment. Rerun setup to apply the recipe against its current state." >&2
+          exit 1
+          ;;
+        *) echo "FAILED — PUT scheduledtasks/${name} (HTTP ${task_write_code})" >&2; exit 1 ;;
+      esac
+    done
+  else
+    echo "scheduledTasks: ${count} — ⚠ skipped (no data-plane token)"
+    for i in $(seq 0 $((count - 1))); do
+      tname=$(jq -r --argjson i "$i" '.scheduledTasks[$i].metadata.name' "$FILE")
+      DP_SKIPPED_ITEMS+=("scheduledTask/${tname}")
+    done
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # 5. Post-deploy auth wiring (data-plane). All optional — driven by env vars
