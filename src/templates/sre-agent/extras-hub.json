@@ -2041,7 +2041,7 @@
         "connector": "finops-hub-kusto",
         "description": "Returns the top N cost rows (by resource group, subaccount, and month) over the last quarter (3 months). Each row represents one resource group in one month \u2014 useful for identifying the highest single-month cost drivers. Author: FinOps Toolkit Results are separate by billing currency.",
         "database": "Hub",
-        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last 3 months\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| as filteredCosts\n| extend x_ChargeMonth = startofmonth(ChargePeriodStart)\n| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, SubAccountName, x_ResourceGroupName, x_ChargeMonth\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
+        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last 3 months\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| extend x_ChargeMonth = startofmonth(ChargePeriodStart)\n| where isnotempty(x_ResourceGroupName)\n| extend ResourceGroupId = extract(@\"^(/subscriptions/[^/]+/resourcegroups/[^/]+)\", 1, strcat(\"/\", trim_start(@\"/+\", tolower(ResourceId))))\n| where isnotempty(ResourceGroupId)\n| summarize EffectiveCost = sum(EffectiveCost), take_any(SubAccountName, x_ResourceGroupName) by BillingCurrency, ResourceGroupId, x_ChargeMonth\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
         "parameters": [
           {
             "name": "N",
@@ -2415,7 +2415,7 @@
         "connector": "finops-hub-kusto",
         "description": "Returns the top N resource groups by total effective cost for the last month. Useful for identifying cost concentration and major spenders at the resource group level. Author: FinOps Toolkit Results are separate by billing currency.",
         "database": "Hub",
-        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last month\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, SubAccountName, x_ResourceGroupName\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
+        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last month\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| where isnotempty(x_ResourceGroupName)\n| extend ResourceGroupId = extract(@\"^(/subscriptions/[^/]+/resourcegroups/[^/]+)\", 1, strcat(\"/\", trim_start(@\"/+\", tolower(ResourceId))))\n| where isnotempty(ResourceGroupId)\n| summarize EffectiveCost = sum(EffectiveCost), take_any(SubAccountName, x_ResourceGroupName) by BillingCurrency, ResourceGroupId\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
         "parameters": [
           {
             "name": "N",
@@ -2450,7 +2450,7 @@
         "connector": "finops-hub-kusto",
         "description": "Runs the top resource types by cost FinOps Hub catalog query. Results are separate by billing currency.",
         "database": "Hub",
-        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last month\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| summarize ResourceCount = count(), EffectiveCost = sum(EffectiveCost) by BillingCurrency, ResourceType\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
+        "query": "let N = ##N##;\nlet startDate = ##startDate##; // Default: last month\nlet endDate = ##endDate##;\nCosts()\n| where isnotempty(BillingCurrency)\n| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate\n| summarize ResourceCost = sum(EffectiveCost) by BillingCurrency, ResourceType, ResourceId\n| summarize ResourceCount = countif(isnotempty(ResourceId)), EffectiveCost = sum(ResourceCost) by BillingCurrency, ResourceType\n| order by BillingCurrency asc, EffectiveCost desc\n| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))\n| where CurrencyRank <= N\n| project-away CurrencyRank",
         "parameters": [
           {
             "name": "N",
