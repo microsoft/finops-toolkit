@@ -5774,6 +5774,17 @@
     "links": null
   },
   {
+    "resourceType": "microsoft.classicnetwork/ipv4vip",
+    "singularDisplayName": "Virtual IP address (classic)",
+    "pluralDisplayName": "Virtual IP addresses (classic)",
+    "lowerSingularDisplayName": "Virtual IP address (classic)",
+    "lowerPluralDisplayName": "Virtual IP addresses (classic)",
+    "isPreview": false,
+    "description": "",
+    "icon": "https://microsoft.github.io/finops-toolkit/svg/microsoft.classicnetwork/ipv4vip.svg",
+    "links": []
+  },
+  {
     "resourceType": "microsoft.classicnetwork/networksecuritygroups",
     "singularDisplayName": "Network security group (classic)",
     "pluralDisplayName": "Network security groups (classic)",
@@ -16514,6 +16525,28 @@
         "uri": "https://learn.microsoft.com/azure/dns/dns-private-resolver-overview"
       }
     ]
+  },
+  {
+    "resourceType": "microsoft.network/dnsresolvers/inboundendpoints",
+    "singularDisplayName": "DNS private resolver inbound endpoint",
+    "pluralDisplayName": "DNS private resolver inbound endpoints",
+    "lowerSingularDisplayName": "DNS private resolver inbound endpoint",
+    "lowerPluralDisplayName": "DNS private resolver inbound endpoints",
+    "isPreview": false,
+    "description": "",
+    "icon": "https://microsoft.github.io/finops-toolkit/svg/microsoft.network/dnsresolvers/inboundendpoints.svg",
+    "links": []
+  },
+  {
+    "resourceType": "microsoft.network/dnsresolvers/outboundendpoints",
+    "singularDisplayName": "DNS private resolver outbound endpoint",
+    "pluralDisplayName": "DNS private resolver outbound endpoints",
+    "lowerSingularDisplayName": "DNS private resolver outbound endpoint",
+    "lowerPluralDisplayName": "DNS private resolver outbound endpoints",
+    "isPreview": false,
+    "description": "",
+    "icon": "https://microsoft.github.io/finops-toolkit/svg/microsoft.network/dnsresolvers/outboundendpoints.svg",
+    "links": []
   },
   {
     "resourceType": "microsoft.network/dnszones",

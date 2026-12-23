@@ -113,6 +113,8 @@ _Released November 2026_
   - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
+  - Fixed `ResourceType` showing the same unknown resource type in two spellings (for example, `microsoft.classicnetwork/ipv4vip` and `Microsoft.ClassicNetwork/IPv4Vip`). Types missing from the open data now fall back to a single lowercase spelling that matches the open data keys.
+  - Fixed resource ID fragments, like `Microsoft.Compute/virtualMachines/<guid>`, leaking into `ResourceType` and `x_ResourceType`. The trailing GUID is now removed during ingestion, so these costs resolve to the real resource type.
 
 ### [Power BI reports](power-bi/reports.md) v16
 
@@ -158,6 +160,7 @@ _**Breaking change**_
 ### [Open data](open-data.md) v16
 
 - **Added**
+  - Added `microsoft.classicnetwork/ipv4vip`, `microsoft.network/dnsresolvers/inboundendpoints`, and `microsoft.network/dnsresolvers/outboundendpoints` to [Resource types](open-data.md#resource-types), which previously showed as raw type IDs in FinOps hubs.
   - Added an optional `x_SkuMeterCategory` column to [Services](open-data.md#services) to split resource types shared by multiple services ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
     - Empty means the row applies to all meter categories for that resource type.
     - Added Azure Backup on Recovery Services vaults, and Functions and Logic Apps on App Service sites.

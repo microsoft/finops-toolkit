@@ -669,18 +669,19 @@ Costs_transform_v1_2()
         isnotempty(ResourceId), parse_resourceid(ResourceId).ResourceName,
         ResourceName
     ))
-    | extend old_x_ResourceType = x_ResourceType, x_ResourceType = case(
+    // Drop resource ID fragments (GUID names) that leak into the type; they are never part of a resource type
+    | extend old_x_ResourceType = x_ResourceType, x_ResourceType = replace_regex(case(
         isnotempty(x_ResourceType), x_ResourceType,
-        isnotempty(ResourceId), parse_resourceid(ResourceId).x_ResourceType,
+        isnotempty(ResourceId), tostring(parse_resourceid(ResourceId).x_ResourceType),
         x_ResourceType
-    )
+    ), @'(?i)(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})+$', '')
     | extend old_ResourceType = ResourceType, ResourceType = case(
         // Use existing resource type display name unless it's an internal resource type ID
         isnotempty(ResourceType) and ResourceType !~ x_ResourceType and ResourceType !has '/', ResourceType,
         // Use CommitmentDiscountType for commitment discount purchases
         ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountType), CommitmentDiscountType,
         // Look up display name from internal type
-        isnotempty(x_ResourceType), coalesce(tostring(resource_type(x_ResourceType).SingularDisplayName), ResourceType, x_ResourceType),
+        isnotempty(x_ResourceType), coalesce(tostring(resource_type(x_ResourceType).SingularDisplayName), tolower(x_ResourceType)),  // Lowercase fallback matches open data keys so every row spells an unknown type the same way
         ResourceType
     )
     //
