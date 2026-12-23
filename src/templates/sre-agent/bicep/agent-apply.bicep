@@ -31,6 +31,9 @@ param costSourceMode string
 @description('Conditional. Validated Azure Data Explorer database URI or Fabric MCP Server URI.')
 param finopsHubClusterUri string = ''
 
+@description('Optional. Validate the installed profile without changing agent configuration.')
+param validateProfileOnly bool = false
+
 @description('Optional. Forces the script to run again when the value changes. Default = every deployment.')
 param forceUpdateTag string = utcNow()
 
@@ -73,7 +76,7 @@ resource agentContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 }
 
 resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
-  name: '${agentName}_applyExtras'
+  name: validateProfileOnly ? '${agentName}_validateProfile' : '${agentName}_applyExtras'
   dependsOn: [
     agentAdministrator
     agentContributor
@@ -122,6 +125,10 @@ resource script 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       {
         name: 'finopsHubClusterUri'
         value: finopsHubClusterUri
+      }
+      {
+        name: 'validateProfileOnly'
+        value: validateProfileOnly ? 'true' : 'false'
       }
     ]
   }

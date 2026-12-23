@@ -425,6 +425,10 @@ if [[ "${costSourceMode:-}" == Native || "${costSourceMode:-}" == Hub ]]; then
       fi
     fi
   fi
+  if [[ "${validateProfileOnly:-false}" == true ]]; then
+    echo "Profile validation complete; no agent configuration was changed."
+    exit 0
+  fi
   # Record the selected profile before applying its definitions.
   set_profile_tags
   if [[ "$costSourceMode" == Hub && "$connector_name" == finops-hub-kusto && "$hub_connector" == null ]]; then

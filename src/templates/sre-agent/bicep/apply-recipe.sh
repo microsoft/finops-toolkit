@@ -17,10 +17,10 @@ if [[ ! "$recipeArchiveSha256" =~ ^[a-fA-F0-9]{64}$ ]]; then
 fi
 
 curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip "$recipeArchiveUri"
-echo "${recipeArchiveSha256,,}  recipe.zip" | sha256sum -c -
+echo "$(printf '%s' "$recipeArchiveSha256" | tr '[:upper:]' '[:lower:]')  recipe.zip" | sha256sum -c -
 python3 -m zipfile -e recipe.zip recipe
 
-case "${costSourceMode,,}" in
+case "$(printf '%s' "$costSourceMode" | tr '[:upper:]' '[:lower:]')" in
   native) extras_file="recipe/extras-native.json" ;;
   hub) extras_file="recipe/extras-hub.json" ;;
   *) echo "Unsupported cost source mode: $costSourceMode" >&2; exit 1 ;;

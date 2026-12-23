@@ -246,7 +246,24 @@ module extensions 'bicep/agent-extensions.bicep' = {
   dependsOn: [ core ]
 }
 
-// Let the agent identity read the FinOps hub Data Explorer cluster.
+// Validate the installed profile before changing access to a Hub cluster.
+module validateHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub' && !useFabric && !skipRoleAssignments) {
+  name: 'validate-hub-${uniqueString(deployment().name)}'
+  params: {
+    agentName: agentName
+    location: location
+    suffix: suffix
+    tags: applyTags
+    recipeArchiveUri: recipe.uri
+    recipeArchiveSha256: recipe.sha256
+    costSourceMode: costSourceMode
+    finopsHubClusterUri: hubUri
+    validateProfileOnly: true
+  }
+  dependsOn: [core, extensions]
+}
+
+// Complete database grants before replacing active schedule definitions.
 module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub' && !useFabric && !skipRoleAssignments) {
   name: 'kusto-${uniqueString(deployment().name)}'
   scope: resourceGroup(subscriptionId, hubResourceGroupName)
@@ -254,7 +271,7 @@ module kustoAccess 'bicep/kusto-access.bicep' = if (costSourceMode == 'Hub' && !
     clusterName: split(split(hubUri, '/')[2], '.')[0]
     principalId: core.outputs.agentPrincipalId
   }
-  dependsOn: [applyHub]
+  dependsOn: [validateHub]
 }
 
 // Apply the selected static extras profile to the agent.
@@ -284,7 +301,7 @@ module applyHub 'bicep/agent-apply.bicep' = if (costSourceMode == 'Hub') {
     costSourceMode: costSourceMode
     finopsHubClusterUri: hubUri
   }
-  dependsOn: [core, extensions]
+  dependsOn: [core, extensions, kustoAccess]
 }
 
 output agentId string = core.outputs.agentId
