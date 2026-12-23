@@ -317,6 +317,7 @@ az() {
     'rest -m PATCH '*) echo "$3 $5" >> writes ;;
     'rest -m PUT '*)
       echo "$3 $5" >> writes
+      if [[ "$scenario" == fail-connector && "$5" == */connectors/azure-resource-manager-mcp\?* ]]; then return 1; fi
       cat "${7#@}" > connector.json
       ;;
     *) return 1 ;;
@@ -350,6 +351,13 @@ curl() {
       printf '%s' "$body" > "${url##*/}.json"
       printf '%s' "$headers" > "${url##*/}.headers"
       if [[ "$scenario" == conflict ]]; then printf 412; else printf 200; fi ;;
+    'PUT '*/extendedAgent/tools/*|'PUT '*/extendedAgent/agents/*)
+      if [[ "$scenario" == fail-tool && "$url" == */tools/* ||
+            "$scenario" == fail-subagent && "$url" == */agents/* ]]; then
+        printf '{}\n500'
+      else
+        printf '{}\n200'
+      fi ;;
     'GET '*/agent/settings/global)
       if [[ "$scenario" == fresh ]]; then printf '\n404'; return; fi
       echo '{"permissions":{"allow":[],"ask":[],"deny":["deploy-budget"]}}' > "$output"
@@ -363,7 +371,7 @@ source "$installer" sub rg test extras.json
 '@
 
         function Invoke-Profile {
-            param($Mode = 'Hub', $Uri = $cluster, $Scenario = 'upgrade', $Tags = @{}, $Connectors = @())
+            param($Mode = 'Hub', $Uri = $cluster, $Scenario = 'upgrade', $Tags = @{}, $Connectors = @(), [switch]$WithDependencies)
 
             $dir = (New-Item -ItemType Directory -Path "$TestDrive/$([guid]::NewGuid())").FullName.Replace('\', '/')
             @{
@@ -382,6 +390,11 @@ source "$installer" sub rg test extras.json
             }
             if ($Uri -eq $fabric) {
                 $extras.tools = @($recipe.tools | Where-Object { $_.metadata.name -eq 'data-freshness-check' })
+            }
+            if ($WithDependencies) {
+                $extras.connectors = @($recipe.connectors | Where-Object { $_.name -eq 'azure-resource-manager-mcp' })
+                $extras.tools = @($recipe.tools | Where-Object { $_.metadata.name -eq 'data-freshness-check' })
+                $extras.subagents = @($recipe.subagents | Where-Object { $_.metadata.name -eq 'ftk-database-query' })
             }
             $extras | ConvertTo-Json -Depth 20 | Set-Content "$dir/extras.json"
             $log = & $bash -eu -c ($fixture.Replace("`r`n", "`n")) test $dir "$root/bicep/apply-extras.sh" $Mode $Uri $Scenario 2>&1
@@ -432,6 +445,33 @@ source "$installer" sub rg test extras.json
         Get-Content "$($result.Dir)/writes" -Raw | Should -Not -Match '/connectors/'
         (Get-Content "$($result.Dir)/Monthly.json" -Raw | ConvertFrom-Json).properties.status | Should -Be 'Paused'
         Get-Content "$($result.Dir)/Monthly.headers" -Raw | Should -Match 'If-Match: "v1"'
+    }
+
+    It 'Installs schedule dependencies before updating an active task' {
+        $result = Invoke-Profile -WithDependencies -Tags @{ 'finops-toolkit-cost-source' = 'Native' }
+        $result.Code | Should -Be 0 -Because $result.Log
+        $writes = @(Get-Content "$($result.Dir)/writes")
+        $schedule = [array]::IndexOf($writes, ($writes | Where-Object { $_ -match '/scheduledtasks/Monthly$' } | Select-Object -First 1))
+        $schedule | Should -BeGreaterOrEqual 0
+        foreach ($dependency in '/connectors/azure-resource-manager-mcp\?', '/tools/data-freshness-check$', '/agents/ftk-database-query$') {
+            $index = [array]::IndexOf($writes, ($writes | Where-Object { $_ -match $dependency } | Select-Object -First 1))
+            $index | Should -BeGreaterOrEqual 0
+            $index | Should -BeLessThan $schedule
+        }
+        (Get-Content "$($result.Dir)/Monthly.json" -Raw | ConvertFrom-Json).properties.status | Should -Be 'Active'
+    }
+
+    It 'Leaves schedule definitions unchanged when <Scenario> installation fails' -ForEach @(
+        @{ Scenario = 'fail-connector'; Endpoint = '/connectors/azure-resource-manager-mcp\?' }
+        @{ Scenario = 'fail-tool'; Endpoint = '/tools/data-freshness-check$' }
+        @{ Scenario = 'fail-subagent'; Endpoint = '/agents/ftk-database-query$' }
+    ) {
+        $result = Invoke-Profile -WithDependencies -Scenario $Scenario -Tags @{ 'finops-toolkit-cost-source' = 'Native' }
+        $result.Code | Should -Be 1
+        $writes = Get-Content "$($result.Dir)/writes" -Raw
+        $writes | Should -Match $Endpoint.Replace('$', '(?=\r?$)')
+        $writes | Should -Not -Match '/scheduledtasks/'
+        $result.Log | Should -Match 'FAILED'
     }
 
     It 'Installs only the Fabric MCP connector for a Fabric hub and uploads the query catalog' {

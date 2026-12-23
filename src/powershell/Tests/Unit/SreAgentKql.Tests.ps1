@@ -68,6 +68,28 @@ Describe 'SRE Agent KQL enrichment' {
         $query | Should -Not -Match '\| where isnotempty\(ResourceId\)'
     }
 
+    It 'Bounds COIN recommendations to the reporting end before selecting snapshots' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query | Should -Match '\| where x_RecommendationDate < endDate'
+        $query.IndexOf('x_RecommendationDate < endDate') | Should -BeLessThan $query.IndexOf('arg_max(')
+    }
+
+    It 'Counts the latest COIN opportunity once, breaking snapshot ties by ingestion time' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $snapshots = [regex]::Matches($query, '(?m)^\s*\| summarize arg_max\((?<date>x_IngestionTime|x_RecommendationDate), \*\) by (?<keys>[^\r\n]+)')
+        $snapshots.Count | Should -Be 2
+        $snapshots[0].Groups['date'].Value | Should -Be 'x_IngestionTime'
+        $snapshots[0].Groups['keys'].Value | Should -Match '\bx_RecommendationDate\b'
+        $snapshots[1].Groups['date'].Value | Should -Be 'x_RecommendationDate'
+        foreach ($snapshot in $snapshots) {
+            foreach ($key in 'x_SourceProvider', 'SubAccountId', 'CommitmentDiscountScope', 'LookbackPeriodDuration',
+                'CommitmentDiscountNormalizedSize', 'SkuMeterId', 'SkuTerm', 'RegionId', 'CommitmentDiscountNormalizedGroup') {
+                $snapshot.Groups['keys'].Value | Should -Match "\b$key\b"
+            }
+        }
+        $snapshots[1].Index | Should -BeLessThan $query.IndexOf('sum(x_EffectiveCostSavings)')
+    }
+
     It 'Ranks resource groups by full ARM ID in <Name>' -ForEach @(
         @{ Name = 'top-resource-groups-by-cost'; Month = '' }
         @{ Name = 'quarterly-cost-by-resource-group'; Month = ', x_ChargeMonth' }

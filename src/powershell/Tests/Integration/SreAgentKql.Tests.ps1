@@ -98,4 +98,45 @@ $query
         $rows[2] | Should -BeExactly @('/subscriptions/a', 'Subscription', '7 days', 80)
         $rows[3] | Should -BeExactly @('/subscriptions/b', 'Subscription', '30 days', 60)
     }
+
+    It 'Computes COIN from distinct latest recommendations as of the reporting end' {
+        $fixture = @'
+let Recommendations = () {
+    datatable(SubAccountId:string, Scope:string, Lookback:string, Meter:string, x_RecommendationDate:datetime, x_IngestionTime:datetime, x_EffectiveCostSavings:real) [
+        "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-01-05), datetime(2026-01-25), 200,
+        "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 150,
+        "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-21), 100,
+        "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-22), 100,
+        "/subscriptions/a", "Single", "P30D", "meter1", datetime(2026-02-05), datetime(2026-02-05), 1000,
+        "/subscriptions/b", "Single", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 50,
+        "/subscriptions/a", "Shared", "P30D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 20,
+        "/subscriptions/a", "Single", "P7D", "meter1", datetime(2026-01-20), datetime(2026-01-20), 10,
+        "/subscriptions/a", "Single", "P30D", "meter2", datetime(2026-01-20), datetime(2026-01-20), 25
+    ]
+    | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
+        x_RecommendationDetails = bag_pack(
+            "RegionId", "eastus", "CommitmentDiscountScope", Scope, "LookbackPeriodDuration", Lookback,
+            "CommitmentDiscountNormalizedSize", "Standard_D2s_v5", "CommitmentDiscountNormalizedGroup", "Dv5",
+            "SkuMeterId", Meter, "SkuTerm", 12)
+};
+let Costs = () {
+    datatable(ChargePeriodStart:datetime, EffectiveCost:real) [
+        datetime(2025-12-10), 2000,
+        datetime(2026-01-10), 1000,
+        datetime(2026-02-10), 3000
+    ]
+    | extend ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+};
+'@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'coin-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 1
+        $rows[0] | Should -BeExactly @('HubWide', 205, 1000, 79.5)
+    }
 }
