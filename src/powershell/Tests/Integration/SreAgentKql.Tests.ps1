@@ -4,7 +4,7 @@
 # Run the shipped KQL on a synthetic Costs() table. No hub data or schema changes are needed.
 param([string]$ClusterUri)
 
-Describe 'SRE Agent Azure OpenAI reports' -Skip:(!$ClusterUri) {
+Describe 'SRE Agent KQL reports' -Skip:(!$ClusterUri) {
     BeforeAll {
         $ClusterUri | Should -Match '^https://[a-z0-9-]+\.[a-z0-9-]+\.kusto\.windows\.net/?$'
         $script:hub = Get-Content "$PSScriptRoot/../../../templates/sre-agent/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
@@ -59,5 +59,43 @@ $query
             $row[4] | Should -BeNullOrEmpty
             $row[5] | Should -BeNullOrEmpty
         }
+    }
+
+    It 'Keeps distinct reservation opportunities and selects the latest matching snapshot' {
+        $fixture = @'
+let Recommendations = () {
+    datatable(SubAccountId:string, Scope:string, Lookback:string, x_RecommendationDate:datetime, Savings:real) [
+        "/subscriptions/a", "Single", "P30D", datetime(2026-01-01), 90,
+        "/subscriptions/a", "Single", "P30D", datetime(2026-01-02), 50,
+        "/subscriptions/b", "Single", "P30D", datetime(2026-01-02), 60,
+        "/subscriptions/a", "Shared", "P30D", datetime(2026-01-02), 70,
+        "/subscriptions/a", "Single", "P7D", datetime(2026-01-02), 80
+    ]
+    | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
+        x_EffectiveCostBefore = 100.0, x_EffectiveCostAfter = 100.0 - Savings,
+        x_RecommendationDetails = bag_pack(
+            "RegionId", "eastus", "RegionName", "East US", "CommitmentDiscountScope", Scope,
+            "LookbackPeriodDuration", Lookback, "CommitmentDiscountNormalizedSize", "Standard_D2s_v5",
+            "CommitmentDiscountNormalizedGroup", "Dv5", "SkuMeterId", "same-meter", "SkuTerm", 12)
+};
+'@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
+        $csl = @"
+$fixture
+$query
+| project SubAccountId, x_CommitmentDiscountScope, x_LookbackPeriodLabel, x_CommitmentDiscountSavings
+| order by SubAccountId asc, x_CommitmentDiscountScope asc, x_LookbackPeriodLabel asc
+"@
+        $body = Join-Path $TestDrive 'reservation-query.json'
+        @{ db = 'Hub'; csl = $csl } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 4
+        $rows[0] | Should -BeExactly @('/subscriptions/a', 'Shared', '30 days', 70)
+        $rows[1] | Should -BeExactly @('/subscriptions/a', 'Subscription', '30 days', 50)
+        $rows[2] | Should -BeExactly @('/subscriptions/a', 'Subscription', '7 days', 80)
+        $rows[3] | Should -BeExactly @('/subscriptions/b', 'Subscription', '30 days', 60)
     }
 }
