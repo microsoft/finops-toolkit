@@ -93,7 +93,7 @@ To upgrade from `Native` to `Hub`, run the Azure Data Explorer or Fabric example
 
 An upgrade replaces the Native recipe's instructions, prompts, schedule definitions, subagents, and tools with the Hub versions. Redeployment reapplies the selected recipe. Use separate names for your own MCP servers, skills, tools, and schedules. The recipe leaves those additions alone.
 
-You control permissions, connector security settings, and which schedules run. Existing schedules keep their active or paused state. The recipe grants runtime access only when it creates a Teams connection. If you revoke access, redeployment doesn't restore it.
+You control permissions, connector security settings, and which schedules run. Existing schedules keep their active or paused state.
 
 The template grants read-only access to the agent's runtime identities on target resource groups, even with `accessLevel` set to `High`. An authorized administrator grants any write permissions separately. For agents deployed from an older preview, review and remove any template-created Contributor grants on target groups before switching to `Low`. An incremental deployment doesn't revoke previous or manually assigned permissions.
 
@@ -120,15 +120,12 @@ To assign roles after deployment, make sure you have the required assignment per
 
 ## Post-deployment setup
 
-### Authorize Microsoft Teams
+### Set up Microsoft Teams (optional)
 
-If you plan to use Teams for scheduled delivery, complete this authorization after deployment.
+The FinOps template doesn't configure Teams. For scheduled delivery, set up Teams after deployment.
 
-1. Open [Azure SRE Agent](https://sre.azure.com).
-2. Select the deployed agent, then open **Builder** > **Connectors**.
-3. Open **Microsoft Teams** and complete interactive OAuth authorization.
-
-Until authorization is complete, the Teams connector can report an OAuth or `Error` status. This is expected and does not indicate a failed agent deployment. The template does not collect, store, or automate user credentials.
+- [Set up Teams integration (preview)](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-integration) and follow the [Microsoft Entra Agent ID setup guide](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-entra-agent-id).
+- If you use the legacy connector, [set up the Teams connector](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-connector).
 
 ### Clean up the apply identity
 

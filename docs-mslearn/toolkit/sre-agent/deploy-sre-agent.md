@@ -79,7 +79,7 @@ To upgrade from **Microsoft Cost Management** to **FinOps hubs**, repeat the dep
 
 Redeployment reapplies the selected recipe. For example, if you disable a tool that the recipe enables, redeployment enables it again. Use separate names for your own MCP servers, skills, tools, and schedules. The recipe leaves those additions alone.
 
-You control permissions, connector security settings, and which schedules run. Existing schedules keep their active or paused state during upgrades and redeployments. New schedules start paused. The recipe preserves existing Microsoft Teams approval requirements and destination restrictions. It grants runtime access only when it creates a Teams connection. If you revoke access, redeployment doesn't restore it.
+You control permissions, connector security settings, and which schedules run. Existing schedules keep their active or paused state during upgrades and redeployments. New schedules start paused.
 
 If an older preview installed the legacy `azure-mcp-server` connector, remove it when you redeploy. If you used the earlier Fabric preview with a Kusto connector, deploy a new agent to use the Fabric MCP server.
 
@@ -112,6 +112,13 @@ To assign roles after deployment, make sure you have the required assignment per
 - **MCA billing scopes**: Requires **Owner** on the billing account, billing profile, or invoice section. See [Manage billing roles in the Azure portal](/azure/cost-management-billing/manage/understand-mca-roles#manage-billing-roles-in-the-azure-portal).
 - **EA billing scopes**: Requires **Enrollment writer** (or **Department writer** for department scope) permissions. See [Assign Enterprise Agreement roles to service principals](/azure/cost-management-billing/manage/assign-roles-azure-service-principals).
 
+## Set up Microsoft Teams (optional)
+
+The FinOps template doesn't configure Teams. For scheduled delivery, set up Teams after deployment.
+
+- [Set up Teams integration (preview)](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-integration) and follow the [Microsoft Entra Agent ID setup guide](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-entra-agent-id).
+- If you use the legacy connector, [set up the Teams connector](https://learn.microsoft.com/en-us/azure/sre-agent/set-up-teams-connector).
+
 ## Remove the deployment script identity
 
 After the deployment script succeeds, `cleanupPreference: 'OnSuccess'` removes the script container and storage account, but it doesn't remove the user-assigned identity (`<agentName>-apply-<suffix>`) or its two agent-scoped role assignments (**SRE Agent Administrator** and **Contributor**). To preserve least privilege after setup, an authorized administrator can remove the role assignments first and then delete the identity using the deployment outputs:
@@ -128,4 +135,3 @@ Rerunning the deployment recreates the identity and role assignments automatical
 - [Configure scopes for FinOps hubs](../hubs/configure-scopes.md)
 - [Configure and use AI agents](../hubs/configure-ai.md)
 - [Schedule tasks with Azure SRE Agent](/azure/sre-agent/scheduled-tasks)
-- [Authorize Microsoft Teams for scheduled delivery (optional)](https://github.com/microsoft/finops-toolkit/blob/dev/src/templates/sre-agent/README.md#authorize-microsoft-teams)
