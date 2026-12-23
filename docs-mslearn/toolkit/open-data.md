@@ -193,7 +193,7 @@ A few important notes about the data:
 
 ## Instance size flexibility
 
-Instance size flexibility (ISF) lets a reservation apply across multiple SKUs in the same flexibility group, weighted by a ratio. The instance size flexibility file maps each ARM SKU to its flexibility group and ratio, sourced from the [Azure Reservations Catalogs API](/azure/cost-management-billing/reservations/instance-size-flexibility#extract-instance-size-flexibility-ratios-using-azure-catalogs-api). It replaces the static ISF ratio files that were previously hosted on `ccmstorageprod.blob.core.windows.net`, which Microsoft is retiring.
+Instance size flexibility (ISF) lets a reservation apply across multiple SKUs in the same flexibility group, weighted by a ratio. The instance size flexibility file maps each ARM SKU to its flexibility group and ratio. You can learn more about this file in the [Azure Reservations Catalogs API](/azure/cost-management-billing/reservations/instance-size-flexibility#extract-instance-size-flexibility-ratios-using-azure-catalogs-api). This file replaces the static ISF ratio files that were previously hosted on `ccmstorageprod.blob.core.windows.net`, which Microsoft is retiring.
 
 Sample data:
 
@@ -203,7 +203,7 @@ Sample data:
 | Virtual Machines Dadsv6-series Linux | Standard_D4ads_v6 | 2     |
 | Virtual Machines Dadsv6-series Linux | Standard_D8ads_v6 | 4     |
 
-A few important notes about the data:
+Here are some important notes about the data:
 
 - It covers Virtual Machines, Redis Cache, and Dedicated Host across every physical Azure region.
 - `ArmSkuName` is unique across the file and can be used as a join key on its own.

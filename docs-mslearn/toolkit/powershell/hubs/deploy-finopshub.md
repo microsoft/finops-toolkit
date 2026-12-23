@@ -92,7 +92,7 @@ Deploy-FinOpsHub `
 | `‑WhatIf`                             | Optional. Shows what would happen if the command runs without actually running it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 > [!NOTE]
-> Not all Data Explorer SKUs are available in every region. If deployment fails with a SKU error, see [common errors](../../help/errors.md#the-sku-skuname-is-not-supported-in-region).
+> Not all Data Explorer SKUs are available in every region. If deployment fails with a SKU error, see [common errors](../../help/errors.md#the-sku-skuname-isnt-supported-in-region).
 
 <br>
 

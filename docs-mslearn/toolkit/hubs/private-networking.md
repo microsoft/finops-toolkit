@@ -101,13 +101,13 @@ To enable private networking when deploying a new or updating an existing FinOps
 
 :::image type="content" source="./media/private-networking/finops-hubs-private-deployment.png" alt-text="Screenshot of secure private deployments." lightbox="./media/private-networking/finops-hubs-private-deployment.png" :::
 
-Before enabling private access, review the networking details on this page and coordinate with your network admins. Configure customer-managed private endpoints and DNS in your own network (preferred), or use the secondary peering option, before users and systems connect to the hub.
+Before enabling private access, review the networking details in this article and coordinate with your network admins. Configure customer-managed private endpoints and DNS in your own network (preferred), or use the secondary peering option, before users and systems connect to the hub.
 
 <br>
 
 ## Removing private networking
 
-If you need to reduce costs or simplify your FinOps hub deployment, you can switch back to public access. Redeploying with **Access** set to **Public** configures Storage, Data Explorer (if deployed), and Key Vault to use public access and switches Azure Data Factory back to the default Azure integration runtime.
+If you need to reduce costs or simplify your FinOps hub deployment, switch back to public access. Redeploying with **Access** set to **Public** configures Storage, Data Explorer (if deployed), and Key Vault to use public access and switches Azure Data Factory back to the default Azure integration runtime.
 
 The incremental deployment retains the Toolkit-created virtual network, network security groups, private endpoints, private DNS zones, deployment-script Storage account, Data Factory managed virtual network and private endpoints, managed integration runtime, and optional NAT Gateway and static public IP address. Customer-managed resources in your network are also outside the Toolkit deployment and aren't removed.
 
@@ -178,10 +178,10 @@ Retained resources don't all have standing charges. Private endpoints, private D
 
 ## FinOps hub virtual network
 
-When private access is selected, the Toolkit creates and exclusively manages the FinOps hub virtual network, its three subnets, private endpoints, private DNS, routing, and related resources. The network supports private communication between hub components.
+When you select private access, the Toolkit creates and exclusively manages the FinOps hub virtual network, its three subnets, private endpoints, private DNS, routing, and related resources. The network supports private communication between hub components.
 
 - The virtual network address range can be any size from **/8** through **/26**, with a minimum address space of **/26** (64 IP addresses). The default is **/26** to conserve IP addresses while providing the minimum required subnet sizes for Azure Container Instances deployment scripts and Data Explorer.
-- The IP range can be set at the time of deployment and defaults to **10.20.30.0/26**. The Toolkit divides the range into three subnets:
+- Set the IP range during deployment. It defaults to **10.20.30.0/26**. The Toolkit divides the range into three subnets:
   - **private-endpoint-subnet** (**/28**) – hosts private endpoints for Storage, deployment-script Storage, and Key Vault (remote hubs only).
   - **script-subnet** (**/28**) – delegated to Azure Container Instances for running deployment scripts.
   - **dataExplorer-subnet** (**/27**) – hosts the private endpoint for Data Explorer.
@@ -193,7 +193,7 @@ Don't precreate, extend, or modify the FinOps hub virtual network or its subnets
 
 ## Private endpoints and DNS
 
-Communication between the various FinOps hub components is encrypted using TLS. For TLS certificate validation to succeed when using private networking, reliable Domain Name System (DNS) name resolution is required. The Toolkit creates and manages DNS zones, private endpoints, and DNS entries that guarantee name resolution between FinOps hub components.
+Communication between the various FinOps hub components is encrypted by using TLS. For TLS certificate validation to succeed when using private networking, you need reliable Domain Name System (DNS) name resolution. The Toolkit creates and manages DNS zones, private endpoints, and DNS entries that guarantee name resolution between FinOps hub components.
 
 The following names apply to Azure Commercial. For other supported clouds, the Toolkit uses the corresponding cloud-specific suffixes. See [Azure Private Endpoint private DNS zone values](/azure/private-link/private-endpoint-dns).
 
@@ -240,10 +240,10 @@ Your DNS solution might also require **CNAME** records from service FQDNs to pri
 
 In this example:
 
-- The FinOps hub virtual network and DNS resolver virtual network are each peered to the connectivity hub virtual network.
+- The FinOps hub virtual network and DNS resolver virtual network each peer with the connectivity hub virtual network.
 - The connectivity hub peering allows gateway transit. The FinOps hub and DNS resolver peerings use the remote virtual network gateway.
 - On-premises traffic uses the connectivity hub VPN or ExpressRoute gateway to reach the peered virtual networks.
-- Customer-managed private DNS zones contain the Storage and Data Explorer records and are linked to the DNS resolver virtual network.
+- Customer-managed private DNS zones contain the Storage and Data Explorer records and link to the DNS resolver virtual network.
 - On-premises DNS forwards Azure service queries to the resolver's inbound endpoint.
 
 This example uses [gateway transit](/azure/virtual-network/virtual-network-peering-overview#gateways-and-on-premises-connectivity) and doesn't require a user-defined route (UDR) in the FinOps hub virtual network. Don't attach route tables to Toolkit-managed subnets. The Toolkit doesn't enable [private endpoint network policies](/azure/private-link/disable-private-endpoint-network-policy), so UDRs can't override private endpoint routes. Storage [service endpoint routes](/azure/virtual-network/virtual-network-service-endpoints-overview#logging-and-troubleshooting) also override matching UDRs and Border Gateway Protocol (BGP) routes.

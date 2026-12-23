@@ -46,10 +46,10 @@ The plugin registers an Azure MCP server scoped to the Kusto namespace in read-o
 
 | Command                 | Description                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/ftk-hubs-connect`     | Discover FinOps hub instances via Azure Resource Graph, connect to a cluster, and save environment settings.   |
-| `/ftk-hubs-healthCheck` | Check a deployed hub's version against the latest stable and dev releases and validate data freshness.         |
-| `/ftk-mom-report`       | Autonomous month-over-month cost analysis with anomaly detection, forecasting, and actionable recommendations. |
-| `/ftk-ytd-report`       | Comprehensive fiscal year-to-date cost analysis with a forecast through your organization's fiscal year end.   |
+| `/ftk/hubs-connect`     | Discover FinOps hub instances via Azure Resource Graph, connect to a cluster, and save environment settings.   |
+| `/ftk/hubs-health-check` | Check a deployed hub's version against the latest stable and dev releases and validate data freshness.         |
+| `/ftk/mom-report`       | Autonomous month-over-month cost analysis with anomaly detection, forecasting, and actionable recommendations. |
+| `/ftk/ytd-report`       | Comprehensive fiscal year-to-date cost analysis with a forecast through your organization's fiscal year end.   |
 
 ### Skill and query catalog
 
@@ -77,7 +77,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20the%20FinOps%20toolkit%20agent%20plugin%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%20agent%20plugin%3F/surveyId/FTK/bladeName/AgentPlugin/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

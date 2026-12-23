@@ -77,16 +77,12 @@ To learn more about this command, see [Initialize-FinOpsHubDeployment](../powers
 
 ## Plan your network architecture
 
-Do you prefer public or private network routing?
+Choose public or private network routing for your hub.
 
-Public routing is most common and easiest to use. Resources are reachable from the open internet. Access is controlled via role-based access control (RBAC). Public routing doesn't require configuration.
+- Public routing requires no extra configuration. Resources are reachable from the internet. Role-based access control (RBAC) controls access.
+- Private routing adds cost and lets you access resources through private connections. Work with your network administrator to set up private endpoints and DNS in your virtual network (recommended) or configure virtual network peering and routing.
 
-Do you prefer public or private network routing?
-
-- Public routing is most common, easiest to use, and makes resources reachable from the open internet.
-- Private routing is most secure, comes with added cost, and makes resources reachable through private connectivity.
-
-Public routing doesn't require configuration. If you opt for private routing, work with your network admin to create private endpoints and DNS in your own virtual network (preferred) or configure virtual network peering and routing (secondary). Before you decide, learn more about the ownership boundaries and configuration steps in [Configure private networking](private-networking.md).
+For configuration steps and details about which resources you manage, see [Configure private networking](private-networking.md).
 
 <br>
 
@@ -167,7 +163,7 @@ If the capacity's subscription is in a scope you export, the hub's own on-demand
 The core engine for FinOps hubs is deployed via an Azure Resource Manager deployment template. The template is available in [bicep](/azure/azure-resource-manager/bicep/overview). The template includes a storage account, Azure Data Factory, Azure Data Explorer, and other supporting resources. To learn more about the template and least-privileged access requirements, refer to the [FinOps hub template details](template.md).
 
 > [!TIP]
-> Want to explore the hub's KQL and data model without deploying Azure resources? See [Run FinOps hubs locally](run-hubs-locally.md) to stand up a hub on your own hardware.
+> Want to explore the hub's KQL and data model without deploying Azure resources? To set up a hub on your own hardware, see [Run FinOps hubs locally](run-hubs-locally.md).
 
 ### [Azure portal](#tab/azure-portal)
 
@@ -190,7 +186,7 @@ The core engine for FinOps hubs is deployed via an Azure Resource Manager deploy
    - We don't recommend changing either setting for your initial deployment.
    - If using Data Explorer, the storage account is a temporary data store and shouldn't need geo-redundancy.
    - Most deployments don't require a larger Data Explorer SKU. We recommend starting with the dev/test cluster and monitoring performance before scaling up or out.
-   - Not all Data Explorer SKUs are available in every region. If you change the SKU, confirm it's available in your target region first. See [Select a SKU for your cluster](/azure/data-explorer/manage-cluster-choose-sku) for guidance and [common errors](../help/errors.md#the-sku-skuname-is-not-supported-in-region) if deployment fails.
+   - Not all Data Explorer SKUs are available in every region. If you change the SKU, confirm it's available in your target region first. See [Select a SKU for your cluster](/azure/data-explorer/manage-cluster-choose-sku) for guidance and [common errors](../help/errors.md#the-sku-skuname-isnt-supported-in-region) if deployment fails.
 8. Select the **Next** button at the bottom of the form.
 9. Set the desired data retention periods.
    - Raw data retention refers to data added to Data Explorer, but not normalized into the final tables. Use 0 unless you need to troubleshoot ingestion issues. This number indicates retention in days.

@@ -19,7 +19,7 @@ FinOps hubs use Cost Management exports to import cost data for the billing acco
 
 <br>
 
-## Multi-scope and multi-cloud capabilities
+## Multi-scope and multicloud capabilities
 
 FinOps hubs are designed to handle multiple scopes and even data from multiple cloud providers:
 
@@ -282,11 +282,11 @@ Managed exports use a managed identity (MI) to configure the exports automatical
    - **config_RunBackfillJob** backfills one calendar month. It requires the `StartDate` and `EndDate` parameters, and both dates must be in the same month, for example `2026-09-01` and `2026-09-30`. Cost Management runs an export for one calendar month at a time and rejects a date range that spans months.
 
    > [!IMPORTANT]
-   > This option relies on managed exports and is **not supported for Microsoft Customer Agreement (MCA) billing accounts or billing profiles**. The pipeline calls the Cost Management `exports/run` API using the Data Factory managed identity, which Cost Management rejects on MCA scopes regardless of role assignments — typically with an `RBACAccessDenied` error. For MCA, use [Option 2](#option-2-using-cost-management-exports) or [Option 3](#option-3-using-start-finopscostexport-powershell-command) instead.
+   > This option relies on managed exports and is **not supported for Microsoft Customer Agreement (MCA) billing accounts or billing profiles**. The pipeline calls the Cost Management `exports/run` API by using the Data Factory managed identity, which Cost Management rejects on MCA scopes regardless of role assignments – typically with an `RBACAccessDenied` error. For MCA, use [Option 2](#option-2-using-cost-management-exports) or [Option 3](#option-3-using-start-finopscostexport-powershell-command) instead.
 
    To run the pipeline from the Azure portal:
 
-   1. From the FinOps hub resource group, open the Data Factory instance, select **Launch Studio**, and navigate to **Author** > **Pipelines** > **config_StartBackfillProcess**.
+   1. From the FinOps hub resource group, open the Data Factory instance, select **Launch Studio**, and go to **Author** > **Pipelines** > **config_StartBackfillProcess**.
    2. Select **Debug** in the command bar to run the pipeline. The total run time varies depending on the retention period and number of scopes you're monitoring.
 
    To backfill the months covered by your ingestion retention setting from PowerShell:

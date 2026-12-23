@@ -35,7 +35,7 @@ Need help with an issue you're facing with one of the tools in the FinOps toolki
 
 ## Hands-on help
 
-Want an expert alongside you for implementation, training, advisory, or managed services?
+Do you want an expert alongside you for implementation, training, advisory, or managed services?
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

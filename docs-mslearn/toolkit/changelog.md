@@ -266,7 +266,7 @@ _Released October 28, 2026_
     - Applies to the `InstanceSizeFlexibility` table in the storage and KQL shared datasets.
     - Replaces the retired `AutofitComboMeterData.csv` file and joins to reservation recommendations on the unique ARM SKU name.
   - Changed Azure Resource Graph queries to run per subscription batch to avoid [payload size limit](help/errors.md#response-payload-size-is-and-has-exceeded-the-limit) errors ([#1768](https://github.com/microsoft/finops-toolkit/issues/1768)).
-    - Applies to the [Governance](power-bi/governance.md) and [Workload optimization](power-bi/workload-optimization.md) reports.
+    - Applies to the [Governance](power-bi/governance.md) and [Usage optimization](power-bi/workload-optimization.md) reports.
     - A payload size error still appears, instead of silently truncated results, if a single batch of subscriptions exceeds the limit.
     - If errors persist, [reduce the batch size](help/errors.md#option-1-reduce-the-batch-size).
   - Changed the default **Number of Months** in storage reports from 1 to 3 to show more cost history.

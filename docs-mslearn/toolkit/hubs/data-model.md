@@ -112,7 +112,7 @@ Power BI storage and KQL reports include a subset of the following functions. Ea
 - **ftk_ParseResourceType(text resourceId)**<br>
   Parses the hierarchical resource type from an Azure resource ID by calling the **ftk_ParseResourceId** function.
 - **ftk_Storage([datasetType])**<br>
-  Reads data from Azure DataLake Storage. The **datasetType** parameter can be either a Cost Management export dataset or a FinOps hubs managed dataset. This function handles the differences between Cost Management export types and Finops hubs versions, which can use different folder hierarchies.
+  Reads data from Azure Data Lake Storage. The **datasetType** parameter can be either a Cost Management export dataset or a FinOps hubs managed dataset. This function handles the differences between Cost Management export types and FinOps hubs versions, which can use different folder hierarchies.
 
 <br>
 
@@ -434,8 +434,8 @@ The **diffstring(oldValue: double, newValue: double, [places: int])** function i
 
 Examples:
 
-- `plusminus(1.2, 3.4)` = "+2.2"
-- `plusminus(3.4567, 1.2345, 2)` = "-2.22"
+- `diffstring(1.2, 3.4)` = "+2.2"
+- `diffstring(3.4567, 1.2345, 2)` = "-2.22"
 
 <br>
 
@@ -578,12 +578,12 @@ Examples:
 
 ## plusminus() KQL function
 
-The **plusminus()** KQL function in Data Explorer returns a +/- sign based on the direction of the number.
+The **plusminus(val: string)** KQL function in Data Explorer adds a plus sign to a numeric string unless it already starts with a minus sign.
 
 Examples:
 
-- `plusminus(0.5)` = "+0.5"
-- `plusminus(-0.5)` = "-0.5"
+- `plusminus('0.5')` = "+0.5"
+- `plusminus('-0.5')` = "-0.5"
 
 <br>
 

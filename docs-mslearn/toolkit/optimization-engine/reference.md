@@ -87,15 +87,15 @@ Recommendation runbooks run on the `AzureOptimization_RecommendationsWeekly` sch
 
 ### Remediation runbooks
 
-Remediation runbooks aren't scheduled by default. They query the `Recommendations` table in Azure SQL Database for recommendations that meet the configured fit-score and recurrence thresholds. Depending on the configured action, a runbook can simulate or perform remediation. Each runbook exports its results as CSV to Azure Storage for ingestion into the remediation log table in Log Analytics.
+The system doesn't schedule remediation runbooks by default. They query the `Recommendations` table in Azure SQL Database for recommendations that meet the configured fit-score and recurrence thresholds. Depending on the configured action, a runbook can simulate or perform remediation. Each runbook exports its results as CSV to Azure Storage for ingestion into the remediation log table in Log Analytics.
 
 | Runbook | Remediation | Key configuration |
 | --- | --- | --- |
 | `Remediate-AdvisorRightSizeFiltered` | Applies or simulates selected Azure Advisor virtual machine right-sizing recommendations. | Minimum fit score and number of consecutive weeks |
-| `Remediate-LongDeallocatedVMsFiltered` | Applies or simulates remediation of virtual machines that have remained deallocated. | Minimum fit score and number of consecutive weeks |
+| `Remediate-LongDeallocatedVMsFiltered` | Applies or simulates remediation of virtual machines that remain deallocated. | Minimum fit score and number of consecutive weeks |
 | `Remediate-UnattachedDisksFiltered` | Applies or simulates remediation of unattached managed disks. | Minimum fit score, number of consecutive weeks, and remediation action |
 
-Runbooks authenticate with a system-assigned managed identity by default. Set `AzureOptimization_AuthenticationOption` to `UserAssignedManagedIdentity` and configure `AzureOptimization_UAMIClientID` to use a user-assigned managed identity. `AzureOptimization_CloudEnvironment` selects the Azure cloud and defaults to `AzureCloud`.
+Runbooks authenticate by default with a system-assigned managed identity. Set `AzureOptimization_AuthenticationOption` to `UserAssignedManagedIdentity` and configure `AzureOptimization_UAMIClientID` to use a user-assigned managed identity. `AzureOptimization_CloudEnvironment` selects the Azure cloud and defaults to `AzureCloud`.
 
 The runbooks use different deployment-specific variables based on their function:
 
@@ -272,7 +272,7 @@ Changing a container variable also requires updating the corresponding `StorageC
 
 ## Log Analytics tables
 
-All tables are DCR-based custom tables. Most tables are populated from CSV files by `Ingest-OptimizationCSVExportsToLogAnalytics`. Recommendations are populated from JSON files by `Ingest-RecommendationsToLogAnalytics`, and suppressions are populated from Azure SQL Database by `Ingest-SuppressionsToLogAnalytics`.
+All tables are DCR-based custom tables. The `Ingest-OptimizationCSVExportsToLogAnalytics` runbook populates most tables from CSV files. The `Ingest-RecommendationsToLogAnalytics` runbook populates recommendations from JSON files, and the `Ingest-SuppressionsToLogAnalytics` runbook populates suppressions from Azure SQL Database.
 
 | Table | Data stored | Origin storage container | Origin runbooks | Used in runbooks | Used in workbooks |
 | --- | --- | --- | --- | --- | --- |

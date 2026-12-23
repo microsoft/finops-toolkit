@@ -15,26 +15,22 @@ ms.reviewer: brettwil
 
 # Run FinOps hubs locally
 
-This article shows how to run a FinOps hub on your own hardware using the [Kusto emulator](/azure/data-explorer/kusto-emulator-overview), a free local container. It uses the same analytics KQL, transforms, and open data as a deployed [FinOps hub](finops-hubs-overview.md) — only the host changes from Azure Data Explorer to a local container. Run the PowerShell blocks below in order; each is a step you (or an agent) can run one after another.
+This article shows how to run a FinOps hub on your own hardware by using the [Kusto emulator](/azure/data-explorer/kusto-emulator-overview), a free local container. It uses the same analytics KQL, transforms, and open data as a deployed [FinOps hub](finops-hubs-overview.md) — only the host changes from Azure Data Explorer to a local container. Run the PowerShell blocks in the following sections in order; each block is a step that you or an agent can run.
 
 A local hub is useful when you need full hub analysis without managed daily refresh: exploring the data model, validating large customer datasets, supporting consulting deliveries, or working from on-premises, other-cloud, or disconnected environments where you can bring exported data to the machine. It isn't a replacement for a deployed hub — there's no scheduled ingestion, networking, security, or sharing.
-
-<br>
 
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/), to run the Kusto emulator container, with at least 16 GB of memory available to the container. Start Docker before you run the commands and verify `docker info` works in the same PowerShell session.
 - [PowerShell 7](/powershell/scripting/install/installing-powershell) — every command in this article is PowerShell.
 - [Azure PowerShell](/powershell/azure/install-azure-powershell) (the `Az` modules), only needed to download cost data from an Azure storage account. Sign in first with `Connect-AzAccount` and select the subscription that holds your cost data — this article never runs a sign-in command. With `-UseConnectedAccount`, your identity also needs storage data-plane access, such as **Storage Blob Data Reader**, on the account or container.
-- FOCUS cost exports as Parquet, available on the local machine. The emulator reads cost data from a local folder, so the files must be on disk — but you can download them from a [FinOps hub storage account](configure-scopes.md) or [Cost Management exports](/azure/cost-management-billing/costs/tutorial-improved-exports) (shown below), or copy them from any other source into the same folder structure.
+- FOCUS cost exports as Parquet, available on the local machine. The emulator reads cost data from a local folder, so the files must be on disk. You can download them from a [FinOps hub storage account](configure-scopes.md) or [Cost Management exports](/azure/cost-management-billing/costs/tutorial-improved-exports) (shown in the following sections), or copy them from any other source into the same folder structure.
 
 For background on the emulator and its platform requirements, see the [Kusto emulator overview](/azure/data-explorer/kusto-emulator-overview) and [installation guide](/azure/data-explorer/kusto-emulator-install).
 
-<br>
-
 ## Start the emulator
 
-Create a working folder outside the repository, then start the emulator. Two folders are mounted into the container: exports (read-only at `/data/export`) and a data folder where the engine persists its databases. Mounting the data folder means your databases survive container restarts and removals. For other ways to run the container, see [Install the Kusto emulator](/azure/data-explorer/kusto-emulator-install).
+Create a working folder outside the repository, and then start the emulator. The container mounts two folders: `exports` (read-only at `/data/export`) and a data folder where the engine persists its databases. By mounting the data folder, your databases survive container restarts and removals. For other ways to run the container, see [Install the Kusto emulator](/azure/data-explorer/kusto-emulator-install).
 
 ```powershell
 $exportPath = '../exports/local-hub'
@@ -43,15 +39,15 @@ $dataPath   = '../exports/local-hub-data'
 New-Item -ItemType Directory -Force -Path $exportPath | Out-Null
 New-Item -ItemType Directory -Force -Path $dataPath   | Out-Null
 docker run -d --name finops-hub-local --platform linux/amd64 `
-  -p 8082:8080 -m 16g -e ACCEPT_EULA=Y `
+  -p 127.0.0.1:8082:8080 -m 16g -e ACCEPT_EULA=Y `
   -v "$((Resolve-Path $exportPath).Path):/data/export:ro" `
   -v "$((Resolve-Path $dataPath).Path):/kustodata" `
   mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
 ```
 
-To restart after stopping the container, run `docker start finops-hub-local`. Your databases reload automatically from the data folder — no need to repeat the setup steps.
+To restart the container after stopping it, run `docker start finops-hub-local`. Your databases reload automatically from the data folder — no need to repeat the setup steps.
 
-All later steps talk to the emulator's HTTP endpoint, so define a small helper to send a command. Management commands (those starting with `.`) go to `/v1/rest/mgmt`; queries go to `/v1/rest/query`. The endpoint has no authentication.
+All later steps communicate with the emulator's HTTP endpoint, so define a small helper to send a command. Management commands (those starting with `.`) go to `/v1/rest/mgmt`; queries go to `/v1/rest/query`. The endpoint has no authentication.
 
 ```powershell
 $hub = 'http://localhost:8082/v1/rest'
@@ -72,13 +68,11 @@ do {
 Write-Host 'emulator ready'
 ```
 
-<br>
-
 ## Set up the hub
 
-Set up the databases, schema, and open data in one step with the [FinOps toolkit PowerShell module](../powershell/powershell-commands.md), or follow the next three sections to do it by hand. Both run the same released scripts and produce the same result.
+Set up the databases, schema, and open data in one step with the [FinOps toolkit PowerShell module](../powershell/powershell-commands.md), or follow the next three sections to do it by hand. Both methods run the same released scripts and produce the same result.
 
-To use the module, stage the open data CSVs in the mounted folder first (the emulator reads them from there), then run one command:
+To use the module, stage the open data CSVs in the mounted folder first (the emulator reads them from there), and then run one command:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$exportPath/open-data" | Out-Null
@@ -92,7 +86,7 @@ Initialize-FinOpsHubLocal -ClusterUri 'http://localhost:8082' -RawRetentionInDay
 
 `Initialize-FinOpsHubLocal` creates the `Ingestion` and `Hub` databases, applies the released setup scripts, and loads open data from `/data/export/open-data`. It doesn't manage the container or ingest cost data — start the emulator first and ingest your exports later. Add `-SkipOpenData` to skip open data. When it finishes, skip ahead to [Download your cost data](#download-your-cost-data).
 
-To set everything up by hand instead, continue with the steps below.
+To set up everything by hand, continue with the following steps.
 
 <br>
 
@@ -110,9 +104,9 @@ foreach ($db in 'Ingestion', 'Hub') {
 
 ## Load the schema
 
-Download the hub's setup scripts from the latest toolkit release and load each into its database. These are the same `finops-hub-fabric-setup-*.kql` files used to set up a [Microsoft Fabric hub](deploy.md#optional-set-up-microsoft-fabric) — each is a single `.execute database script` that creates every table, mapping, transform function, and update policy.
+Download the hub's setup scripts from the latest toolkit release and load each script into its database. These scripts use the same `finops-hub-fabric-setup-*.kql` files that you use to set up a [Microsoft Fabric hub](deploy.md#optional-set-up-microsoft-fabric). Each script is a single `.execute database script` that creates every table, mapping, transform function, and update policy.
 
-The Ingestion script has one placeholder, `$$rawRetentionInDays$$` (how long to keep raw data). Replace it with a number of days before loading.
+The Ingestion script includes one placeholder, `$$rawRetentionInDays$$`, which sets how long to keep raw data. Replace it with a number of days before loading.
 
 ```powershell
 $release = 'https://github.com/microsoft/finops-toolkit/releases/latest/download'
@@ -128,15 +122,15 @@ Invoke-Kusto Ingestion $ingestion
 Invoke-Kusto Hub (Get-Content "$exportPath/setup/setup-Hub.kql" -Raw)
 ```
 
-Each response is a table with one row per statement. The Hub functions reference `database('Ingestion').*`, which resolves because both databases exist.
+Each response is a table with one row per statement. The Hub functions reference `database('Ingestion').*`, which works because both databases exist.
 
 <br>
 
 ## Load the open data
 
-FinOps hubs enrich cost data with open-data reference tables (regions, services, resource types, pricing units, and instance size flexibility). Download the reference CSVs and the matching load script from the toolkit release, then run the script. The load script (`finops-hub-local-opendata.kql`) is generated by the toolkit build from the same open data a deployed hub uses, so its schema always matches the published CSVs.
+FinOps hubs enrich cost data with open-data reference tables, such as regions, services, resource types, pricing units, and instance size flexibility. Download the reference CSVs and the matching load script from the toolkit release, and then run the script. The load script (`finops-hub-local-opendata.kql`) is generated by the toolkit build from the same open data that a deployed hub uses, so its schema always matches the published CSVs.
 
-The emulator's first external-data read right after setup sometimes returns no rows without raising an error, so load the open data, check the tables filled, and retry if they didn't:
+The emulator's first external-data read right after setup sometimes returns no rows without raising an error. To address this issue, load the open data, check the tables filled, and retry if they didn't:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$exportPath/open-data" | Out-Null
@@ -164,12 +158,13 @@ foreach ($attempt in 1..5) {
 
 ## Download your cost data
 
-Download FOCUS cost and price exports from your storage account into the export folder, using your existing Azure sign-in. This works against either the **msexports** or **ingestion** container of a FinOps hub, or any container holding Cost Management exports. Only the data files (`manifest.json` and `*.parquet`) are downloaded.
+Download FOCUS cost and price exports from your storage account into the export folder by using your existing Azure sign-in. This process works with either the **msexports** or **ingestion** container of a FinOps hub, or any container that holds Cost Management exports. You download only the data files (`manifest.json` and `*.parquet`).
 
-Set these to match your storage account, then run the download:
+Set these parameters to match your storage account, and then run the download:
 
 > [!NOTE]
-> This download step is specific to Azure Storage. The local hub uses the same FOCUS transforms as a deployed hub, which are aligned to [FOCUS](../../focus/what-is-focus.md) and validated against Microsoft Cost Management cost data. If your FOCUS exports already live elsewhere, copy each dataset's `manifest.json` and `*.parquet` files into `$exportPath` and skip to [Ingest the data](#ingest-the-data).
+> This download step is specific to Azure Storage. The local hub uses the same FOCUS transforms as a deployed hub. These transforms align with [FOCUS](../../focus/what-is-focus.md) and are validated against Microsoft Cost Management cost data. If your FOCUS exports already exist elsewhere, copy each dataset's `manifest.json` and `*.parquet` files into `$exportPath` and skip to [Ingest the data](#ingest-the-data).
+>
 
 ```powershell
 $account   = '<your-storage-account>'
@@ -186,7 +181,7 @@ Get-AzStorageBlob -Container $container -Context $ctx -Prefix $prefix |
 ```
 
 > [!NOTE]
-> FinOps hub storage accounts use a hierarchical namespace, where each folder is also a zero-byte marker blob. Downloading only `manifest.json` and `*.parquet` skips those markers, which otherwise collide with same-named folders on disk. `-UseConnectedAccount` reuses your existing Azure sign-in.
+> FinOps hub storage accounts use a hierarchical namespace, where each folder is also a zero-byte marker blob. Downloading only `manifest.json` and `*.parquet` skips those markers, which otherwise collide with same-named folders on disk. The `-UseConnectedAccount` parameter reuses your existing Azure sign-in.
 
 <br>
 
@@ -194,7 +189,7 @@ Get-AzStorageBlob -Container $container -Context $ctx -Prefix $prefix |
 
 Ingest each Parquet file into the matching raw table. As rows land, the update policy created by the schema runs the FOCUS transform automatically and appends the result to the final table — the same mechanism a deployed hub uses. Cost exports go to `Costs_raw`; price sheets go to `Prices_raw`.
 
-For large exports, use a small amount of parallelism. Start with about one ingestion thread per 8 GB of emulator memory. For the 16 GB container below, use two threads; if you increase the container to 32 GB, four threads is a good starting point.
+For large exports, use a small amount of parallelism. Start with about one ingestion thread per 8 GB of emulator memory. For the 16 GB container in the following example, use two threads; if you increase the container to 32 GB, four threads is a good starting point.
 
 Ingest price sheets before cost data. The cost transform enriches rows with missing prices from `Prices_final_v1_2`, and the update policy runs as each file lands, so any prices must already be in place when costs are ingested.
 
@@ -271,7 +266,7 @@ You now have a working local FinOps hub. To explore it visually, connect the [Az
 
 ## Clean up
 
-Remove the container when you're done. Your downloaded data stays in the export folder you created (`$exportPath`), but removing the container deletes its databases — re-creating it means re-loading the schema and open data and re-ingesting. To keep the loaded data between sessions, use `docker stop finops-hub-local` instead and restart it later with `docker start finops-hub-local`.
+Remove the container when you're done. Your downloaded data stays in the export folder you created (`$exportPath`), but removing the container deletes its databases. Re-creating the container means re-loading the schema and open data and re-ingesting. To keep the loaded data between sessions, use `docker stop finops-hub-local` instead and restart it later with `docker start finops-hub-local`.
 
 ```powershell
 docker rm -f finops-hub-local

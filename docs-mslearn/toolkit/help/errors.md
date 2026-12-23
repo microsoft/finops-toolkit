@@ -407,15 +407,15 @@ We are following up with the Azure Data Explorer team to identify the correct re
 
 FinOps hub deployments use `Microsoft.Resources/deploymentScripts` resources to run PowerShell setup scripts. Each deployment script provisions a temporary Azure Container Instance (ACI) to execute its script. If that container instance doesn't start in time, the deployment script — and the overall deployment — fails with `DeploymentScriptACIProvisioningTimeout`.
 
-This error isn't caused by the script itself; it means the underlying ACI never finished provisioning. We've seen two causes:
+This error isn't caused by the script itself; it means the underlying ACI never finished provisioning. There are two common causes:
 
-- **Transient ACI capacity or scheduling delay.** The container instance service is momentarily unable to place the container. This usually resolves on its own.
+- **Transient ACI capacity or scheduling delay.** The container instance service is momentarily unable to place the container. This condition usually resolves on its own.
 - **Restrictive tenant security policies (for example, Microsoft SFI) blocking the deployment script's use of a storage account key.** The container gets stuck in a `Waiting to run` or `Creating` state and never progresses.
 
 **Mitigation**:
 
 1. **Retry the deployment.** Most instances of this error are transient — simply redeploying resolves it.
-2. **If it keeps failing, set the `SecurityControl` tag to `Ignore` on the target resource group before deploying.** Some tenant security policies disable the shared storage account key that deployment scripts rely on; this tag bypasses that restriction for the deployment.
+2. **If it keeps failing, set the `SecurityControl` tag to `Ignore` on the target resource group before deploying.** Some tenant security policies disable the shared storage account key that deployment scripts rely on. This tag bypasses that restriction for the deployment.
 
 Report unresolved issues at <https://aka.ms/ftk/ideas>.
 
@@ -437,7 +437,7 @@ Exports weren't found in the specified storage path.
 
 This billing scope type is not supported by managed exports.
 
-**Mitigation**: Remove the unsupported billing scope from settings.json, confirm the billing scope is supported by FinOps hubs and manually create new Cost Management exports for the billing scope.
+**Mitigation**: Remove the unsupported billing scope from `settings.json`, confirm that FinOps hubs support the billing scope, and manually create new Cost Management exports for the billing scope.
 
 <br>
 
@@ -832,22 +832,22 @@ Indicates that the account loading data in Power BI doesn't have the [Storage Bl
 
 <sup>Severity: Major</sup>
 
-Azure Resource Graph queries in the Governance and Usage optimization Power BI reports may return an error similar to:
+Azure Resource Graph queries in the Governance and Usage optimization Power BI reports might return an error similar to:
 
 > _OLE DB or ODBC error: [Expression.Error] Please provide below info when asking for support: timestamp = {timestamp}, correlationId = {guid}. Details: Response payload size is {number}, and has exceeded the limit of 16777216. Please consider querying less data at a time and make paginated call if needed._
 
-Azure Resource Graph enforces a 16 MB response payload limit per query. FinOps toolkit reports automatically paginate queries in batches of subscriptions to stay within this limit, so most environments should not encounter this error. The base batch size is 100 subscriptions (set by the `ftk_ARGBatchSize` function), but some queries multiply this value for tables that return less data per resource, so the effective batch size varies by table. If you still see this error, it means the resources in a single batch of subscriptions exceed the 16 MB limit.
+Azure Resource Graph enforces a 16-MB response payload limit per query. FinOps toolkit reports automatically paginate queries in batches of subscriptions to stay within this limit, so most environments shouldn't encounter this error. The base batch size is 100 subscriptions (set by the `ftk_ARGBatchSize` function), but some queries multiply this value for tables that return less data per resource, so the effective batch size varies by table. If you still see this error, it means the resources in a single batch of subscriptions exceed the 16-MB limit.
 
 **Mitigation**: Try the following options in order:
 
 ### Option 1: Reduce the batch size
 
-Reduce the base number of subscriptions queried in each batch (some tables multiply this value, so the effective batch size for those tables will still be smaller, but proportionally reduced):
+Reduce the base number of subscriptions queried in each batch. Some tables multiply this value, so the effective batch size for those tables is smaller but proportionally reduced:
 
 1. Open Power BI Desktop and select **Transform data** from the ribbon.
 2. In the **Queries** pane on the left, expand the **Functions** folder.
 3. Select the **ftk_ARGBatchSize** function.
-4. Change the return value from `100` to a smaller number (e.g., `20` or `10`).
+4. Change the return value from `100` to a smaller number, such as `20` or `10`.
 5. Select **Close & Apply** to save changes.
 
 ### Option 2: Filter by resource group or tags
@@ -856,7 +856,7 @@ Add a filter clause to the failing query to reduce the number of resources retur
 
 1. Open Power BI Desktop and select **Transform data** from the ribbon.
 2. In the **Queries** pane on the left, expand the **Resource Graph** folder.
-3. Select the query that's failing (e.g., **NetworkSecurityGroups**, **Resources**).
+3. Select the query that's failing, such as **NetworkSecurityGroups** or **Resources**.
 4. In the query editor, find the `query = "` section in the formula bar.
 5. Add a filter clause after the `| where type` line and before any `| extend` clauses. For example:
 
@@ -886,7 +886,7 @@ If a specific query consistently fails and isn't critical to your needs:
 
 1. In Power Query Editor, right-click the failing query in the **Queries** pane.
 2. Uncheck **Enable load** to prevent the query from loading data.
-3. The query will remain in the report but won't execute during refresh.
+3. The query remains in the report but doesn't execute during refresh.
 
 For more information about Azure Resource Graph limits, see [Working with large Azure resource data sets](/azure/governance/resource-graph/concepts/work-with-data).
 
@@ -1023,7 +1023,7 @@ Open the subscription in the Azure portal, then select **Settings** > **Resource
 
 <br>
 
-## The sku {SkuName} is not supported in {region}
+## The SKU {SkuName} isn't supported in {region}
 
 <sup>Severity: Critical</sup>
 
