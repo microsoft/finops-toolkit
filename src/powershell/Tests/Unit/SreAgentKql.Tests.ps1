@@ -60,4 +60,22 @@ Describe 'SRE Agent KQL enrichment' {
         $projection | Should -Match '(?m)^\s*x_CommitmentDiscountScope = '
         $projection | Should -Match '(?m)^\s*x_LookbackPeriodLabel = .*x_LookbackPeriodDuration'
     }
+
+    It 'Counts each nonempty resource ID once and retains all charges' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'top-resource-types-by-cost' }).spec.query
+        $query | Should -Match 'ResourceCost = sum\(EffectiveCost\) by BillingCurrency, ResourceType, ResourceId'
+        $query | Should -Match 'ResourceCount = countif\(isnotempty\(ResourceId\)\), EffectiveCost = sum\(ResourceCost\)'
+        $query | Should -Not -Match '\| where isnotempty\(ResourceId\)'
+    }
+
+    It 'Ranks resource groups by full ARM ID in <Name>' -ForEach @(
+        @{ Name = 'top-resource-groups-by-cost'; Month = '' }
+        @{ Name = 'quarterly-cost-by-resource-group'; Month = ', x_ChargeMonth' }
+    ) {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq $Name }).spec.query
+        $query | Should -Match '\| where isnotempty\(x_ResourceGroupName\)'
+        $query | Should -Match 'ResourceGroupId = extract\(.*?/subscriptions/.*?/resourcegroups/.*?tolower\(ResourceId\)'
+        $query | Should -Match '\| where isnotempty\(ResourceGroupId\)'
+        $query | Should -Match "(?m)^\| summarize .* by BillingCurrency, ResourceGroupId$Month$"
+    }
 }
