@@ -4,7 +4,7 @@ description: Learn about what the fundamental building blocks of the FinOps Fram
 author: flanakin
 ms.author: micflan
 ms.date: 06/21/2026
-ms.topic: conceptual
+ms.topic: article
 ms.service: finops
 ms.subservice: finops-learning-resources
 ms.reviewer: kedelaro
