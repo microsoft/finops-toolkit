@@ -42,4 +42,22 @@ Describe 'SRE Agent KQL enrichment' {
             $script:leftOuterPattern.Matches($query[0].spec.query).Count | Should -BeGreaterThan 0 -Because "the exception for $name must not be stale"
         }
     }
+
+    It 'Keeps subscription, scope, and lookback in the reservation snapshot key' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
+        $snapshot = [regex]::Match($query, '(?m)^\| summarize arg_max\(x_RecommendationDate, \*\) by (?<keys>[^\r\n]+)')
+        $snapshot.Success | Should -BeTrue
+        foreach ($key in 'SubAccountId', 'x_CommitmentDiscountScope', 'x_LookbackPeriodDuration') {
+            $snapshot.Groups['keys'].Value | Should -Match "\b$key\b" -Because 'distinct reservation opportunities must not collapse into one snapshot'
+        }
+        $query | Should -Match '\| extend x_LookbackPeriodDuration = tostring\(x_RecommendationDetails.LookbackPeriodDuration\)'
+    }
+
+    It 'Identifies the subscription and recommendation variants in reservation results' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
+        $projection = [regex]::Match($query, '(?s)\| project\n(?<columns>.*?)\n\| top').Groups['columns'].Value
+        $projection | Should -Match '(?m)^\s*SubAccountId = tostring\(SubAccountId\)'
+        $projection | Should -Match '(?m)^\s*x_CommitmentDiscountScope = '
+        $projection | Should -Match '(?m)^\s*x_LookbackPeriodLabel = .*x_LookbackPeriodDuration'
+    }
 }
