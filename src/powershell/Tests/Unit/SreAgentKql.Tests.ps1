@@ -99,6 +99,17 @@ Describe 'SRE Agent KQL enrichment' {
         $query | Should -Not -Match 'coalesce\(totalSavingsOpportunity, 0\.0\)'
     }
 
+    It 'Keeps COIN unavailable when reservation savings have no comparable reporting period' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $guard = "toscalar(latestRecommendations | count) > 0"
+        $query | Should -Match ([regex]::Escape($guard))
+        $query.IndexOf($guard) | Should -BeGreaterThan $query.IndexOf('countif(isnull(x_EffectiveCostSavings))')
+        $query.IndexOf($guard) | Should -BeLessThan $query.IndexOf('let totalSavingsOpportunity')
+        $query | Should -Match 'Reservation savings are not normalized to the reporting period; COIN is unavailable\.'
+        $query | Should -Match 'TotalSavingsOpportunity = iff\(isnotempty\(recommendationIssue\), real\(null\),'
+        $query | Should -Match 'RawCOINScore = iff\(isnotempty\(recommendationIssue\), real\(null\),'
+    }
+
     It 'Ranks resource groups by full ARM ID in <Name>' -ForEach @(
         @{ Name = 'top-resource-groups-by-cost'; Month = '' }
         @{ Name = 'quarterly-cost-by-resource-group'; Month = ', x_ChargeMonth' }
