@@ -14,6 +14,8 @@ configuration:
       - description: When a PR is opened against features/wacoascripts, assign reviewers
         if:
           - payloadType: Pull_Request
+          - isAction:
+              action: Opened
           - targetsBranch:
               branch: features/wacoascripts
         then:
@@ -45,6 +47,8 @@ configuration:
       - description: When a PR is opened, add reviewers and labels based on file paths
         if:
           - payloadType: Pull_Request
+          - isAction:
+              action: Opened
           - not:
               targetsBranch:
                 branch: main
