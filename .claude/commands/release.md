@@ -152,7 +152,7 @@ If it fails, show the error and ask whether to investigate or skip.
 
 Power BI packaging reports its own state and saves demo reports with Power BI Desktop, which only runs on Windows.
 
-Package from the release prep branch. Don't wait for the merge to main: the checklist merges to main after the Azure Quickstart Templates review, which can take days. The prep PR stays open until the release is published, so late changes go there. After packaging, commit and push the generated `docs/deploy` files to the prep branch.
+Package from the release prep branch. Don't wait for the merge to main: the checklist merges to main after the Azure Quickstart Templates review, which can take days. The prep PR stays open and unmerged until every other milestone PR is in `dev` and the release is ready to publish, so late changes go there. Never ask the user to merge it earlier, and never treat it as a blocker for packaging. After packaging, commit and push the generated `docs/deploy` files to the prep branch.
 
 Package everything, not only the toolkit zips, and delete `release/` first so no files from an earlier release are left behind. Create the draft GitHub release as soon as `Package-Toolkit` finishes (see "Draft the GitHub release" below) so the files are ready while the rest of the checklist closes.
 
@@ -200,7 +200,7 @@ Don't publish the draft. Publishing creates the tag and is done from the checkli
 
 ### Open the release PR
 
-The **Release PR** workflow opens the release PR from `bot/release-v{N}` into `main`. Don't open the PR yourself, and don't merge it. The workflow runs from `dev`, so the prep branch must be merged into `dev` first. If it isn't, tell the user and skip this step.
+The **Release PR** workflow opens the release PR from `bot/release-v{N}` into `main`. Don't open the PR yourself, and don't merge it. The workflow runs from `dev`, so the prep PR must be merged into `dev` first. That merge is the last one before publishing: it happens only after every other milestone PR is in `dev` and packaging is done. If it isn't merged yet, tell the user the prep PR is the remaining merge and skip this step.
 
 1. Trigger the workflow:
 
