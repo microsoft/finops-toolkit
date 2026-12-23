@@ -380,7 +380,6 @@ source "$installer" sub rg test extras.json
                 subagents       = @()
                 toolOverrides   = @()
             }
-            if ($Scenario -eq 'upgrade') { $extras.connectorV2 = $recipe.connectorV2 }
             if ($Uri -eq $fabric) {
                 $extras.tools = @($recipe.tools | Where-Object { $_.metadata.name -eq 'data-freshness-check' })
             }
@@ -388,6 +387,12 @@ source "$installer" sub rg test extras.json
             $log = & $bash -eu -c ($fixture.Replace("`r`n", "`n")) test $dir "$root/bicep/apply-extras.sh" $Mode $Uri $Scenario 2>&1
             @{ Code = $LASTEXITCODE; Log = $log -join "`n"; Dir = $dir }
         }
+    }
+
+    It 'Leaves Teams setup to the operator in <_>' -ForEach @('hub', 'native') {
+        $recipe = Get-Content "$root/extras-$_.json" -Raw | ConvertFrom-Json -Depth 100
+        $recipe.PSObject.Properties.Name | Should -Not -Contain 'connectorV2'
+        $recipe.connectors.properties.dataConnectorType | Should -Not -Contain 'Teams'
     }
 
     It 'Bootstraps Native with paused schedules and approval required for writes' {
