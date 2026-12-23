@@ -1,0 +1,1822 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "8265273458115462577"
+    }
+  },
+  "parameters": {
+    "agentName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 32,
+      "metadata": {
+        "description": "Required. Agent name (3 to 32 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit)."
+      }
+    },
+    "costSourceMode": {
+      "type": "string",
+      "allowedValues": [
+        "Native",
+        "Hub"
+      ],
+      "metadata": {
+        "description": "Required. Cost data source profile. Native uses Microsoft Cost Management; Hub uses an existing FinOps hub."
+      }
+    },
+    "finopsHubClusterUri": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Conditional. Required when costSourceMode=Hub. Azure Data Explorer database URI ending in /Hub or the Microsoft Fabric Hub database MCP Server URI."
+      }
+    },
+    "finopsHubResourceGroupName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Conditional. Required only for Azure Data Explorer. Resource group that contains the FinOps hub cluster."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "eastus2",
+      "metadata": {
+        "description": "Optional. Region available to the target subscription for Azure SRE Agent. Default = eastus2. See https://learn.microsoft.com/azure/sre-agent/supported-regions"
+      }
+    },
+    "targetResourceGroups": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional. Resource groups the agent can read. The template does not grant write access to these groups."
+      }
+    },
+    "accessLevel": {
+      "type": "string",
+      "defaultValue": "Low",
+      "allowedValues": [
+        "High",
+        "Low"
+      ],
+      "metadata": {
+        "description": "Optional. Low restricts agent capabilities. High permits actions if an administrator has independently granted the required Azure permissions."
+      }
+    },
+    "actionMode": {
+      "type": "string",
+      "defaultValue": "Review",
+      "allowedValues": [
+        "Review",
+        "Autonomous"
+      ],
+      "metadata": {
+        "description": "Optional. Review = human approval before actions. Autonomous = agent acts independently."
+      }
+    },
+    "upgradeChannel": {
+      "type": "string",
+      "defaultValue": "Preview",
+      "allowedValues": [
+        "Stable",
+        "Preview"
+      ],
+      "metadata": {
+        "description": "Optional. Upgrade channel for the agent runtime."
+      }
+    },
+    "defaultModelProvider": {
+      "type": "string",
+      "defaultValue": "MicrosoftFoundry",
+      "metadata": {
+        "description": "Optional. Default LLM provider (MicrosoftFoundry, Anthropic)."
+      }
+    },
+    "defaultModelName": {
+      "type": "string",
+      "defaultValue": "Automatic",
+      "metadata": {
+        "description": "Optional. Default LLM model name."
+      }
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Optional. Tags to apply to all resources created by this deployment that support tags."
+      }
+    },
+    "tagsByResource": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Optional. Tags to apply by Azure resource type. These tags override matching tags for all resources."
+      }
+    },
+    "existingManagedIdentityId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional. Resource ID of an existing UAMI. Configure its target resource group and deployment group permissions separately."
+      }
+    },
+    "skipRoleAssignments": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Optional. Skip deployer and runtime role assignments and Hub database grants when access is preconfigured. The setup identity still needs its deployment-time roles."
+      }
+    },
+    "existingAgentAppInsightsId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one."
+      }
+    },
+    "vnetSubnetId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional. Full ARM resource ID of a delegated subnet for VNet integration."
+      }
+    },
+    "egressMode": {
+      "type": "string",
+      "defaultValue": "Unrestricted",
+      "metadata": {
+        "description": "Optional. Sandbox egress mode: Unrestricted (default), Limited, or AzureVNet."
+      }
+    },
+    "allowedHosts": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional. Additional hosts the sandbox may reach."
+      }
+    },
+    "allowedRegistries": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional. Registry catalog IDs (pypi, npmjs, nuget-org) to allow."
+      }
+    },
+    "allowedCodeRepositories": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional. Code-repo providers (Github, AzureDevOps) to allow."
+      }
+    },
+    "allowHttpMcpServerNetworkAccess": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Optional. Allow remote HTTP MCP server endpoints in sandbox egress."
+      }
+    },
+    "enableAppInsightsConnector": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Optional. Enable an Application Insights connector. Requires appInsightsResourceId + appInsightsAppId."
+      }
+    },
+    "appInsightsResourceId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Conditional. Required when enableAppInsightsConnector=true. Full Azure resource ID of the App Insights component."
+      }
+    },
+    "appInsightsAppId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Conditional. Required when enableAppInsightsConnector=true. App Insights Application ID (GUID from the Overview blade)."
+      }
+    },
+    "enableLogAnalyticsConnector": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Optional. Enable a Log Analytics connector. Requires lawResourceId."
+      }
+    },
+    "lawResourceId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Conditional. Required when enableLogAnalyticsConnector=true. Full Azure resource ID of the LAW workspace."
+      }
+    },
+    "enableAzureMonitorConnector": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Optional. Enable an Azure Monitor connector that reads alerts at the subscription level."
+      }
+    },
+    "azureMonitorLookbackDays": {
+      "type": "int",
+      "defaultValue": 7,
+      "metadata": {
+        "description": "Optional. Lookback window in days for the Azure Monitor connector."
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, teams, outlook, servicenow, pagerduty, grafana) or to override a toggle-generated entry."
+      }
+    },
+    "enableDefaultTelemetry": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Optional. Enable telemetry to track anonymous module usage trends, monitor for bugs, and improve future releases."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": {
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-940a57c4ad931e7436f8b8f2f7d215df1808e49f390718a8da3e4faa6bc31598.zip",
+      "sha256": "940a57c4ad931e7436f8b8f2f7d215df1808e49f390718a8da3e4faa6bc31598"
+    },
+    "subscriptionId": "[subscription().subscriptionId]",
+    "agentResourceGroupName": "[resourceGroup().name]",
+    "fabricPrefix": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/",
+    "useFabric": "[startsWith(parameters('finopsHubClusterUri'), variables('fabricPrefix'))]",
+    "hubResourceGroupName": "[if(and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), or(empty(parameters('finopsHubResourceGroupName')), equals(toLower(parameters('finopsHubResourceGroupName')), toLower(variables('agentResourceGroupName'))))), fail('For Azure Data Explorer, specify a FinOps hub resource group different from the agent resource group.'), parameters('finopsHubResourceGroupName'))]",
+    "hubUriParts": "[split(toLower(parameters('finopsHubClusterUri')), '/')]",
+    "hubHostParts": "[split(coalesce(tryGet(variables('hubUriParts'), 2), ''), '.')]",
+    "hubClusterName": "[variables('hubHostParts')[0]]",
+    "hubClusterRegion": "[coalesce(tryGet(variables('hubHostParts'), 1), '')]",
+    "hubDnsCharacters": "abcdefghijklmnopqrstuvwxyz0123456789-",
+    "hubDnsLabels": "[format('{0}{1}', variables('hubClusterName'), variables('hubClusterRegion'))]",
+    "validHubDns": "[empty(filter(range(0, length(variables('hubDnsLabels'))), lambda('i', not(contains(variables('hubDnsCharacters'), substring(variables('hubDnsLabels'), lambdaVariables('i'), 1))))))]",
+    "expectedHubUri": "[format('https://{0}.{1}.kusto.windows.net/Hub', variables('hubClusterName'), variables('hubClusterRegion'))]",
+    "workspaceId": "[coalesce(tryGet(variables('hubUriParts'), 7), '')]",
+    "itemId": "[coalesce(tryGet(variables('hubUriParts'), 9), '')]",
+    "validFabricIds": "[empty(filter(createArray(variables('workspaceId'), variables('itemId')), lambda('id', or(not(equals(length(lambdaVariables('id')), 36)), not(empty(filter(range(0, length(lambdaVariables('id'))), lambda('i', not(contains(if(contains(createArray(8, 13, 18, 23), lambdaVariables('i')), '-', '0123456789abcdef'), substring(lambdaVariables('id'), lambdaVariables('i'), 1)))))))))))]",
+    "fabricUri": "[format('{0}{1}/items/{2}/kqlEndpoint', variables('fabricPrefix'), variables('workspaceId'), variables('itemId'))]",
+    "hubUri": "[if(not(equals(parameters('costSourceMode'), 'Hub')), '', if(variables('useFabric'), if(and(variables('validFabricIds'), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('fabricUri')))), variables('fabricUri'), fail('Enter the MCP Server URI for the Hub KQL database in Microsoft Fabric.')), if(and(and(and(and(not(empty(variables('hubResourceGroupName'))), not(empty(variables('hubClusterName')))), not(empty(variables('hubClusterRegion')))), variables('validHubDns')), equals(toLower(parameters('finopsHubClusterUri')), toLower(variables('expectedHubUri')))), variables('expectedHubUri'), fail('Enter the Azure Data Explorer URI ending in /Hub or the Fabric MCP Server URI.'))))]",
+    "validatedConnectors": "[if(empty(filter(parameters('connectors'), lambda('connector', contains(createArray('finops-hub-kusto', 'finops-hub-fabric'), toLower(lambdaVariables('connector').name))))), parameters('connectors'), fail('The Hub profile manages finops-hub-kusto and finops-hub-fabric. Use the built-in Hub inputs instead.'))]",
+    "suffix": "[uniqueString(variables('subscriptionId'), variables('agentResourceGroupName'), parameters('agentName'))]",
+    "telemetryId": "00f120b5-2007-6120-0000-52ea6e170000",
+    "finOpsToolkitVersion": "16.0-dev",
+    "recipe": "[variables('$fxv#0')]",
+    "toolkitTags": {
+      "ftk-tool": "FinOps agent for Azure SRE Agent",
+      "ftk-version": "[variables('finOpsToolkitVersion')]"
+    },
+    "tagsByType": "[toObject(createArray('Microsoft.App/agents', 'Microsoft.OperationalInsights/workspaces', 'Microsoft.Insights/components', 'Microsoft.ManagedIdentity/userAssignedIdentities', 'Microsoft.Resources/deploymentScripts'), lambda('resourceType', lambdaVariables('resourceType')), lambda('resourceType', union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), lambdaVariables('resourceType')), createObject()), variables('toolkitTags'))))]",
+    "applyTags": {
+      "identity": "[variables('tagsByType')['Microsoft.ManagedIdentity/userAssignedIdentities']]",
+      "script": "[variables('tagsByType')['Microsoft.Resources/deploymentScripts']]"
+    }
+  },
+  "resources": [
+    {
+      "condition": "[parameters('enableDefaultTelemetry')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[format('pid-{0}-{1}', variables('telemetryId'), uniqueString(deployment().name, parameters('location')))]",
+      "properties": {
+        "mode": "Incremental",
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "FinOps toolkit",
+              "version": "16.0-dev"
+            }
+          },
+          "resources": []
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('core-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "accessLevel": {
+            "value": "[parameters('accessLevel')]"
+          },
+          "actionMode": {
+            "value": "[parameters('actionMode')]"
+          },
+          "targetResourceGroups": {
+            "value": "[parameters('targetResourceGroups')]"
+          },
+          "subscriptionId": {
+            "value": "[variables('subscriptionId')]"
+          },
+          "upgradeChannel": {
+            "value": "[parameters('upgradeChannel')]"
+          },
+          "defaultModelProvider": {
+            "value": "[parameters('defaultModelProvider')]"
+          },
+          "defaultModelName": {
+            "value": "[parameters('defaultModelName')]"
+          },
+          "tags": {
+            "value": {
+              "agent": "[variables('tagsByType')['Microsoft.App/agents']]",
+              "workspace": "[variables('tagsByType')['Microsoft.OperationalInsights/workspaces']]",
+              "appInsights": "[variables('tagsByType')['Microsoft.Insights/components']]",
+              "identity": "[variables('applyTags').identity]"
+            }
+          },
+          "existingManagedIdentityId": {
+            "value": "[parameters('existingManagedIdentityId')]"
+          },
+          "existingAgentAppInsightsId": {
+            "value": "[parameters('existingAgentAppInsightsId')]"
+          },
+          "skipRoleAssignments": {
+            "value": "[parameters('skipRoleAssignments')]"
+          },
+          "vnetSubnetId": {
+            "value": "[parameters('vnetSubnetId')]"
+          },
+          "egressMode": {
+            "value": "[parameters('egressMode')]"
+          },
+          "allowedHosts": {
+            "value": "[parameters('allowedHosts')]"
+          },
+          "allowedRegistries": {
+            "value": "[parameters('allowedRegistries')]"
+          },
+          "allowedCodeRepositories": {
+            "value": "[parameters('allowedCodeRepositories')]"
+          },
+          "allowHttpMcpServerNetworkAccess": {
+            "value": "[parameters('allowHttpMcpServerNetworkAccess')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "8981029741210190920"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "suffix": {
+              "type": "string"
+            },
+            "accessLevel": {
+              "type": "string",
+              "allowedValues": [
+                "High",
+                "Low"
+              ]
+            },
+            "actionMode": {
+              "type": "string",
+              "defaultValue": "Review",
+              "allowedValues": [
+                "Review",
+                "Autonomous"
+              ]
+            },
+            "targetResourceGroups": {
+              "type": "array"
+            },
+            "subscriptionId": {
+              "type": "string"
+            },
+            "upgradeChannel": {
+              "type": "string",
+              "defaultValue": "Preview",
+              "allowedValues": [
+                "Stable",
+                "Preview"
+              ]
+            },
+            "defaultModelProvider": {
+              "type": "string",
+              "defaultValue": "MicrosoftFoundry"
+            },
+            "defaultModelName": {
+              "type": "string",
+              "defaultValue": "Automatic"
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "agent": {
+                  "type": "object"
+                },
+                "workspace": {
+                  "type": "object"
+                },
+                "appInsights": {
+                  "type": "object"
+                },
+                "identity": {
+                  "type": "object"
+                }
+              }
+            },
+            "existingManagedIdentityId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional. Resource ID of an existing User-Assigned Managed Identity with preconfigured permissions."
+              }
+            },
+            "existingAgentAppInsightsId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional. Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one."
+              }
+            },
+            "skipRoleAssignments": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Skip Azure role assignments for the deployer and runtime identities when access is already configured."
+              }
+            },
+            "vnetSubnetId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional. Full ARM resource ID of a delegated subnet (Microsoft.App/environments) for VNet integration. Leave empty for no VNet."
+              }
+            },
+            "egressMode": {
+              "type": "string",
+              "defaultValue": "Unrestricted",
+              "allowedValues": [
+                "Unrestricted",
+                "Limited",
+                "AzureVNet"
+              ],
+              "metadata": {
+                "description": "Optional. Sandbox egress mode: Unrestricted (default), Limited, or AzureVNet."
+              }
+            },
+            "allowedHosts": {
+              "type": "array",
+              "defaultValue": [],
+              "metadata": {
+                "description": "Optional. Additional hosts the sandbox may reach (e.g. *.contoso.com). Only used in Limited/AzureVNet modes."
+              }
+            },
+            "allowedRegistries": {
+              "type": "array",
+              "defaultValue": [],
+              "metadata": {
+                "description": "Optional. Registry catalog IDs (pypi, npmjs, nuget-org) whose hosts are allowed. Only used in Limited/AzureVNet modes."
+              }
+            },
+            "allowedCodeRepositories": {
+              "type": "array",
+              "defaultValue": [],
+              "metadata": {
+                "description": "Optional. Code-repo providers (Github, AzureDevOps) whose hosts are allowed. Only used in Limited/AzureVNet modes."
+              }
+            },
+            "allowHttpMcpServerNetworkAccess": {
+              "type": "bool",
+              "defaultValue": true,
+              "metadata": {
+                "description": "Optional. Allow remote HTTP MCP server endpoints in sandbox egress."
+              }
+            }
+          },
+          "variables": {
+            "effectiveIdentityId": "[if(empty(parameters('existingManagedIdentityId')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))), parameters('existingManagedIdentityId'))]"
+          },
+          "resources": {
+            "law": {
+              "type": "Microsoft.OperationalInsights/workspaces",
+              "apiVersion": "2023-09-01",
+              "name": "[format('law-{0}', parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').workspace]",
+              "properties": {
+                "sku": {
+                  "name": "PerGB2018"
+                },
+                "retentionInDays": 30
+              }
+            },
+            "appInsights": {
+              "condition": "[empty(parameters('existingAgentAppInsightsId'))]",
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "name": "[format('ai-{0}', parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').appInsights]",
+              "kind": "web",
+              "properties": {
+                "Application_Type": "web",
+                "Request_Source": "SreAgent",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-{0}', parameters('suffix')))]"
+              },
+              "dependsOn": [
+                "law"
+              ]
+            },
+            "existingAppInsights": {
+              "condition": "[not(empty(parameters('existingAgentAppInsightsId')))]",
+              "existing": true,
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "subscriptionId": "[split(parameters('existingAgentAppInsightsId'), '/')[2]]",
+              "resourceGroup": "[split(parameters('existingAgentAppInsightsId'), '/')[4]]",
+              "name": "[last(split(parameters('existingAgentAppInsightsId'), '/'))]"
+            },
+            "identity": {
+              "condition": "[empty(parameters('existingManagedIdentityId'))]",
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2024-11-30",
+              "name": "[format('{0}-id-{1}', parameters('agentName'), parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]",
+              "properties": {
+                "isolationScope": "Regional"
+              }
+            },
+            "existingIdentity": {
+              "condition": "[not(empty(parameters('existingManagedIdentityId')))]",
+              "existing": true,
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2024-11-30",
+              "subscriptionId": "[split(parameters('existingManagedIdentityId'), '/')[2]]",
+              "resourceGroup": "[split(parameters('existingManagedIdentityId'), '/')[4]]",
+              "name": "[last(split(parameters('existingManagedIdentityId'), '/'))]"
+            },
+            "monitoringReader": {
+              "condition": "[and(not(parameters('skipRoleAssignments')), empty(parameters('existingManagedIdentityId')))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(resourceGroup().id, variables('effectiveIdentityId'), '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
+              "properties": {
+                "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
+                "principalId": "[if(empty(parameters('existingManagedIdentityId')), reference('identity').principalId, reference('existingIdentity').principalId)]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "existingIdentity",
+                "identity"
+              ]
+            },
+            "sreAgent": {
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').agent]",
+              "identity": {
+                "type": "SystemAssigned, UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', variables('effectiveIdentityId'))]": {}
+                }
+              },
+              "properties": {
+                "knowledgeGraphConfiguration": {
+                  "copy": [
+                    {
+                      "name": "managedResources",
+                      "count": "[length(parameters('targetResourceGroups'))]",
+                      "input": "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('targetResourceGroups')[copyIndex('managedResources')])]"
+                    }
+                  ],
+                  "identity": "[variables('effectiveIdentityId')]"
+                },
+                "actionConfiguration": {
+                  "accessLevel": "[parameters('accessLevel')]",
+                  "identity": "[variables('effectiveIdentityId')]",
+                  "mode": "[parameters('actionMode')]"
+                },
+                "logConfiguration": {
+                  "applicationInsightsConfiguration": {
+                    "appId": "[if(empty(parameters('existingAgentAppInsightsId')), reference('appInsights').AppId, reference('existingAppInsights').AppId)]",
+                    "connectionString": "[if(empty(parameters('existingAgentAppInsightsId')), reference('appInsights').ConnectionString, reference('existingAppInsights').ConnectionString)]"
+                  }
+                },
+                "upgradeChannel": "[parameters('upgradeChannel')]",
+                "defaultModel": {
+                  "provider": "[parameters('defaultModelProvider')]",
+                  "name": "[parameters('defaultModelName')]"
+                },
+                "vnetConfiguration": "[if(not(empty(parameters('vnetSubnetId'))), createObject('subnetResourceId', parameters('vnetSubnetId')), null())]",
+                "sandboxConfiguration": "[if(not(equals(parameters('egressMode'), 'Unrestricted')), createObject('egress', createObject('mode', parameters('egressMode'), 'allowedHosts', parameters('allowedHosts'), 'allowedRegistries', parameters('allowedRegistries'), 'allowedCodeRepositories', parameters('allowedCodeRepositories'), 'allowHttpMcpServerNetworkAccess', parameters('allowHttpMcpServerNetworkAccess'))), null())]"
+              },
+              "dependsOn": [
+                "appInsights",
+                "existingAppInsights",
+                "identity",
+                "monitoringReader",
+                "targetRbac"
+              ]
+            },
+            "adminRole": {
+              "condition": "[not(parameters('skipRoleAssignments'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), deployer().objectId, 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
+              "properties": {
+                "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
+                "principalId": "[deployer().objectId]"
+              },
+              "dependsOn": [
+                "sreAgent"
+              ]
+            },
+            "targetRbac": {
+              "copy": {
+                "name": "targetRbac",
+                "count": "[length(parameters('targetResourceGroups'))]"
+              },
+              "condition": "[and(not(parameters('skipRoleAssignments')), empty(parameters('existingManagedIdentityId')))]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2025-04-01",
+              "name": "[format('rbac-{0}-{1}', copyIndex(), uniqueString(deployment().name))]",
+              "subscriptionId": "[parameters('subscriptionId')]",
+              "resourceGroup": "[parameters('targetResourceGroups')[copyIndex()]]",
+              "properties": {
+                "expressionEvaluationOptions": {
+                  "scope": "inner"
+                },
+                "mode": "Incremental",
+                "parameters": {
+                  "principalId": "[if(empty(parameters('existingManagedIdentityId')), createObject('value', reference('identity').principalId), createObject('value', reference('existingIdentity').principalId))]"
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "metadata": {
+                    "_generator": {
+                      "name": "bicep",
+                      "version": "0.49.2.45890",
+                      "templateHash": "15853296688431842063"
+                    }
+                  },
+                  "parameters": {
+                    "principalId": {
+                      "type": "string"
+                    }
+                  },
+                  "resources": [
+                    {
+                      "type": "Microsoft.Authorization/roleAssignments",
+                      "apiVersion": "2022-04-01",
+                      "name": "[guid(resourceGroup().id, parameters('principalId'), 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                      "properties": {
+                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                        "principalId": "[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
+                      }
+                    },
+                    {
+                      "type": "Microsoft.Authorization/roleAssignments",
+                      "apiVersion": "2022-04-01",
+                      "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                      "properties": {
+                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                        "principalId": "[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
+                      }
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "existingIdentity",
+                "identity"
+              ]
+            },
+            "targetRbacSystemMi": {
+              "copy": {
+                "name": "targetRbacSystemMi",
+                "count": "[length(parameters('targetResourceGroups'))]"
+              },
+              "condition": "[not(parameters('skipRoleAssignments'))]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2025-04-01",
+              "name": "[format('rbac-smi-{0}-{1}', copyIndex(), uniqueString(deployment().name))]",
+              "subscriptionId": "[parameters('subscriptionId')]",
+              "resourceGroup": "[parameters('targetResourceGroups')[copyIndex()]]",
+              "properties": {
+                "expressionEvaluationOptions": {
+                  "scope": "inner"
+                },
+                "mode": "Incremental",
+                "parameters": {
+                  "principalId": {
+                    "value": "[reference('sreAgent', '2026-07-01', 'full').identity.principalId]"
+                  }
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "metadata": {
+                    "_generator": {
+                      "name": "bicep",
+                      "version": "0.49.2.45890",
+                      "templateHash": "15853296688431842063"
+                    }
+                  },
+                  "parameters": {
+                    "principalId": {
+                      "type": "string"
+                    }
+                  },
+                  "resources": [
+                    {
+                      "type": "Microsoft.Authorization/roleAssignments",
+                      "apiVersion": "2022-04-01",
+                      "name": "[guid(resourceGroup().id, parameters('principalId'), 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                      "properties": {
+                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                        "principalId": "[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
+                      }
+                    },
+                    {
+                      "type": "Microsoft.Authorization/roleAssignments",
+                      "apiVersion": "2022-04-01",
+                      "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                      "properties": {
+                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                        "principalId": "[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
+                      }
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "sreAgent"
+              ]
+            }
+          },
+          "outputs": {
+            "agentId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
+            },
+            "agentPrincipalId": {
+              "type": "string",
+              "value": "[reference('sreAgent', '2026-07-01', 'full').identity.principalId]"
+            },
+            "agentDataPlaneUrl": {
+              "type": "string",
+              "value": "[reference('sreAgent').agentEndpoint]"
+            },
+            "managedIdentityId": {
+              "type": "string",
+              "value": "[variables('effectiveIdentityId')]"
+            },
+            "lawId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-{0}', parameters('suffix')))]"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('ext-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "connectors": {
+            "value": "[variables('validatedConnectors')]"
+          },
+          "enableAppInsightsConnector": {
+            "value": "[parameters('enableAppInsightsConnector')]"
+          },
+          "appInsightsResourceId": {
+            "value": "[parameters('appInsightsResourceId')]"
+          },
+          "appInsightsAppId": {
+            "value": "[parameters('appInsightsAppId')]"
+          },
+          "enableLogAnalyticsConnector": {
+            "value": "[parameters('enableLogAnalyticsConnector')]"
+          },
+          "lawResourceId": {
+            "value": "[parameters('lawResourceId')]"
+          },
+          "enableAzureMonitorConnector": {
+            "value": "[parameters('enableAzureMonitorConnector')]"
+          },
+          "azureMonitorLookbackDays": {
+            "value": "[parameters('azureMonitorLookbackDays')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "10132733934845103821"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string"
+            },
+            "connectors": {
+              "type": "array",
+              "defaultValue": []
+            },
+            "enableAppInsightsConnector": {
+              "type": "bool",
+              "defaultValue": false
+            },
+            "appInsightsResourceId": {
+              "type": "string",
+              "defaultValue": ""
+            },
+            "appInsightsAppId": {
+              "type": "string",
+              "defaultValue": ""
+            },
+            "enableLogAnalyticsConnector": {
+              "type": "bool",
+              "defaultValue": false
+            },
+            "lawResourceId": {
+              "type": "string",
+              "defaultValue": ""
+            },
+            "enableAzureMonitorConnector": {
+              "type": "bool",
+              "defaultValue": false
+            },
+            "azureMonitorLookbackDays": {
+              "type": "int",
+              "defaultValue": 7
+            }
+          },
+          "variables": {
+            "builtInConnectors": "[concat(if(parameters('enableAppInsightsConnector'), createArray(createObject('name', 'app-insights', 'properties', createObject('dataConnectorType', 'AppInsights', 'dataSource', parameters('appInsightsResourceId'), 'extendedProperties', createObject('armResourceId', parameters('appInsightsResourceId'), 'resource', createObject('name', if(empty(parameters('appInsightsResourceId')), '', last(split(parameters('appInsightsResourceId'), '/')))), 'appId', parameters('appInsightsAppId')), 'identity', 'system'))), createArray()), if(parameters('enableLogAnalyticsConnector'), createArray(createObject('name', 'log-analytics', 'properties', createObject('dataConnectorType', 'LogAnalytics', 'dataSource', parameters('lawResourceId'), 'extendedProperties', createObject('armResourceId', parameters('lawResourceId'), 'resource', createObject('name', if(empty(parameters('lawResourceId')), '', last(split(parameters('lawResourceId'), '/'))))), 'identity', 'system'))), createArray()), if(parameters('enableAzureMonitorConnector'), createArray(createObject('name', 'azure-monitor', 'properties', createObject('dataConnectorType', 'AzureMonitor', 'dataSource', subscription().id, 'extendedProperties', createObject('armResourceId', subscription().id, 'lookbackDays', parameters('azureMonitorLookbackDays')), 'identity', 'system'))), createArray()))]",
+            "callerConnectorNames": "[map(parameters('connectors'), lambda('connector', toLower(lambdaVariables('connector').name)))]",
+            "allConnectors": "[concat(filter(variables('builtInConnectors'), lambda('connector', not(contains(variables('callerConnectorNames'), toLower(lambdaVariables('connector').name))))), parameters('connectors'))]"
+          },
+          "resources": [
+            {
+              "copy": {
+                "name": "connectorRes",
+                "count": "[length(variables('allConnectors'))]",
+                "mode": "serial",
+                "batchSize": 1
+              },
+              "type": "Microsoft.App/agents/connectors",
+              "apiVersion": "2026-07-01",
+              "name": "[format('{0}/{1}', parameters('agentName'), variables('allConnectors')[copyIndex()].name)]",
+              "properties": "[variables('allConnectors')[copyIndex()].properties]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]"
+      ]
+    },
+    {
+      "condition": "[and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), not(parameters('skipRoleAssignments')))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('validate-hub-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
+          "recipeArchiveUri": {
+            "value": "[variables('recipe').uri]"
+          },
+          "recipeArchiveSha256": {
+            "value": "[variables('recipe').sha256]"
+          },
+          "costSourceMode": {
+            "value": "[parameters('costSourceMode')]"
+          },
+          "finopsHubClusterUri": {
+            "value": "[variables('hubUri')]"
+          },
+          "validateProfileOnly": {
+            "value": true
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "1849269562738561273"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Name of the agent to configure."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Region for the deployment script identity and container."
+              }
+            },
+            "suffix": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
+              }
+            },
+            "recipeArchiveUri": {
+              "type": "string",
+              "minLength": 9,
+              "metadata": {
+                "description": "Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh."
+              }
+            },
+            "recipeArchiveSha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "metadata": {
+                "description": "Required. SHA-256 of the release ZIP. The script stops when the download does not match."
+              }
+            },
+            "costSourceMode": {
+              "type": "string",
+              "allowedValues": [
+                "Native",
+                "Hub"
+              ],
+              "metadata": {
+                "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer database URI or Fabric MCP Server URI."
+              }
+            },
+            "validateProfileOnly": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Validate the installed profile without changing agent configuration."
+              }
+            },
+            "forceUpdateTag": {
+              "type": "string",
+              "defaultValue": "[utcNow()]",
+              "metadata": {
+                "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"$(printf '%s' \"$recipeArchiveSha256\" | tr '[:upper:]' '[:lower:]')  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"$(printf '%s' \"$costSourceMode\" | tr '[:upper:]' '[:lower:]')\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
+            "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
+            "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
+            "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
+          },
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
+            },
+            "agentAdministrator": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "agentContributor": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "script": {
+              "type": "Microsoft.Resources/deploymentScripts",
+              "apiVersion": "2023-08-01",
+              "name": "[if(parameters('validateProfileOnly'), format('{0}_validateProfile', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
+              "kind": "AzureCLI",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))))]": {}
+                }
+              },
+              "properties": {
+                "azCliVersion": "2.89.1",
+                "retentionInterval": "PT1H",
+                "timeout": "PT1H",
+                "cleanupPreference": "OnSuccess",
+                "scriptContent": "[variables('$fxv#0')]",
+                "forceUpdateTag": "[parameters('forceUpdateTag')]",
+                "environmentVariables": [
+                  {
+                    "name": "subscriptionId",
+                    "value": "[subscription().subscriptionId]"
+                  },
+                  {
+                    "name": "resourceGroupName",
+                    "value": "[resourceGroup().name]"
+                  },
+                  {
+                    "name": "agentName",
+                    "value": "[parameters('agentName')]"
+                  },
+                  {
+                    "name": "recipeArchiveUri",
+                    "value": "[variables('validatedRecipeArchiveUri')]"
+                  },
+                  {
+                    "name": "recipeArchiveSha256",
+                    "value": "[parameters('recipeArchiveSha256')]"
+                  },
+                  {
+                    "name": "costSourceMode",
+                    "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "validateProfileOnly",
+                    "value": "[if(parameters('validateProfileOnly'), 'true', 'false')]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
+              ]
+            }
+          },
+          "outputs": {
+            "applyIdentityId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+            },
+            "applyRoleAssignmentIds": {
+              "type": "array",
+              "value": [
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]"
+              ]
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]"
+      ]
+    },
+    {
+      "condition": "[and(and(equals(parameters('costSourceMode'), 'Hub'), not(variables('useFabric'))), not(parameters('skipRoleAssignments')))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('kusto-{0}', uniqueString(deployment().name))]",
+      "subscriptionId": "[variables('subscriptionId')]",
+      "resourceGroup": "[variables('hubResourceGroupName')]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "clusterName": {
+            "value": "[split(split(variables('hubUri'), '/')[2], '.')[0]]"
+          },
+          "principalId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "11609470057928900648"
+            }
+          },
+          "parameters": {
+            "clusterName": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Name of the FinOps hub Data Explorer cluster."
+              }
+            },
+            "principalId": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Object ID of the agent system-assigned identity."
+              }
+            },
+            "tenantId": {
+              "type": "string",
+              "defaultValue": "[tenant().tenantId]",
+              "metadata": {
+                "description": "Optional. Tenant ID of the identity. Default = current tenant."
+              }
+            }
+          },
+          "variables": {
+            "databaseNames": [
+              "Hub",
+              "Ingestion"
+            ]
+          },
+          "resources": [
+            {
+              "copy": {
+                "name": "viewer",
+                "count": "[length(variables('databaseNames'))]"
+              },
+              "type": "Microsoft.Kusto/clusters/databases/principalAssignments",
+              "apiVersion": "2023-08-15",
+              "name": "[format('{0}/{1}/{2}', parameters('clusterName'), variables('databaseNames')[copyIndex()], guid(resourceId('Microsoft.Kusto/clusters', parameters('clusterName')), variables('databaseNames')[copyIndex()], parameters('principalId'), 'Viewer'))]",
+              "properties": {
+                "principalId": "[parameters('principalId')]",
+                "principalType": "App",
+                "role": "Viewer",
+                "tenantId": "[parameters('tenantId')]"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('validate-hub-{0}', uniqueString(deployment().name)))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('costSourceMode'), 'Native')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('apply-native-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
+          "recipeArchiveUri": {
+            "value": "[variables('recipe').uri]"
+          },
+          "recipeArchiveSha256": {
+            "value": "[variables('recipe').sha256]"
+          },
+          "costSourceMode": {
+            "value": "[parameters('costSourceMode')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "1849269562738561273"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Name of the agent to configure."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Region for the deployment script identity and container."
+              }
+            },
+            "suffix": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
+              }
+            },
+            "recipeArchiveUri": {
+              "type": "string",
+              "minLength": 9,
+              "metadata": {
+                "description": "Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh."
+              }
+            },
+            "recipeArchiveSha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "metadata": {
+                "description": "Required. SHA-256 of the release ZIP. The script stops when the download does not match."
+              }
+            },
+            "costSourceMode": {
+              "type": "string",
+              "allowedValues": [
+                "Native",
+                "Hub"
+              ],
+              "metadata": {
+                "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer database URI or Fabric MCP Server URI."
+              }
+            },
+            "validateProfileOnly": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Validate the installed profile without changing agent configuration."
+              }
+            },
+            "forceUpdateTag": {
+              "type": "string",
+              "defaultValue": "[utcNow()]",
+              "metadata": {
+                "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"$(printf '%s' \"$recipeArchiveSha256\" | tr '[:upper:]' '[:lower:]')  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"$(printf '%s' \"$costSourceMode\" | tr '[:upper:]' '[:lower:]')\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
+            "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
+            "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
+            "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
+          },
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
+            },
+            "agentAdministrator": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "agentContributor": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "script": {
+              "type": "Microsoft.Resources/deploymentScripts",
+              "apiVersion": "2023-08-01",
+              "name": "[if(parameters('validateProfileOnly'), format('{0}_validateProfile', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
+              "kind": "AzureCLI",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))))]": {}
+                }
+              },
+              "properties": {
+                "azCliVersion": "2.89.1",
+                "retentionInterval": "PT1H",
+                "timeout": "PT1H",
+                "cleanupPreference": "OnSuccess",
+                "scriptContent": "[variables('$fxv#0')]",
+                "forceUpdateTag": "[parameters('forceUpdateTag')]",
+                "environmentVariables": [
+                  {
+                    "name": "subscriptionId",
+                    "value": "[subscription().subscriptionId]"
+                  },
+                  {
+                    "name": "resourceGroupName",
+                    "value": "[resourceGroup().name]"
+                  },
+                  {
+                    "name": "agentName",
+                    "value": "[parameters('agentName')]"
+                  },
+                  {
+                    "name": "recipeArchiveUri",
+                    "value": "[variables('validatedRecipeArchiveUri')]"
+                  },
+                  {
+                    "name": "recipeArchiveSha256",
+                    "value": "[parameters('recipeArchiveSha256')]"
+                  },
+                  {
+                    "name": "costSourceMode",
+                    "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "validateProfileOnly",
+                    "value": "[if(parameters('validateProfileOnly'), 'true', 'false')]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
+              ]
+            }
+          },
+          "outputs": {
+            "applyIdentityId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+            },
+            "applyRoleAssignmentIds": {
+              "type": "array",
+              "value": [
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]"
+              ]
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('costSourceMode'), 'Hub')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('apply-hub-{0}', uniqueString(deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "agentName": {
+            "value": "[parameters('agentName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "tags": {
+            "value": "[variables('applyTags')]"
+          },
+          "recipeArchiveUri": {
+            "value": "[variables('recipe').uri]"
+          },
+          "recipeArchiveSha256": {
+            "value": "[variables('recipe').sha256]"
+          },
+          "costSourceMode": {
+            "value": "[parameters('costSourceMode')]"
+          },
+          "finopsHubClusterUri": {
+            "value": "[variables('hubUri')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "1849269562738561273"
+            }
+          },
+          "parameters": {
+            "agentName": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Name of the agent to configure."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Region for the deployment script identity and container."
+              }
+            },
+            "suffix": {
+              "type": "string",
+              "metadata": {
+                "description": "Required. Suffix used to keep identity names unique."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "type": "object"
+                },
+                "script": {
+                  "type": "object"
+                }
+              },
+              "metadata": {
+                "description": "Required. Tags for the deployment script and its managed identity."
+              }
+            },
+            "recipeArchiveUri": {
+              "type": "string",
+              "minLength": 9,
+              "metadata": {
+                "description": "Required. HTTPS URI for the versioned release ZIP containing both extras profiles and apply-extras.sh."
+              }
+            },
+            "recipeArchiveSha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "metadata": {
+                "description": "Required. SHA-256 of the release ZIP. The script stops when the download does not match."
+              }
+            },
+            "costSourceMode": {
+              "type": "string",
+              "allowedValues": [
+                "Native",
+                "Hub"
+              ],
+              "metadata": {
+                "description": "Required. Selects extras-native.json or extras-hub.json from the release ZIP."
+              }
+            },
+            "finopsHubClusterUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Conditional. Validated Azure Data Explorer database URI or Fabric MCP Server URI."
+              }
+            },
+            "validateProfileOnly": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Optional. Validate the installed profile without changing agent configuration."
+              }
+            },
+            "forceUpdateTag": {
+              "type": "string",
+              "defaultValue": "[utcNow()]",
+              "metadata": {
+                "description": "Optional. Forces the script to run again when the value changes. Default = every deployment."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#!/bin/bash\n# Deployment script: downloads the versioned release ZIP and applies the selected extras profile.\n# Runs inside the AzureCLI deployment script container as the agent apply identity.\nset -euo pipefail\n\necho \"Agent: $agentName ($resourceGroupName)\"\necho \"Archive: ${recipeArchiveUri%%\\?*}\"\n\nif [[ ! \"$recipeArchiveUri\" =~ ^[Hh][Tt][Tt][Pp][Ss]:// ]]; then\n  echo \"recipeArchiveUri must use HTTPS.\" >&2\n  exit 1\nfi\n\nif [[ ! \"$recipeArchiveSha256\" =~ ^[a-fA-F0-9]{64}$ ]]; then\n  echo \"recipeArchiveSha256 must be a 64-character hexadecimal SHA-256 digest.\" >&2\n  exit 1\nfi\n\ncurl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o recipe.zip \"$recipeArchiveUri\"\necho \"$(printf '%s' \"$recipeArchiveSha256\" | tr '[:upper:]' '[:lower:]')  recipe.zip\" | sha256sum -c -\npython3 -m zipfile -e recipe.zip recipe\n\ncase \"$(printf '%s' \"$costSourceMode\" | tr '[:upper:]' '[:lower:]')\" in\n  native) extras_file=\"recipe/extras-native.json\" ;;\n  hub) extras_file=\"recipe/extras-hub.json\" ;;\n  *) echo \"Unsupported cost source mode: $costSourceMode\" >&2; exit 1 ;;\nesac\n[[ -f \"$extras_file\" ]] || { echo \"Extras file not found in release archive: $extras_file\" >&2; exit 1; }\n\nbash recipe/apply-extras.sh \"$subscriptionId\" \"$resourceGroupName\" \"$agentName\" \"$extras_file\"\n",
+            "validatedRecipeArchiveUri": "[if(startsWith(toLower(parameters('recipeArchiveUri')), 'https://'), parameters('recipeArchiveUri'), fail('recipeArchiveUri must use an HTTPS URI.'))]",
+            "sreAgentAdministratorRoleId": "e79298df-d852-4c6d-84f9-5d13249d1e55",
+            "contributorRoleId": "b24988ac-6180-42a0-ab88-20f7382dd24c"
+          },
+          "resources": {
+            "agent": {
+              "existing": true,
+              "type": "Microsoft.App/agents",
+              "apiVersion": "2026-07-01",
+              "name": "[parameters('agentName')]"
+            },
+            "identity": {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').identity]"
+            },
+            "agentAdministrator": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('sreAgentAdministratorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "agentContributor": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
+              "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributorRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "script": {
+              "type": "Microsoft.Resources/deploymentScripts",
+              "apiVersion": "2023-08-01",
+              "name": "[if(parameters('validateProfileOnly'), format('{0}_validateProfile', parameters('agentName')), format('{0}_applyExtras', parameters('agentName')))]",
+              "kind": "AzureCLI",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags').script]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))))]": {}
+                }
+              },
+              "properties": {
+                "azCliVersion": "2.89.1",
+                "retentionInterval": "PT1H",
+                "timeout": "PT1H",
+                "cleanupPreference": "OnSuccess",
+                "scriptContent": "[variables('$fxv#0')]",
+                "forceUpdateTag": "[parameters('forceUpdateTag')]",
+                "environmentVariables": [
+                  {
+                    "name": "subscriptionId",
+                    "value": "[subscription().subscriptionId]"
+                  },
+                  {
+                    "name": "resourceGroupName",
+                    "value": "[resourceGroup().name]"
+                  },
+                  {
+                    "name": "agentName",
+                    "value": "[parameters('agentName')]"
+                  },
+                  {
+                    "name": "recipeArchiveUri",
+                    "value": "[variables('validatedRecipeArchiveUri')]"
+                  },
+                  {
+                    "name": "recipeArchiveSha256",
+                    "value": "[parameters('recipeArchiveSha256')]"
+                  },
+                  {
+                    "name": "costSourceMode",
+                    "value": "[parameters('costSourceMode')]"
+                  },
+                  {
+                    "name": "finopsHubClusterUri",
+                    "value": "[parameters('finopsHubClusterUri')]"
+                  },
+                  {
+                    "name": "validateProfileOnly",
+                    "value": "[if(parameters('validateProfileOnly'), 'true', 'false')]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "agentAdministrator",
+                "agentContributor",
+                "identity"
+              ]
+            }
+          },
+          "outputs": {
+            "applyIdentityId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix')))]"
+            },
+            "applyRoleAssignmentIds": {
+              "type": "array",
+              "value": [
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('sreAgentAdministratorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.App/agents', parameters('agentName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/agents', parameters('agentName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-apply-{1}', parameters('agentName'), parameters('suffix'))), variables('contributorRoleId')))]"
+              ]
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name)))]",
+        "[resourceId('Microsoft.Resources/deployments', format('ext-{0}', uniqueString(deployment().name)))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('subscriptionId'), variables('hubResourceGroupName')), 'Microsoft.Resources/deployments', format('kusto-{0}', uniqueString(deployment().name)))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "agentId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentId.value]"
+    },
+    "agentDataPlaneUrl": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentDataPlaneUrl.value]"
+    },
+    "managedIdentityId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.managedIdentityId.value]"
+    },
+    "agentPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.agentPrincipalId.value]"
+    },
+    "applyIdentityId": {
+      "type": "string",
+      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(resourceId('Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value, reference(resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyIdentityId.value)]"
+    },
+    "applyRoleAssignmentIds": {
+      "type": "array",
+      "value": "[if(equals(parameters('costSourceMode'), 'Native'), reference(resourceId('Microsoft.Resources/deployments', format('apply-native-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value, reference(resourceId('Microsoft.Resources/deployments', format('apply-hub-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.applyRoleAssignmentIds.value)]"
+    },
+    "lawId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('core-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.lawId.value]"
+    },
+    "agentPortalUrl": {
+      "type": "string",
+      "value": "[format('https://sre.azure.com/#/agent/{0}/{1}/{2}', subscription().subscriptionId, variables('agentResourceGroupName'), parameters('agentName'))]"
+    },
+    "resourceGroupPortalUrl": {
+      "type": "string",
+      "value": "[format('https://portal.azure.com/#@/resource/subscriptions/{0}/resourceGroups/{1}/overview', subscription().subscriptionId, variables('agentResourceGroupName'))]"
+    }
+  }
+}

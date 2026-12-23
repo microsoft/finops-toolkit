@@ -1,0 +1,524 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+Describe 'SRE Agent marketplace installation' {
+    BeforeAll {
+        function Invoke-MarketplaceRequest(
+            $Failures = 1,
+            $Message = "Plugin repo at subPath 'marketplaces/microsoft-agent-skills' has no commit hash available (status: NotStarted). Install cannot proceed without a deterministic source commit pin.",
+            $Url = 'https://example.org/api/v2/plugins/marketplaces/microsoft-agent-skills/plugins/azure-agent-skills/install'
+        )
+        {
+            $bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+            $installer = Get-Content "$PSScriptRoot/../../../templates/sre-agent/bicep/apply-extras.sh" -Raw
+            $request = [regex]::Match($installer, '(?ms)^dataplane_request\(\) \{.*?^\}').Value
+            $fixture = @'
+_dp_token() { echo mock; }
+sleep() { :; }
+curl() {
+  if (( attempt > failures )); then
+    printf 'installed\n200'
+  else
+    printf '{"success":false,"error":"%s","attempt":%s}\n400' "$message" "$attempt"
+  fi
+}
+failures=$1
+message=$2
+dataplane_request POST "$3" 2>/dev/null
+'@
+            $scriptText = ($request + "`n" + $fixture).Replace("`r`n", "`n")
+            & $bash -eu -c $scriptText test $Failures $Message $Url
+        }
+    }
+
+    It 'Retries the rejected installation until the marketplace has a commit' {
+        $result = Invoke-MarketplaceRequest -Failures 2
+        $result | Should -BeExactly @('installed', '200')
+    }
+
+    It 'Returns the final rejection if the marketplace never starts' {
+        $result = Invoke-MarketplaceRequest -Failures 100
+        ($result[0] | ConvertFrom-Json).attempt | Should -Be 61
+        $result[1] | Should -Be '400'
+    }
+
+    It 'Does not replay unrelated bad requests' {
+        $result = Invoke-MarketplaceRequest -Message 'Invalid plugin'
+        $result[1] | Should -Be '400'
+        $result = Invoke-MarketplaceRequest -Url 'https://example.org/api/v2/plugins/install-direct'
+        $result[1] | Should -Be '400'
+    }
+}
+
+Describe 'Fabric eventhouse MCP' {
+    It 'Routes the Hub queries through the database MCP endpoint without binding ADX tools' {
+        $bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+        $root = (Resolve-Path "$PSScriptRoot/../../../templates/sre-agent").Path
+        $installer = Get-Content "$root/bicep/apply-extras.sh" -Raw
+        $functions = [regex]::Match($installer, '(?ms)^canonical_hub_uri\(\) \{.*?^configure_fabric_recipe\(\) \{.*?^\}').Value
+        $uri = 'https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/11112222-bbbb-3333-cccc-4444dddd5555/items/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/kqlEndpoint'
+        $run = @'
+FILE=$1
+REQUESTED_CLUSTER=$(canonical_hub_uri "$2")
+configure_fabric_recipe "$3"
+'@
+        $output = (Join-Path $TestDrive 'extras-fabric.json').Replace('\', '/')
+        & $bash -eu -c (($functions + "`n" + $run).Replace("`r`n", "`n")) test "$root/extras-hub.json".Replace('\', '/') $uri $output
+        $LASTEXITCODE | Should -Be 0
+        $fabric = Get-Content $output -Raw | ConvertFrom-Json -Depth 100
+        $hub = Get-Content "$root/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
+        $connector = $fabric.connectors | Where-Object name -EQ 'finops-hub-fabric'
+        $connector.properties.extendedProperties.endpoint | Should -BeExactly $uri
+        $connector.properties.dataConnectorType | Should -BeExactly 'Mcp'
+        $connector.properties.identity | Should -BeExactly 'system'
+        $connector.properties.extendedProperties.armScope | Should -BeExactly 'https://api.fabric.microsoft.com/.default'
+        $connector.properties.extendedProperties.selectedTools | Should -BeExactly @('executeQuery')
+        $fabric.toolPermissions.allow | Should -Not -Contain 'KustoClient'
+        $fabric.toolOverrides.name | Should -Not -Contain 'KustoClient'
+        $fabric.tools.spec.type | Should -Not -Contain 'KustoTool'
+        $fabric.scheduledTasks.spec.prompt -join "`n" | Should -Not -Match 'finops-hub-kusto'
+        foreach ($agent in $hub.subagents)
+        {
+            $target = $fabric.subagents | Where-Object { $_.metadata.name -eq $agent.metadata.name }
+            $queries = $hub.tools | Where-Object { $_.spec.type -eq 'KustoTool' -and $_.metadata.name -in $agent.spec.tools }
+            if ($queries)
+            {
+                $target.spec.mcpTools | Should -Contain 'finops-hub-fabric_executeQuery'
+                foreach ($query in $queries)
+                {
+                    $target.spec.tools | Should -Not -Contain $query.metadata.name
+                    $fabric.knowledge[0].content.Contains($query.spec.query) | Should -BeTrue
+                }
+            }
+            else
+            {
+                $target.spec.mcpTools | Should -Not -Contain 'finops-hub-fabric_executeQuery'
+            }
+        }
+    }
+}
+
+Describe 'SRE Agent deployment artifacts' {
+    BeforeAll {
+        $root = (Resolve-Path "$PSScriptRoot/../../../templates/sre-agent").Path
+        $script:bash = if ($IsWindows) { Join-Path $env:ProgramFiles 'Git/bin/bash.exe' } else { (Get-Command bash -ErrorAction Stop).Source }
+        $script:preview = Get-Content "$root/../../../docs/deploy/sre-agent-preview.json" -Raw | ConvertFrom-Json -Depth 100
+    }
+
+    It 'Ships a Linux-compatible <_> script' -ForEach 'apply-recipe.sh', 'apply-extras.sh' {
+        $path = "$root/bicep/$_".Replace('\', '/')
+        (Get-Content $path -Raw) | Should -Not -Match "`r"
+        & $script:bash -n $path
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'Embeds the same recipe launcher in the preview validation and apply deployments' {
+        $launcher = Get-Content "$root/bicep/apply-recipe.sh" -Raw
+        $embedded = foreach ($module in $script:preview.resources.properties.template) {
+            $module.variables.PSObject.Properties.Value | Where-Object { $_ -is [string] -and $_.StartsWith('#!/bin/bash') }
+        }
+        $embedded | Should -BeExactly @($launcher, $launcher, $launcher)
+    }
+
+    It 'Publishes the current portal form with outputs matching the deployment parameters' {
+        $form = Get-Content "$root/createUiDefinition.json" -Raw | ConvertFrom-Json
+        $published = Get-Content "$root/../../../docs/deploy/sre-agent-preview.ui.json" -Raw | ConvertFrom-Json
+        ($published | ConvertTo-Json -Depth 100) | Should -BeExactly ($form | ConvertTo-Json -Depth 100)
+        $outputs = $form.parameters.outputs.PSObject.Properties.Name
+        foreach ($name in $outputs) {
+            $script:preview.parameters.PSObject.Properties.Name | Should -Contain $name
+        }
+        foreach ($parameter in $script:preview.parameters.PSObject.Properties) {
+            if ('defaultValue' -notin $parameter.Value.PSObject.Properties.Name) {
+                $outputs | Should -Contain $parameter.Name
+            }
+        }
+    }
+
+    It 'Provides Hub replacements for Native schedules, tools, and subagents on upgrade' {
+        $native = Get-Content "$root/extras-native.json" -Raw | ConvertFrom-Json -Depth 100
+        $hub = Get-Content "$root/extras-hub.json" -Raw | ConvertFrom-Json -Depth 100
+        foreach ($kind in 'scheduledTasks', 'tools', 'subagents') {
+            foreach ($name in $native.$kind.metadata.name) {
+                $hub.$kind.metadata.name | Should -Contain $name -Because "the installer updates $kind by name"
+            }
+        }
+    }
+}
+
+Describe 'SRE Agent bulk deployments' {
+    It 'Writes each target exactly once across Resource Graph pages: <Profile> <Tool>' -ForEach @(
+        @{ Profile = 'native'; Tool = 'deploy-bulk-budgets' }
+        @{ Profile = 'native'; Tool = 'deploy-bulk-anomaly-alerts' }
+        @{ Profile = 'native'; Tool = 'suppress-advisor-recommendations' }
+        @{ Profile = 'hub'; Tool = 'deploy-bulk-budgets' }
+        @{ Profile = 'hub'; Tool = 'deploy-bulk-anomaly-alerts' }
+        @{ Profile = 'hub'; Tool = 'suppress-advisor-recommendations' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, re, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+from uuid import UUID
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    tools = json.load(recipe)["tools"]
+code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] == sys.argv[2])
+advisor = sys.argv[2] == "suppress-advisor-recommendations"
+key = "id" if advisor else "subscriptionId"
+prefix = f"/subscriptions/{UUID(int=1)}/providers/Microsoft.Advisor/recommendations/" if advisor else ""
+expected = [prefix + str(UUID(int=i)) for i in range(1, 1002)]
+
+def graph(url, *, json, **kwargs):
+    assert json["managementGroups"] == ["test-group"]
+    skip = json["options"]["$skip"]
+    size = json["options"]["$top"]
+    assert 0 < size <= 1000 and skip == (http.post.call_count - 1) * size, "Paging did not advance"
+    # Unordered results can change order between requests even for the same inventory.
+    ordered = re.search(rf"\b(?:order|sort)\s+by\s+{key}\b", json["query"], re.I)
+    ids = expected if ordered or not skip else expected[::-1]
+    rows = [{key: target} for target in ids[skip:skip + size]]
+    # The final page can overlap the previous one even if resource ID casing differs.
+    if advisor and skip and 0 < len(rows) < size:
+        rows.insert(0, {"id": expected[skip - 1].upper()})
+    return Mock(**{"json.return_value": {"data": rows}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.post.side_effect = graph
+http.get.return_value.status_code = 404
+http.put.return_value.status_code = 201
+scope = {}
+exec(code, scope)
+if advisor:
+    result = scope["main"](management_group_id="test-group")
+    targets = [urlsplit(call.args[0]).path.split("/suppressions/")[0] for call in http.put.call_args_list]
+else:
+    args = {"amount": "100", "contact_emails": "test@example.org"} if sys.argv[2] == "deploy-bulk-budgets" else {"email_recipients": "test@example.org"}
+    result = scope["main"](management_group="test-group", **args)
+    assert result["created_or_updated"] == len(expected), result.get("error")
+    targets = [call.args[0].split("/subscriptions/")[1].split("/")[0] for call in http.put.call_args_list]
+assert sorted(targets) == expected, f"{len(targets)} writes, {len(set(t.lower() for t in targets))} distinct targets for {len(expected)} expected"
+if advisor:
+    assert result["found_count"] == result["suppressed_count"] == len(expected)
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent Native zone comparison evidence' {
+    It 'Requires complete matching peer evidence: <Case>' -ForEach @(
+        @{ Case = 'complete' }
+        @{ Case = 'canonical-ids' }
+        @{ Case = 'complete-multi-zone' }
+        @{ Case = 'partial-zone-peers' }
+        @{ Case = 'missing-zone-row' }
+        @{ Case = 'empty-mappings' }
+        @{ Case = 'missing-mappings' }
+        @{ Case = 'invalid-payload' }
+        @{ Case = 'invalid-mapping' }
+        @{ Case = 'missing-reference-zone' }
+        @{ Case = 'invalid-peers-list' }
+        @{ Case = 'invalid-peer' }
+        @{ Case = 'missing-peer' }
+        @{ Case = 'missing-peer-zone' }
+        @{ Case = 'invalid-peer-id' }
+        @{ Case = 'missing-reference' }
+        @{ Case = 'wrong-reference' }
+        @{ Case = 'missing-location' }
+        @{ Case = 'wrong-location' }
+        @{ Case = 'invalid-json' }
+        @{ Case = 'partial-multi-location' }
+        @{ Case = 'local-only' }
+        @{ Case = 'unsupported' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+case = sys.argv[2]
+reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
+locations = ["eastus", "centralus", "westus"] if case == "partial-multi-location" else ["eastus"]
+zones = ["1", "2"] if case in ("complete-multi-zone", "partial-zone-peers", "missing-zone-row") else ["1"]
+
+def compare(url, *, json, **kwargs):
+    location = json["location"]
+    assert json["subscriptionIds"] == [f"subscriptions/{peer}" for peer in peers]
+    assert f"/subscriptions/{reference}/" in url
+    payload = {
+        "subscriptionId": reference, "location": location,
+        "availabilityZonePeers": [{"availabilityZone": "1", "peers": [
+            {"subscriptionId": peer, "availabilityZone": "2"} for peer in peers
+        ]}],
+    }
+    response = Mock(status_code=200)
+    if case == "canonical-ids":
+        payload["subscriptionId"] = f"/subscriptions/{reference.upper()}"
+        payload["location"] = location.upper()
+        payload["availabilityZonePeers"][0]["peers"][0]["subscriptionId"] = f"subscriptions/{peers[0].upper()}"
+    elif case in ("complete-multi-zone", "partial-zone-peers"):
+        zone_peers = peers if case == "complete-multi-zone" else peers[:1]
+        payload["availabilityZonePeers"].append({"availabilityZone": "2", "peers": [
+            {"subscriptionId": peer, "availabilityZone": "1"} for peer in zone_peers
+        ]})
+    elif case == "empty-mappings":
+        payload["availabilityZonePeers"] = []
+    elif case == "missing-mappings":
+        del payload["availabilityZonePeers"]
+    elif case == "invalid-payload":
+        payload = []
+    elif case == "invalid-mapping":
+        payload["availabilityZonePeers"] = [None]
+    elif case == "missing-reference-zone":
+        del payload["availabilityZonePeers"][0]["availabilityZone"]
+    elif case == "invalid-peers-list":
+        payload["availabilityZonePeers"][0]["peers"] = None
+    elif case == "invalid-peer":
+        payload["availabilityZonePeers"][0]["peers"][0] = None
+    elif case == "missing-peer":
+        payload["availabilityZonePeers"][0]["peers"].pop()
+    elif case == "missing-peer-zone":
+        del payload["availabilityZonePeers"][0]["peers"][0]["availabilityZone"]
+    elif case == "invalid-peer-id":
+        payload["availabilityZonePeers"][0]["peers"][0]["subscriptionId"] = "invalid"
+    elif case == "missing-reference":
+        del payload["subscriptionId"]
+    elif case == "wrong-reference":
+        payload["subscriptionId"] = peers[0]
+    elif case == "missing-location":
+        del payload["location"]
+    elif case == "wrong-location":
+        payload["location"] = "northeurope"
+    elif case == "unsupported":
+        response.status_code = 404
+    response.json.return_value = payload
+    if case == "invalid-json" or (case == "partial-multi-location" and location == "centralus"):
+        response.json.side_effect = ValueError("Invalid zone comparison JSON")
+    return response
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "zone-mapping")
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.return_value.json.return_value = {"value": [
+    {"name": location, "availabilityZoneMappings": [
+        {"logicalZone": zone, "physicalZone": f"{location}-az{zone}"} for zone in zones
+    ]}
+    for location in locations
+]}
+http.post.side_effect = compare
+scope = {}
+exec(code, scope)
+peer_inputs = [reference] if case == "local-only" else peers + [peers[0], reference]
+result = json.loads(scope["main"](
+    reference_subscription_id=reference, peer_subscription_ids=peer_inputs, location=",".join(locations)
+))
+assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
+comparison = result["cross_subscription_peer_comparison"]
+if case == "local-only":
+    assert not http.post.called and comparison["status"] == "not_applicable_single_subscription", result
+elif case == "unsupported":
+    assert comparison["status"] == "feature_not_registered_used_locations_api" and not result["errors"], result
+elif case in ("complete", "canonical-ids", "complete-multi-zone"):
+    assert comparison["status"] == "success" and not result["errors"], result
+else:
+    if case == "partial-multi-location":
+        assert comparison["eastus"]["status"] == comparison["westus"]["status"] == "success", result
+        comparison = comparison["centralus"]
+        assert http.post.call_count == 3, result
+    assert comparison["status"] == "evidence_gap", result
+    assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
+    if case in ("partial-zone-peers", "missing-zone-row"):
+        expected = peers[1:] if case == "partial-zone-peers" else peers
+        assert result["errors"][0]["missing_zone_peer_mappings"] == [
+            {"availability_zone": "2", "peer_subscription_id": peer} for peer in expected
+        ], result
+    if case in ("invalid-json", "partial-multi-location"):
+        assert comparison["data"] is None, result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent capacity utilization evidence' {
+    It 'Reports complete utilization or an explicit group error: <Case>' -ForEach @(
+        @{ Case = 'missing-view' }
+        @{ Case = 'missing-reservations' }
+        @{ Case = 'null-reservations' }
+        @{ Case = 'missing-utilization' }
+        @{ Case = 'missing-capacity' }
+        @{ Case = 'boolean-capacity' }
+        @{ Case = 'negative-capacity' }
+        @{ Case = 'missing-allocated' }
+        @{ Case = 'null-allocated' }
+        @{ Case = 'invalid-vm' }
+        @{ Case = 'mixed-reservations' }
+        @{ Case = 'empty-group' }
+        @{ Case = 'empty' }
+        @{ Case = 'idle' }
+        @{ Case = 'allocated' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import copy, json, sys
+from unittest.mock import Mock
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    tools = json.load(recipe)["tools"]
+code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] == "capacity-reservation-groups")
+case = sys.argv[2]
+prefix = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/capacityReservationGroups/"
+groups = [{"name": name, "id": prefix + name} for name in ("first", "second")]
+valid = {"name": "r1", "utilizationInfo": {"currentCapacity": 8, "virtualMachinesAllocated": [{"id": "/vm/a"}, {"id": "/vm/b"}]}}
+detail = {"properties": {"instanceView": {"capacityReservations": [copy.deepcopy(valid)]}}}
+reservations = detail["properties"]["instanceView"]["capacityReservations"]
+utilization = reservations[0]["utilizationInfo"]
+if case == "missing-view": detail["properties"].pop("instanceView")
+elif case == "missing-reservations": detail["properties"]["instanceView"].pop("capacityReservations")
+elif case == "null-reservations": detail["properties"]["instanceView"]["capacityReservations"] = None
+elif case == "missing-utilization": reservations[0].pop("utilizationInfo")
+elif case == "missing-capacity": utilization.pop("currentCapacity")
+elif case == "boolean-capacity": utilization["currentCapacity"] = True
+elif case == "negative-capacity": utilization["currentCapacity"] = -1
+elif case == "missing-allocated": utilization.pop("virtualMachinesAllocated")
+elif case == "null-allocated": utilization["virtualMachinesAllocated"] = None
+elif case == "invalid-vm": utilization["virtualMachinesAllocated"] = [{}]
+elif case == "mixed-reservations": reservations.append({"name": "r2", "utilizationInfo": {"currentCapacity": 8}})
+elif case == "empty-group": reservations.clear()
+elif case == "empty": utilization.update(currentCapacity=0, virtualMachinesAllocated=[])
+elif case == "idle": utilization["virtualMachinesAllocated"] = []
+
+def get(url, **kwargs):
+    if "/capacityReservationGroups?" in url:
+        payload = {"value": groups}
+    elif "/first?" in url:
+        payload = detail
+    elif "/second?" in url:
+        payload = {"properties": {"instanceView": {"capacityReservations": [copy.deepcopy(valid)]}}}
+    else:
+        raise AssertionError(url)
+    return Mock(**{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+result = scope["main"](subscription_id="sub")
+assert "error" not in result, result
+items = result["capacity_reservation_groups"]
+assert items[-1]["name"] == "second", result
+if case in ("empty-group", "empty", "idle", "allocated"):
+    assert len(items) == 2 and not result.get("errors"), result
+    expected = {"empty-group": (0, 0, 0), "empty": (0, 0, 0), "idle": (8, 0, 8), "allocated": (8, 2, 6)}[case]
+    assert tuple(items[0][key] for key in ("reserved_count", "allocated_count", "waste_count")) == expected, result
+else:
+    assert len(items) == 1, result
+    assert len(result.get("errors", [])) == 1 and result["errors"][0]["name"] == "first", result
+    assert "utilization" in result["errors"][0]["error"].lower(), result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-hub.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'Build-SreAgentRecipe' {
+    BeforeAll {
+        $builder = Join-Path $PSScriptRoot '../../../scripts/Build-SreAgentRecipe.ps1'
+        $inputs = @{
+            'bicep/apply-extras.sh' = "#!/bin/sh`nprintf '%s\n' recipe`n"
+            'extras-native.json'   = "{`n  `"mode`": `"native`"`n}`n"
+            'extras-hub.json'      = "{`n  `"mode`": `"hub`"`n}`n"
+        }
+        $archives = @{}
+
+        foreach ($variant in 'lf', 'repeat', 'crlf')
+        {
+            $destination = Join-Path $TestDrive $variant
+            New-Item -Path (Join-Path $destination 'bicep') -ItemType Directory -Force | Out-Null
+            foreach ($path in $inputs.Keys)
+            {
+                $text = $inputs[$path]
+                if ($variant -eq 'crlf')
+                {
+                    $text = $text.Replace("`n", "`r`n")
+                }
+                [IO.File]::WriteAllText((Join-Path $destination $path), $text)
+            }
+
+            & $builder -DestDir $destination
+            $archives[$variant] = Get-ChildItem -LiteralPath $destination -Filter '*.zip' -File
+        }
+    }
+
+    It 'Extracts exactly the three recipe files at the archive root' {
+        $extracted = Join-Path $TestDrive 'extracted'
+        [IO.Compression.ZipFile]::ExtractToDirectory($archives.crlf.FullName, $extracted)
+
+        Get-ChildItem -LiteralPath $extracted -Force -Name | Sort-Object |
+            Should -BeExactly @('apply-extras.sh', 'extras-hub.json', 'extras-native.json')
+        foreach ($path in $inputs.Keys)
+        {
+            $name = [IO.Path]::GetFileName($path)
+            [IO.File]::ReadAllText((Join-Path $extracted $name)) | Should -BeExactly $inputs[$path]
+        }
+    }
+
+    It 'Uses a zero host OS byte in each central directory header' {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($archives.lf.FullName))
+        try
+        {
+            # The end-of-central-directory record ends in a two-byte comment length.
+            $reader.BaseStream.Position = $reader.BaseStream.Length - 22
+            $reader.ReadUInt32() | Should -Be 0x06054b50
+            $reader.BaseStream.Position += 6
+            $entryCount = $reader.ReadUInt16()
+            $entryCount | Should -Be 3
+            $reader.BaseStream.Position += 4
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+
+            for ($i = 0; $i -lt $entryCount; $i++)
+            {
+                $reader.ReadUInt32() | Should -Be 0x02014b50
+                $reader.BaseStream.Position++
+                $reader.ReadByte() | Should -Be 0
+
+                # The fixed header is followed by the name, extra field, and comment.
+                $reader.BaseStream.Position += 22
+                $variableLength = $reader.ReadUInt16() + $reader.ReadUInt16() + $reader.ReadUInt16()
+                $reader.BaseStream.Position += 12 + $variableLength
+            }
+        }
+        finally
+        {
+            $reader.Dispose()
+        }
+    }
+
+    It 'Publishes the archive SHA-256 and matching release asset URI' {
+        $archive = $archives.lf
+        $release = Get-Content -LiteralPath (Join-Path $archive.DirectoryName 'recipe-release.json') -Raw | ConvertFrom-Json
+        $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        $release.sha256 | Should -BeExactly $hash
+        $archive.Name | Should -BeExactly "sre-agent-recipe-$hash.zip"
+        $release.uri | Should -MatchExactly "^https://github\.com/microsoft/finops-toolkit/releases/download/[^/]+/sre-agent-recipe-$hash\.zip$"
+    }
+
+    It 'Produces identical archive bytes across repeated builds and LF and CRLF inputs' {
+        $expected = [Convert]::ToBase64String([IO.File]::ReadAllBytes($archives.lf.FullName))
+        foreach ($variant in 'repeat', 'crlf')
+        {
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($archives[$variant].FullName)) |
+                Should -BeExactly $expected -Because "the $variant build must match the first LF build"
+        }
+    }
+}
