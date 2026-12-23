@@ -34,6 +34,10 @@ Describe 'SRE Agent template' {
     }
 
     Context 'Deployment script line endings' {
+        It 'Keeps shell scripts in LF: <Script>' -ForEach $script:scripts {
+            [IO.File]::ReadAllText($Path).Contains("`r") | Should -BeFalse
+        }
+
         It 'Does not embed carriage returns in the published preview' {
             $json = Get-Content "$script:repoRoot/docs/deploy/sre-agent-preview.json" -Raw | ConvertFrom-Json -Depth 100
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'embedded scripts run in a Linux container'

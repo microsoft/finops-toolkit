@@ -22,7 +22,7 @@ Describe 'SRE Agent KQL enrichment' {
     }
 
     It 'Finds the embedded queries' {
-        $script:queryTools.Count | Should -BeGreaterThan 0
+        $script:queryTools.Count | Should -BeGreaterThan 30
     }
 
     It 'Does not contain carriage returns: <Name>' -ForEach $script:queries {

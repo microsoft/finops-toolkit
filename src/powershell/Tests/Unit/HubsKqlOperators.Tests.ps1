@@ -94,10 +94,19 @@ Describe 'HubsKqlOperators' {
             $kqlFileCount | Should -BeGreaterThan 0
         }
 
-        It 'Should not use tolower() in comparison position: <Name>' -ForEach $kqlFiles {
-            $leftSide = [regex]::Matches($content, "tolower\([^)]*\)\s*(==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith)")
-            $rightSide = [regex]::Matches($content, "(==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith)\s*tolower\(")
-            @($leftSide).Count + @($rightSide).Count | Should -Be 0 -Because ("KQL comparison operators are already case-insensitive; use =~, !~, has, or in~ instead of tolower() (see #2213). Found: " + (@($leftSide + $rightSide | ForEach-Object { $_.Value }) -join '; '))
+        It 'Should not use case folding in comparison position: <Name>' -ForEach $kqlFiles {
+            $comparison = '==|!=|=~|!~|!?contains(_cs)?|!?has(_cs)?|startswith|endswith'
+            $caseFold = 'tolower'
+            $argument = '[^)]*'
+            if ($Name -like 'extras-*.json:*') {
+                # Preserve the SRE recipe checks without broadening the existing catalog lint.
+                $comparison += '|!?in~?'
+                $caseFold = '(tolower|toupper)'
+                $argument = '(?:[^()]|\([^()]*\))*'
+            }
+            $leftSide = [regex]::Matches($content, "$caseFold\($argument\)\s*($comparison)")
+            $rightSide = [regex]::Matches($content, "($comparison)\s*$caseFold\(")
+            @($leftSide).Count + @($rightSide).Count | Should -Be 0 -Because ("KQL comparison operators are already case-insensitive; use =~, !~, has, or in~ instead of tolower()/toupper() (see #2213). Found: " + (@($leftSide + $rightSide | ForEach-Object { $_.Value }) -join '; '))
         }
     }
 
