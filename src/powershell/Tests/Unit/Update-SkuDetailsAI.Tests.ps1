@@ -107,7 +107,7 @@ Describe 'Update-SkuDetailsAI' {
         }
 
         # Runs the script in a child process and returns its exit code. Host output is discarded.
-        function Invoke-AiMetersScript
+        function Invoke-SkuDetailsAIScript
         {
             param([string]$Pricesheet, [string]$Output)
             $null = & pwsh -NoProfile -File $scriptPath -PricesheetPath $Pricesheet -OutputPath $Output *>&1
@@ -840,9 +840,9 @@ Describe 'Update-SkuDetailsAI' {
         It 'is idempotent: a second run gives a byte-identical file' {
             $zip = New-TestPricesheet "$TestDrive/idem.zip" @((New-IncludedRow 'Input Tokens'), (New-IncludedRow 'Output Tokens'))
             $out = "$TestDrive/idem.csv"
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             $first = (Get-FileHash $out).Hash
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             (Get-FileHash $out).Hash | Should -Be $first
             @(Import-Csv $out).Count | Should -Be 2
         }
@@ -850,10 +850,10 @@ Describe 'Update-SkuDetailsAI' {
         It 'keeps a retired meter and reclassifies it from its stored inputs' {
             $out = "$TestDrive/retired.csv"
             $zip1 = New-TestPricesheet "$TestDrive/r1.zip" @((New-IncludedRow 'Alpha Input Tokens'), (New-IncludedRow 'Beta Output Tokens'))
-            Invoke-AiMetersScript $zip1 $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip1 $out | Should -Be 0
             $before = @(Import-Csv $out)
             $zip2 = New-TestPricesheet "$TestDrive/r2.zip" @((New-IncludedRow 'Alpha Input Tokens'))
-            Invoke-AiMetersScript $zip2 $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip2 $out | Should -Be 0
             $after = @(Import-Csv $out)
             $after.Count | Should -Be 2
             $b = $after | Where-Object SkuMeter -eq 'Beta Output Tokens'
@@ -866,9 +866,9 @@ Describe 'Update-SkuDetailsAI' {
             $names = @('Input, "Pro"  Tokens', 'Modèle ß Input Tokens')
             $zip = New-TestPricesheet "$TestDrive/rt.zip" @($names | ForEach-Object { New-IncludedRow $_ })
             $out = "$TestDrive/rt.csv"
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             $first = (Get-FileHash $out).Hash
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             (Get-FileHash $out).Hash | Should -Be $first
             $read = @(Import-Csv $out -Encoding utf8).SkuMeter
             foreach ($n in $names) { $read | Should -Contain $n }
@@ -879,9 +879,9 @@ Describe 'Update-SkuDetailsAI' {
             $names = @(' Leading Input Tokens', 'Trailing Input Tokens ')
             $zip = New-TestPricesheet "$TestDrive/sp.zip" @($names | ForEach-Object { New-IncludedRow $_ })
             $out = "$TestDrive/sp.csv"
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             $first = (Get-FileHash $out).Hash
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             (Get-FileHash $out).Hash | Should -Be $first
             $read = @(Import-Csv $out -Encoding utf8).SkuMeter
             $read.Count | Should -Be 2
@@ -892,55 +892,55 @@ Describe 'Update-SkuDetailsAI' {
             $out = "$TestDrive/other.csv"
             @([pscustomobject]@{ ServiceName = 'S'; ServiceCategory = 'C' }) | Export-Csv -Path $out -UseQuotes Always -NoTypeInformation -Encoding utf8
             $hash = (Get-FileHash $out).Hash
-            Invoke-AiMetersScript (New-TestPricesheet "$TestDrive/o1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Not -Be 0
+            Invoke-SkuDetailsAIScript (New-TestPricesheet "$TestDrive/o1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Not -Be 0
             (Get-FileHash $out).Hash | Should -Be $hash
         }
 
         It 'stops on a price sheet without AI meters and leaves an existing file untouched' {
             $out = "$TestDrive/noai.csv"
-            Invoke-AiMetersScript (New-TestPricesheet "$TestDrive/a1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
+            Invoke-SkuDetailsAIScript (New-TestPricesheet "$TestDrive/a1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
             $hash = (Get-FileHash $out).Hash
             $noAi = New-TestPricesheet "$TestDrive/a2.zip" @(@{ MeterCategory = 'Virtual Machines'; MeterSubCategory = 'Dv5 Series'; MeterName = 'D2 v5'; MeterId = '0000b7f7-3b31-5534-9c09-4b23944d397c'; ServiceFamily = 'Compute' })
-            Invoke-AiMetersScript $noAi $out | Should -Not -Be 0
+            Invoke-SkuDetailsAIScript $noAi $out | Should -Not -Be 0
             (Get-FileHash $out).Hash | Should -Be $hash
         }
 
         It 'stops on a price sheet without AI meters and creates no file' {
             $out = "$TestDrive/noai-new.csv"
             $noAi = New-TestPricesheet "$TestDrive/a3.zip" @(@{ MeterCategory = 'Virtual Machines'; MeterSubCategory = 'Dv5 Series'; MeterName = 'D2 v5'; MeterId = '0000b7f7-3b31-5534-9c09-4b23944d397c'; ServiceFamily = 'Compute' })
-            Invoke-AiMetersScript $noAi $out | Should -Not -Be 0
+            Invoke-SkuDetailsAIScript $noAi $out | Should -Not -Be 0
             Test-Path -LiteralPath $out | Should -BeFalse
         }
 
         It 'never writes prices, billing IDs, or meter IDs' {
             $zip = New-TestPricesheet "$TestDrive/np.zip" @(New-IncludedRow 'Input Tokens')
             $out = "$TestDrive/np.csv"
-            Invoke-AiMetersScript $zip $out | Should -Be 0
+            Invoke-SkuDetailsAIScript $zip $out | Should -Be 0
             Get-Content -Raw $out | Should -Not -Match 'secret|1\.23|0000b7f7'
         }
 
         It 'leaves the existing file untouched when the price sheet has a conflict' {
             $out = "$TestDrive/conf.csv"
-            Invoke-AiMetersScript (New-TestPricesheet "$TestDrive/c1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
+            Invoke-SkuDetailsAIScript (New-TestPricesheet "$TestDrive/c1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
             $hash = (Get-FileHash $out).Hash
             $bad = New-TestPricesheet "$TestDrive/c2.zip" @((New-IncludedRow 'Input Tokens' -Family 'A'), (New-IncludedRow 'Input Tokens' -Family 'B'))
-            Invoke-AiMetersScript $bad $out | Should -Not -Be 0
+            Invoke-SkuDetailsAIScript $bad $out | Should -Not -Be 0
             (Get-FileHash $out).Hash | Should -Be $hash
         }
 
         It 'leaves the existing file untouched when the price sheet has no price rows' {
             $out = "$TestDrive/nop.csv"
-            Invoke-AiMetersScript (New-TestPricesheet "$TestDrive/n1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
+            Invoke-SkuDetailsAIScript (New-TestPricesheet "$TestDrive/n1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
             $hash = (Get-FileHash $out).Hash
             $empty = New-TestPricesheet "$TestDrive/n2.zip" @(New-IncludedRow 'Input Tokens') -EntryName 'readme.txt'
-            Invoke-AiMetersScript $empty $out | Should -Not -Be 0
+            Invoke-SkuDetailsAIScript $empty $out | Should -Not -Be 0
             (Get-FileHash $out).Hash | Should -Be $hash
         }
 
         It 'leaves no temporary file behind' {
             $out = "$TestDrive/tmp/clean.csv"
             New-Item -ItemType Directory -Path "$TestDrive/tmp" | Out-Null
-            Invoke-AiMetersScript (New-TestPricesheet "$TestDrive/t1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
+            Invoke-SkuDetailsAIScript (New-TestPricesheet "$TestDrive/t1.zip" @(New-IncludedRow 'Input Tokens')) $out | Should -Be 0
             @(Get-ChildItem "$TestDrive/tmp").Name | Should -Be @('clean.csv')
         }
     }
