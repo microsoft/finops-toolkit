@@ -99,7 +99,7 @@ $query
         $rows[3] | Should -BeExactly @('/subscriptions/b', 'Subscription', '30 days', 60)
     }
 
-    It 'Computes COIN from distinct latest recommendations as of the reporting end' {
+    It 'Selects the latest COIN snapshots without treating savings as reporting-period amounts' {
         $fixture = @'
 let Recommendations = () {
     datatable(SubAccountId:string, Scope:string, Lookback:string, Meter:string, x_RecommendationDate:datetime, x_IngestionTime:datetime, x_EffectiveCostSavings:real) [
@@ -129,13 +129,29 @@ let Costs = () {
         $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
         $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
         $body = Join-Path $TestDrive 'coin-query.json'
+        $snapshotQuery = $query.Substring(0, $query.IndexOf('let recommendationIssue'))
+        $snapshotQuery += @'
+latestRecommendations
+| project SubAccountId, Meter = tostring(x_RecommendationDetails.SkuMeterId), x_EffectiveCostSavings
+| order by SubAccountId asc, Meter asc
+'@
+        @{ db = 'Hub'; csl = "$fixture`n$snapshotQuery" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 3
+        $rows[0] | Should -BeExactly @('/subscriptions/a', 'meter1', 100)
+        $rows[1] | Should -BeExactly @('/subscriptions/a', 'meter2', 25)
+        $rows[2] | Should -BeExactly @('/subscriptions/b', 'meter1', 50)
+
         @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
         $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
             --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
         $LASTEXITCODE | Should -Be 0
         $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
         $rows.Count | Should -Be 1
-        $rows[0] | Should -BeExactly @('HubWide', 175, 1000, 82.5, '')
+        $rows[0] | Should -BeExactly @('HubWide', $null, 1000, $null, 'Reservation savings are not normalized to the reporting period; COIN is unavailable.')
     }
 
     It 'Keeps COIN unavailable for incomplete or alternative evidence: <Case>' -ForEach @(
@@ -151,8 +167,11 @@ let Costs = () {
         @{ Case = 'missing-term'; Reason = 'scenarios are missing' }
         @{ Case = 'missing-savings'; Reason = 'savings are missing' }
         @{ Case = 'empty'; Reason = '' }
-        @{ Case = 'consistent'; Reason = '' }
-        @{ Case = 'zero-cost'; Reason = '' }
+        @{ Case = 'consistent'; Reason = 'not normalized to the reporting period' }
+        @{ Case = 'zero-cost'; Reason = 'not normalized to the reporting period' }
+        @{ Case = 'term-savings'; Reason = 'not normalized to the reporting period' }
+        @{ Case = 'three-year'; Reason = 'not normalized to the reporting period' }
+        @{ Case = 'multi-month'; Reason = 'not normalized to the reporting period' }
     ) {
         $date = 'datetime(2026-01-20)'
         $scope = 'Single'
@@ -174,6 +193,8 @@ let Costs = () {
             'missing-term' { $term = 'int(null)' }
             'missing-savings' { $savings = 'real(null)' }
             'zero-cost' { $cost = 0 }
+            'term-savings' { $savings = '3600.0' }
+            'three-year' { $term = '36'; $savings = '10800.0' }
         }
         $data = if ($Case -eq 'empty') { '' } else { "`"a`", `"$scope`", `"$lookback`", $term, $date, $savings$extra" }
         $fixture = @"
@@ -194,7 +215,8 @@ let Costs = () {
 };
 "@
         $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
-        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $endDate = if ($Case -eq 'multi-month') { 'datetime(2026-04-01)' } else { 'datetime(2026-02-01)' }
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', $endDate)
         $body = Join-Path $TestDrive 'coin-evidence-query.json'
         @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
         $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `

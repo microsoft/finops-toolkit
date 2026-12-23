@@ -209,6 +209,144 @@ if advisor:
     }
 }
 
+Describe 'SRE Agent Native zone comparison evidence' {
+    It 'Requires complete matching peer evidence: <Case>' -ForEach @(
+        @{ Case = 'complete' }
+        @{ Case = 'canonical-ids' }
+        @{ Case = 'complete-multi-zone' }
+        @{ Case = 'partial-zone-peers' }
+        @{ Case = 'missing-zone-row' }
+        @{ Case = 'empty-mappings' }
+        @{ Case = 'missing-mappings' }
+        @{ Case = 'invalid-payload' }
+        @{ Case = 'invalid-mapping' }
+        @{ Case = 'missing-reference-zone' }
+        @{ Case = 'invalid-peers-list' }
+        @{ Case = 'invalid-peer' }
+        @{ Case = 'missing-peer' }
+        @{ Case = 'missing-peer-zone' }
+        @{ Case = 'invalid-peer-id' }
+        @{ Case = 'missing-reference' }
+        @{ Case = 'wrong-reference' }
+        @{ Case = 'missing-location' }
+        @{ Case = 'wrong-location' }
+        @{ Case = 'invalid-json' }
+        @{ Case = 'partial-multi-location' }
+        @{ Case = 'local-only' }
+        @{ Case = 'unsupported' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+case = sys.argv[2]
+reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
+locations = ["eastus", "centralus", "westus"] if case == "partial-multi-location" else ["eastus"]
+zones = ["1", "2"] if case in ("complete-multi-zone", "partial-zone-peers", "missing-zone-row") else ["1"]
+
+def compare(url, *, json, **kwargs):
+    location = json["location"]
+    assert json["subscriptionIds"] == [f"subscriptions/{peer}" for peer in peers]
+    assert f"/subscriptions/{reference}/" in url
+    payload = {
+        "subscriptionId": reference, "location": location,
+        "availabilityZonePeers": [{"availabilityZone": "1", "peers": [
+            {"subscriptionId": peer, "availabilityZone": "2"} for peer in peers
+        ]}],
+    }
+    response = Mock(status_code=200)
+    if case == "canonical-ids":
+        payload["subscriptionId"] = f"/subscriptions/{reference.upper()}"
+        payload["location"] = location.upper()
+        payload["availabilityZonePeers"][0]["peers"][0]["subscriptionId"] = f"subscriptions/{peers[0].upper()}"
+    elif case in ("complete-multi-zone", "partial-zone-peers"):
+        zone_peers = peers if case == "complete-multi-zone" else peers[:1]
+        payload["availabilityZonePeers"].append({"availabilityZone": "2", "peers": [
+            {"subscriptionId": peer, "availabilityZone": "1"} for peer in zone_peers
+        ]})
+    elif case == "empty-mappings":
+        payload["availabilityZonePeers"] = []
+    elif case == "missing-mappings":
+        del payload["availabilityZonePeers"]
+    elif case == "invalid-payload":
+        payload = []
+    elif case == "invalid-mapping":
+        payload["availabilityZonePeers"] = [None]
+    elif case == "missing-reference-zone":
+        del payload["availabilityZonePeers"][0]["availabilityZone"]
+    elif case == "invalid-peers-list":
+        payload["availabilityZonePeers"][0]["peers"] = None
+    elif case == "invalid-peer":
+        payload["availabilityZonePeers"][0]["peers"][0] = None
+    elif case == "missing-peer":
+        payload["availabilityZonePeers"][0]["peers"].pop()
+    elif case == "missing-peer-zone":
+        del payload["availabilityZonePeers"][0]["peers"][0]["availabilityZone"]
+    elif case == "invalid-peer-id":
+        payload["availabilityZonePeers"][0]["peers"][0]["subscriptionId"] = "invalid"
+    elif case == "missing-reference":
+        del payload["subscriptionId"]
+    elif case == "wrong-reference":
+        payload["subscriptionId"] = peers[0]
+    elif case == "missing-location":
+        del payload["location"]
+    elif case == "wrong-location":
+        payload["location"] = "northeurope"
+    elif case == "unsupported":
+        response.status_code = 404
+    response.json.return_value = payload
+    if case == "invalid-json" or (case == "partial-multi-location" and location == "centralus"):
+        response.json.side_effect = ValueError("Invalid zone comparison JSON")
+    return response
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "zone-mapping")
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.return_value.json.return_value = {"value": [
+    {"name": location, "availabilityZoneMappings": [
+        {"logicalZone": zone, "physicalZone": f"{location}-az{zone}"} for zone in zones
+    ]}
+    for location in locations
+]}
+http.post.side_effect = compare
+scope = {}
+exec(code, scope)
+peer_inputs = [reference] if case == "local-only" else peers + [peers[0], reference]
+result = json.loads(scope["main"](
+    reference_subscription_id=reference, peer_subscription_ids=peer_inputs, location=",".join(locations)
+))
+assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
+comparison = result["cross_subscription_peer_comparison"]
+if case == "local-only":
+    assert not http.post.called and comparison["status"] == "not_applicable_single_subscription", result
+elif case == "unsupported":
+    assert comparison["status"] == "feature_not_registered_used_locations_api" and not result["errors"], result
+elif case in ("complete", "canonical-ids", "complete-multi-zone"):
+    assert comparison["status"] == "success" and not result["errors"], result
+else:
+    if case == "partial-multi-location":
+        assert comparison["eastus"]["status"] == comparison["westus"]["status"] == "success", result
+        comparison = comparison["centralus"]
+        assert http.post.call_count == 3, result
+    assert comparison["status"] == "evidence_gap", result
+    assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
+    if case in ("partial-zone-peers", "missing-zone-row"):
+        expected = peers[1:] if case == "partial-zone-peers" else peers
+        assert result["errors"][0]["missing_zone_peer_mappings"] == [
+            {"availability_zone": "2", "peer_subscription_id": peer} for peer in expected
+        ], result
+    if case in ("invalid-json", "partial-multi-location"):
+        assert comparison["data"] is None, result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent capacity utilization evidence' {
     It 'Reports complete utilization or an explicit group error: <Case>' -ForEach @(
         @{ Case = 'missing-view' }
