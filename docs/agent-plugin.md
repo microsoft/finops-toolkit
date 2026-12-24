@@ -19,6 +19,7 @@ Bring AI-powered cloud financial management to Claude Code and GitHub Copilot CL
 
 The FinOps toolkit agent plugin pairs role-specific agents, ready-to-run commands, and a FinOps hubs query skill with a read-only Azure MCP server, so you can analyze cost data, review recommendations, and manage FinOps hubs without leaving your terminal.
 
+<!--
 <div id="whats-new" class="ftk-new">
     <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
     <p>
@@ -26,6 +27,7 @@ The FinOps toolkit agent plugin pairs role-specific agents, ready-to-run command
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
+-->
 
 <a name="features"></a>
 

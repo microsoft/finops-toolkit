@@ -3,7 +3,7 @@ title: FinOps hubs data model
 description: Learn about the tables and functions available in FinOps hubs to build your own queries, reports, and dashboards.
 author: flanakin
 ms.author: micflan
-ms.date: 12/14/2026
+ms.date: 12/24/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -131,6 +131,12 @@ Examples:
 - `arraystring(dynamic(['x']))` = "x"
 - `arraystring(dynamic([1, 2, 3]))` = "1, 2, 3"
 - `arraystring(dynamic(['a', 'b', 'c']))` = "a, b, c"
+
+<br>
+
+## CommitmentDiscountEligibility table
+
+The **CommitmentDiscountEligibility** table in Data Explorer is populated from the [Commitment discount eligibility open data file](../open-data.md#commitment-discount-eligibility). The price transform uses it to set **x_CommitmentDiscountSpendEligibility** and **x_CommitmentDiscountUsageEligibility**, and falls back to the price sheet value when a meter is missing.
 
 <br>
 
@@ -798,7 +804,7 @@ The **SqlDatabases** table in Power BI reports that queries SQL Azure databases 
 
 ## Services table
 
-The **Services** table in Data Explorer is populated from the [Services open data file](../open-data.md#services). This table is used to facilitate data cleansing.
+The **Services** table in Data Explorer is populated from the [Services open data file](../open-data.md#services). This table is used to facilitate data cleansing. As of FinOps hubs 16, it includes an optional **x_SkuMeterCategory** column to split resource types shared by multiple services.
 
 <br>
 

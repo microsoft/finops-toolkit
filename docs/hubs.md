@@ -20,9 +20,9 @@ Open, extensible, and scalable cost governance for the enterprise.
 FinOps hubs are a reliable, trustworthy platform for cost analytics, insights, and optimization – virtual command centers for leaders throughout the organization to report on, monitor, and optimize cost based on their organizational needs.
 
 <div id="whats-new" class="ftk-new">
-    <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
+    <h3>What's new in December 2026<span class="ftk-version">v16</span></h3>
     <p>
-        In October, FinOps hubs added VNet and private network modes with optional NAT Gateway support, a guide to run FinOps hubs using a local Kusto emulator, and fixed redeploys resetting data retention, missing reservation savings for Microsoft Customer Agreement accounts, and several KQL join, managed export permission, and dashboard savings issues.
+        In December, FinOps hubs added Fabric F0 on-demand capacity, EA and MCA price sheet updates, Key Vault RBAC and storage Shared Key options, and fixed price transform row counts, memory use, and commitment discount eligibility.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>

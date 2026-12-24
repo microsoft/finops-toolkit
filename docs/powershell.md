@@ -20,9 +20,9 @@ Automate and scale your FinOps efforts with PowerShell commands that streamline 
 The FinOps toolkit PowerShell module helps you automate and scale common Cost Management and FinOps toolkit management operations and work with FinOps toolkit open data.
 
 <div id="whats-new" class="ftk-new">
-    <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
+    <h3>What's new in December 2026<span class="ftk-version">v16</span></h3>
     <p>
-        In October, the PowerShell module added Initialize-FinOpsHubLocal for setting up a local FinOps hub with one command, plus commands to generate the commitment discount eligibility and instance size flexibility open data, updated test compatibility with Pester 6, and fixed Deploy-FinOpsHub version handling, Get-FinOpsCostExport -RunHistory, and Start-FinOpsCostExport date handling for UTC offsets.
+        In December, the PowerShell module added Enable-FinOpsCostExportIdentity, Key Vault RBAC and storage Shared Key switches, and Fabric F0 support for Deploy-FinOpsHub.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
