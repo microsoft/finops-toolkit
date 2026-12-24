@@ -204,9 +204,10 @@ The prep PR merges into `dev` last, after every other milestone PR and after pac
 
 1. List open milestone PRs: `gh pr list --repo microsoft/finops-toolkit --search "milestone:v{N} is:open" --json number,title,url`. Ignore the prep PR itself. If any others are open, report them and stop.
 2. Confirm packaging is done: `Package-Toolkit` finished, the draft GitHub release has the files from `release/`, the Power BI zips are uploaded to the draft, and the generated `docs/deploy` files are pushed to the prep branch. If anything is missing, report it and stop.
-3. Merge the latest `origin/dev` into the prep branch with a merge commit (no rebase), resolve conflicts per the repo's CLAUDE.md, and push. If the merge changed anything under `src/`, rerun the build and tests from Phase 2 before continuing.
+3. Sync the prep branch with the latest `origin/dev` using `git rebase origin/dev` (never merge `dev` into a personal branch, per `AGENTS.md`), resolve conflicts per the repo's CLAUDE.md, and push with `git push --force-with-lease --force-if-includes`. If the sync changed anything under `src/`, rerun the build and tests from Phase 2, rerun `Package-Toolkit`, push the regenerated `docs/deploy` files to the prep branch, and replace the files in the draft GitHub release.
 4. Tell the user: "Prep PR is ready to merge." Link the PR and wait. Don't merge it yourself.
 5. After the user confirms the merge, continue to "Open the release PR".
+
 ### Open the release PR
 
 The **Release PR** workflow opens the release PR from `bot/release-v{N}` into `main`. Don't open the PR yourself, and don't merge it. The workflow runs from `dev`, so the prep PR must be merged into `dev` first (see "Merge the prep PR" above). If it isn't merged yet, tell the user the prep PR is the remaining merge and skip this step.
