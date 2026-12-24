@@ -40,16 +40,16 @@ The Cost optimization workbook is in the Azure Advisor's workbook gallery, and d
 
 ### Deploy FinOps workbooks to Azure
 
-If you want to make modifications to the Cost optimization workbook or use other FinOps workbooks, deploy the FinOps workbooks template from the FinOps toolkit.
+To modify the Cost optimization workbook or use other FinOps workbooks, deploy the FinOps workbooks template from the FinOps toolkit.
 
-First, confirm you have the following least-privileged roles to deploy and use the workbook.
+First, confirm you have the following least-privileged roles to deploy and use the workbook:
 
-- **Contributor** or a role with both `Microsoft.Resources/deployments/validate/action` and `Microsoft.Resources/deployments/write` permissions is required for ARM template deployments.
-- [Workbook Contributor](/azure/role-based-access-control/built-in-roles#workbook-contributor) on the target resource group allows you to edit and save the workbook after deployment.
-- [Reader](/azure/role-based-access-control/built-in-roles#reader) is required on all subscriptions you will monitor to access resource information.
+- **Contributor** or a role with both `Microsoft.Resources/deployments/validate/action` and `Microsoft.Resources/deployments/write` permissions for ARM template deployments.
+- [Workbook Contributor](/azure/role-based-access-control/built-in-roles#workbook-contributor) on the target resource group to edit and save the workbook after deployment.
+- [Reader](/azure/role-based-access-control/built-in-roles#reader) on all subscriptions you monitor to access resource information.
 
 > [!NOTE]
-> If you only have Reader, you can create a new workbook and upload the `workbook.json` file to view and edit it, but you won't be able to save it. You still need Reader access to all subscriptions that you want to monitor. FinOps workbooks use multiple `workbook.json` files, which you can find in the `workbooks` folder of the FinOps workbooks download for the [latest release](https://aka.ms/ftk/latest).
+> If you only have Reader, you can create a new workbook and upload the `workbook.json` file to view and edit it, but you can't save it. You still need Reader access to all subscriptions that you want to monitor. FinOps workbooks use multiple `workbook.json` files, which you can find in the `workbooks` folder of the FinOps workbooks download for the [latest release](https://aka.ms/ftk/latest).
 
 Deploy the FinOps workbooks template with one of the following options:
 
@@ -62,9 +62,9 @@ Deploy the FinOps workbooks template with one of the following options:
 <a href="https://portal.azure.cn/#create/Microsoft.Template/uri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Ffinops-workbooks-latest.json/createUIDefinitionUri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Ffinops-workbooks-latest.ui.json"><img alt="Deploy To Azure China" src="https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazurechina.svg?sanitize=true" /></a>
 -->
 
-Select a subscription, location, resource group, and give the workbook a name. Then, select **Review + create** to deploy the workbook template.
+Select a subscription, location, resource group, and provide a name for the workbook. Then, select **Review + create** to deploy the workbook template.
 
-On the Review + create page, select **Create**.
+On the **Review + create** page, select **Create**.
 
 After the deployment completes, you can view and copy the workbook URL on the **Outputs** page. The URL takes you directly to the workbook that you created.
 
@@ -76,9 +76,9 @@ If you want to edit or include more queries in the workbook, you can edit the te
 
 Workbooks are primarily based on Azure Resource Graph queries. However, workbooks support many different sources. They include Kusto Query Language (KQL), Azure Resource Manager, Azure Monitor, Azure Data Explorer, custom endpoints, and others.
 
-You can also merge data from different sources to enhance your insights experience. Azure Monitor has several correlatable data sources that are often critical to your triage and diagnostic workflow. You can merge or join data to provide rich insights using the merge control.
+You can also merge data from different sources to enhance your insights experience. Azure Monitor has several correlatable data sources that are often critical to your triage and diagnostic workflow. You can merge or join data to provide rich insights by using the merge control.
 
-Here's how to create and add a query to the Azure Hybrid benefit tab in the Cost optimization workbook. For this example, you add code from the [Code example](#code-example) section to help you identify which Azure Stack hyperconverged infrastructure (HCI) clusters aren't using Azure Hybrid Benefit.
+Here's how to create and add a query to the Azure Hybrid Benefit tab in the Cost optimization workbook. For this example, you add code from the [Code example](#code-example) section to help you identify which Azure Stack hyperconverged infrastructure (HCI) clusters aren't using Azure Hybrid Benefit.
 
 1. Open the Workbook and select **Edit**.
 2. Select the **Rate optimization tab**. It shows virtual machines using Azure Hybrid Benefit.
@@ -118,7 +118,7 @@ resources
 
 This section queries the `Resource` table. It filters by the resource type `microsoft.azurestackhci/clusters`. It creates a new column called `AHBStatus` with the property where we have the software assurance information. And, we want only resources where the `AHBStatus` is set to `Disable`.
 
-In the last section, the query joins the `ResourceContainerstable` with the `resources` table. The join helps to identify the subscription that the resources belong to.
+In the last section, the query joins the `ResourceContainers` table with the `resources` table. The join helps to identify the subscription that the resources belong to.
 
 ```kusto
 ResourceContainers | "Insert first code section go here"
@@ -166,7 +166,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20workbooks%3F/cvaQuestion/How%20valuable%20are%20FinOps%20workbooks%3F/surveyId/FTK/bladeName/Workbooks/featureName/Customize)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
@@ -177,6 +177,6 @@ If you're looking for something specific, vote for an existing or create a new i
 
 ## Related content
 
-To learn more about other FinOps workbook, see the [FinOps workbooks overview](finops-workbooks-overview.md).
+To learn more about other FinOps workbooks, see the [FinOps workbooks overview](finops-workbooks-overview.md).
 
 <br>

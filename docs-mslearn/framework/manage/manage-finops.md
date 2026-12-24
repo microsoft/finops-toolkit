@@ -49,7 +49,7 @@ To learn more, see [FinOps practice operations](./operations.md).
 Onboarding workloads refers to the process of bringing new and existing applications into the cloud based on their financial and technical feasibility. With this capability, you:
 
 - Understand requirements for new workloads
-- Identify if there are any architectural requirements or changes that should be considered
+- Identify if there are any architectural requirements or changes that you should consider
 - Validate that the budget is available to support their needs
 
 To learn more, see [Onboarding workloads](./onboarding.md).
@@ -86,7 +86,7 @@ To learn more, see [FinOps assessment](./assessment.md).
 
 ## FinOps tools and services
 
-FinOps tools and services encapsulate identifying, configuring, and integrating tools and services that meet the needs of FinOps capabilities. They also enable the FinOps practice at scale throughout the organization. With this capability, you identify the tools and services needed to accelerate FinOps tasks and support your FinOps practice.
+FinOps tools and services encompass identifying, configuring, and integrating tools and services that meet the needs of FinOps capabilities. They also enable the FinOps practice at scale throughout the organization. With this capability, you identify the tools and services needed to accelerate FinOps tasks and support your FinOps practice.
 
 To learn more, see [FinOps tools and services](./tools-services.md).
 
@@ -94,7 +94,7 @@ To learn more, see [FinOps tools and services](./tools-services.md).
 
 ## Intersecting frameworks
 
-FinOps and intersecting frameworks refers to integrating FinOps practices with other frameworks and methodologies used by an organization. With this capability, you'll partner with stakeholders in other disciplines to understand each other's others priorities to achieve an acceptable balance compared to cost, usage, and carbon efficiency goals.
+FinOps and intersecting frameworks refers to integrating FinOps practices with other frameworks and methodologies used by an organization. With this capability, you partner with stakeholders in other disciplines to understand each other's priorities to achieve an acceptable balance compared to cost, usage, and carbon efficiency goals.
 
 To learn more, see [Intersecting frameworks](./intersecting-disciplines.md).
 
@@ -109,7 +109,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK16.0/bladeName/Guide.Framework/featureName/Capabilities.Manage)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

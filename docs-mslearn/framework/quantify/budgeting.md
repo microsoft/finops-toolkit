@@ -33,7 +33,7 @@ Effective budgeting helps ensure organizations operate within their means and ar
 
 When you first start managing cost in the cloud, you might not have your financial budgets mapped to every subscription and resource group. You might not even have the budget mapped to your billing account yet. It's okay. Start by configuring cost alerts. The exact amount you use isn't as important as having _something_ to let you know when costs are escalating.
 
-- Start by [creating a monthly budget in Cost Management](/azure/cost-management-billing/costs/tutorial-acm-create-budgets) at the primary scope you manage, whether that's a billing account, management group, subscription, or resource group.
+- [Create a monthly budget in Cost Management](/azure/cost-management-billing/costs/tutorial-acm-create-budgets) at the primary scope you manage, whether that's a billing account, management group, subscription, or resource group.
   - If you're not sure where to start, set your budget amount based on the cost of the previous months. You can also set it to be explicitly higher than what you intend, to catch an exceedingly high jump in costs, if you're not concerned with smaller moves. No matter what you set, you can always change it later.
   - If you do want to provide a more realistic alert threshold, see [Estimate the initial cost of your cloud project](/azure/well-architected/cost/design-initial-estimate).
   - Configure one or more alerts on actual or forecast cost to be sent to stakeholders.
@@ -61,7 +61,7 @@ So far, you defined granular and targeted cost alerts for each scope and applica
 
 ## Learn more at the FinOps Foundation
 
-This capability is a part of the FinOps Framework by the FinOps Foundation, a non-profit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [Budgeting capability](https://www.finops.org/framework/capabilities/budgeting/) article in the FinOps Framework documentation.
+This capability is part of the FinOps Framework by the FinOps Foundation, a nonprofit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [Budgeting capability](https://www.finops.org/framework/capabilities/budgeting/) article in the FinOps Framework documentation.
 
 You can also find related videos on the FinOps Foundation YouTube channel:
 
@@ -78,7 +78,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Capabilities.Quantify.Budgeting)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

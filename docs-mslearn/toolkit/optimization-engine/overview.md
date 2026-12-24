@@ -13,7 +13,7 @@ ms.reviewer: hepint
 
 # Get started with the Azure Optimization Engine
 
-The Azure Optimization Engine (AOE) is an extensible solution designed to generate optimization recommendations for your Azure environment. See it like a fully customizable Azure Advisor.
+The Azure Optimization Engine (AOE) is an extensible solution designed to generate optimization recommendations for your Azure environment. Think of it as a fully customizable Azure Advisor.
 
 <br>
 
@@ -22,21 +22,21 @@ The Azure Optimization Engine (AOE) is an extensible solution designed to genera
 Here are the requirements for deploying AOE:
 
 - A supported Azure subscription (see the [FAQ](faq.md))
-- A user account with Owner permissions over the chosen subscription, so that the Automation Managed Identity is granted the required privileges over the subscription (Reader) and deployment resource group (Storage Blob Data Contributor)
+- A user account with Owner permissions over the chosen subscription, so that the Automation Managed Identity gets the required privileges over the subscription (Reader) and deployment resource group (Storage Blob Data Contributor)
 - Azure PowerShell 9.0.0+
 - Optional, for Identity and Azure role-based access control (RBAC) (RBAC\_ governance) Microsoft.Graph.Authentication and Microsoft.Graph.Identity.DirectoryManagement PowerShell modules (version 2.4.0+).
-- Optional, for Identity and Azure RBAC governance. A user account is needed with at least Privileged Role Administrator permissions over the Microsoft Entra tenant, so that the Managed Identity is granted the required privileges over Microsoft Entra ID (Global Reader).
-- Optional, for Azure commitments insights. A user account is needed with administrative privileges over the Enterprise Agreement (Enterprise Enrollment Administrator) or the Microsoft Customer Agreement (Billing Profile Owner). The account is needed so that the Managed Identity is granted the required privileges over your consumption agreement.
+- Optional, for Identity and Azure RBAC governance. A user account is needed with at least Privileged Role Administrator permissions over the Microsoft Entra tenant, so that the Managed Identity gets the required privileges over Microsoft Entra ID (Global Reader).
+- Optional, for Azure commitments insights. A user account is needed with administrative privileges over the Enterprise Agreement (Enterprise Enrollment Administrator) or the Microsoft Customer Agreement (Billing Profile Owner). You need the account so that the Managed Identity gets the required privileges over your consumption agreement.
 
 During deployment, you're asked several questions. You must plan for the following items:
 
 - Determine whether you're going to reuse an existing Log Analytics Workspace or if you want to create a new one.
   > [!IMPORTANT]
-  > You should ideally reuse a workspace where you have VMs already sending performance metrics (`Perf` table), otherwise you will not fully leverage the augmented right-size recommendations capability. If this is not possible/desired for some reason, you can still manage to use multiple workspaces (see [Configuring workspaces](configure-workspaces.md)).
-- An Azure subscription to deploy the solution is needed. If you're reusing a Log Analytics workspace, you must deploy into the same subscription the workspace is in.
-- A unique name prefix is needed for the Azure resources that get created. If you have specific naming requirements, you can also choose resource names during deployment.
+  > You should ideally reuse a workspace where you have VMs already sending performance metrics (`Perf` table), otherwise you don't fully leverage the augmented right-size recommendations capability. If this isn't possible or desired for some reason, you can still manage to use multiple workspaces (see [Configuring workspaces](configure-workspaces.md)).
+- You need an Azure subscription to deploy the solution. If you're reusing a Log Analytics workspace, you must deploy into the same subscription the workspace is in.
+- You need a unique name prefix for the Azure resources that get created. If you have specific naming requirements, you can also choose resource names during deployment.
 - Azure region
-- Optional, for Azure commitments insights. An Enterprise Agreement Billing Account ID (EA/Microsoft Customer Agreement (MCA) customers) and the Billing Profile IDs (MCA customers) are needed.
+- Optional, for Azure commitments insights. You need an Enterprise Agreement Billing Account ID (EA/Microsoft Customer Agreement (MCA) customers) and the Billing Profile IDs (MCA customers).
 
 <br>
 
@@ -116,7 +116,7 @@ After deployment and initial ingestion and recommendation-generation automation 
 
 ## Deploy the AOE
 
-The simplest, quickest, and recommended method for installing AOE is by using the **Azure Cloud Shell** (PowerShell). You just have to follow these steps:
+The simplest, quickest, and recommended method for installing AOE is by using the **Azure Cloud Shell** (PowerShell). Follow these steps:
 
 1. Open Azure Cloud Shell (PowerShell)
 1. Run `git clone https://github.com/microsoft/finops-toolkit.git`
@@ -124,13 +124,13 @@ The simplest, quickest, and recommended method for installing AOE is by using th
 1. Run `git checkout main`
 1. (optional) Run `Install-Module Microsoft.Graph.Authentication,Microsoft.Graph.Identity.DirectoryManagement` - this step is required to grant the Global Reader role to the Automation Managed Identity in Microsoft Entra ID, used by Identity and RBAC governance features.
 1. Run `./Deploy-AzureOptimizationEngine.ps1`
-1. Input your deployment options and let the deployment finish (it takes less than five minutes)
+1. Input your deployment options and wait for the deployment to finish (it takes less than five minutes)
 
 If the deployment fails for some reason, you can repeat it, as it's idempotent. The same if you want to upgrade a previous deployment with the latest version of the repo. You just have to keep the same deployment options. The deployment script persists your previous deployment options and lets you reuse it.
 
-If you don't want to use Azure Cloud Shell and prefer instead to run the deployment from your workstation's file system, you must first install [Azure PowerShell](/powershell/azure/install-azure-powershell) and also the [Microsoft.Graph](/powershell/microsoftgraph/installation) modules.
+If you don't want to use Azure Cloud Shell and prefer to run the deployment from your workstation's file system, first install [Azure PowerShell](/powershell/azure/install-azure-powershell) and also the [Microsoft.Graph](/powershell/microsoftgraph/installation) modules.
 
-Optionally, you can specify the set of tags you want to assign to your AOE resources, by using the `ResourceTags` input parameter. For example:
+Optionally, specify the set of tags you want to assign to your AOE resources by using the `ResourceTags` input parameter. For example:
 
 ```powershell
 $tags = @{"Service"="aoe";"Environment"="Demo"}
@@ -141,14 +141,14 @@ $tags = @{"Service"="aoe";"Environment"="Demo"}
 
 ## Start using the AOE
 
-After you deploy AOE, there are several ways for you to get started (you have to wait at least three hours before seeing data):
+After you deploy AOE, use the following methods to get started. Wait at least three hours before expecting to see data:
 
-1. Explore the several available Azure Workbooks, starting with the `Recommendations` one. AOE Workbooks are available from within the Log Analytics workspace chosen during installation (check the `Workbooks` window inside the workspace). For more information, see [Reports](reports.md).
+1. Explore the available Azure Workbooks, starting with the `Recommendations` workbook. Access AOE Workbooks from within the Log Analytics workspace you choose during installation. Check the `Workbooks` window inside the workspace. For more information, see [Reports](reports.md).
 1. Open the built-in Power BI report to get deeper insights about recommendations and customize it to your needs. For more information, see [Reports](reports.md).
-1. Customize AOE by widening the scope of the engine or adjusting thresholds to your needs. You can do it right after deployment. For all the available customization details, check [Customizations](customize.md).
-1. For richer virtual machine right-size recommendations, you can add your machines' performance logs to the scope of AOE. Check [Configuring workspaces](configure-workspaces.md).
+1. Customize AOE by widening the scope of the engine or adjusting thresholds to your needs. You can customize it right after deployment. For all the available customization details, see [Customizations](customize.md).
+1. To get richer virtual machine right-size recommendations, add your machines' performance logs to the scope of AOE. For more information, see [Configuring workspaces](configure-workspaces.md).
 
-Every week at the same time, AOE recommendations are updated according to the current state of your environment.
+AOE updates recommendations every week at the same time according to the current state of your environment.
 
 <br>
 

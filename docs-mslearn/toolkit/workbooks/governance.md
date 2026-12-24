@@ -37,16 +37,16 @@ The **overview** tab provides general information about your environment, includ
 
 ## Virtual machine
 
-The **Virtual machine** tab is focused on Compute resources to get more information about the resource count and configuration:
+The **Virtual machine** tab focuses on Compute resources and shows information about the resource count and configuration, including:
 
 - Virtual machine count by OS type
-- Virtual machines by type/size (for example, D2ms, D2v3)
+- Virtual machines by type and size, such as D2ms and D2v3
 - Virtual machine scale set capacity and size
-- Compute disks (OS & data disk attached, OS & data disk size, OS disk SKU)
-- Compute networking (NIC, private IP, public IP attached)
+- Compute disks, including attached OS and data disks, disk sizes, and OS disk SKU
+- Compute networking, including attached NICs, private IPs, and public IPs
 - Managed disk utilization
 - Compute optimization
-  - Underused assets (identified by Azure Advisor)
+  - Underused assets identified by Azure Advisor
   - Orphaned disks
   - Orphaned NICs
   - Current VM status (Creating, Starting, Running, Stopping, Stopped, Deallocating, Deallocated)
@@ -57,7 +57,7 @@ The **Virtual machine** tab is focused on Compute resources to get more informat
 
 ## Storage + backup
 
-The **Storage + backup** tab is focused on storage and backup resources:
+The **Storage + backup** tab focuses on storage and backup resources:
 
 - Number of resource types
 - Resource details
@@ -66,17 +66,17 @@ The **Storage + backup** tab is focused on storage and backup resources:
   - Capacity
 - Backup details
   > [!IMPORTANT]
-  > Vault diagnostic setting needs configured in Log Analytics Workspaces in order to see backup details.
+  > Configure the vault diagnostic setting in Log Analytics Workspaces to see backup details.
 
 <br>
 
 ## Network
 
-The **Network** tab is focusing on network resource configuration:
+The **Network** tab focuses on network resource configuration:
 
 - Number of network resources by resource type
 - **NSGs** shows all or orphaned network security groups
-- **NSG rules** shows network security group rules for the selected NSG from the pervious list
+- **NSG rules** shows network security group rules for the selected NSG from the previous list
 - **Public IPs** shows all or orphaned public IPs
 - **Application gateways** shows all or orphaned application gateways with or without any backend IP and backend addresses
 - **Load balancers** shows all or orphaned load balancers with or without empty backend pools
@@ -85,7 +85,7 @@ The **Network** tab is focusing on network resource configuration:
 
 ## PaaS
 
-The **PaaS** tab is focusing platform as a service resource configuration:
+The **PaaS** tab focuses on platform as a service resource configuration:
 
 - **Automation** shows:
   - Azure Automation accounts, runbooks, and configurations
@@ -94,14 +94,14 @@ The **PaaS** tab is focusing platform as a service resource configuration:
   - App Service plans, apps, and certificates
   - Azure Functions
   - API Apps
-  - App gateways
+  - Application gateways
   - Front Door
   - API Management
-  - App Config stores
+  - App Configuration stores
 - **Data** shows:
   - Cosmos DB accounts
-  - SQL servers, databases
-  - PostgreSQL servers (including flexible servers)
+  - SQL servers and databases
+  - PostgreSQL servers, including flexible servers
   - MySQL servers
   - MariaDB servers
 
@@ -117,13 +117,13 @@ The **PaaS** tab is focusing platform as a service resource configuration:
 
 ## Security
 
-The **Security** tab is focusing on the security score for your subscriptions and controls
+The **Security** tab focuses on the security score for your subscriptions and controls. It shows:
 
 - Security scores by subscription
 - Security scores by control
-- Top 5 attacked resources (with high severity)
+- Top five attacked resources with high severity
 - Top alert types
-- New alerts in last 24 hours
+- New alerts in the last 24 hours
 - MITRE ATT&CK tactics
 - Active alerts
 
@@ -131,17 +131,17 @@ The **Security** tab is focusing on the security score for your subscriptions an
 
 ## Monitoring
 
-The **Monitoring** tab shows Service Health information and main events impacting selected subscriptions:
+The **Monitoring** tab shows Service Health information and main events impacting selected subscriptions. It shows:
 
-- All Service Health active incident
-- All changes performed on your resources for the past one day
-- All deleted resources for the past 14 days
+- All Service Health active incidents
+- All changes performed on your resources in the last day
+- All deleted resources in the last 14 days
 
 <br>
 
 ## Service retirement
 
-The **Services retirement** tab shows Azure services that are being phased out in order to mitigate affected resources.
+The **Services retirement** tab shows Azure services that are being phased out to mitigate affected resources.
 
 <br>
 
@@ -190,7 +190,7 @@ Microsoft Defender for Cloud continuously assesses your hybrid and multicloud wo
 
 Central security teams often experience challenges when driving the personnel within their organizations to implement recommendations. The organizations' security posture can suffer as a result.
 
-We're introducing a brand-new, built-in governance experience to set ownership and expected remediation timeframes to resolve recommendations.
+We're introducing a new, built-in governance experience to set ownership and expected remediation timeframes to resolve recommendations.
 
 Prerequisite: To use this governance report, you need to create security governance rules.
 
@@ -207,7 +207,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20workbooks%3F/cvaQuestion/How%20valuable%20are%20FinOps%20workbooks%3F/surveyId/FTK/bladeName/Workbooks.Governance/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

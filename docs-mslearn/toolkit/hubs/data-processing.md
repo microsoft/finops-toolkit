@@ -32,54 +32,54 @@ FinOps hubs support configuring scopes by manually configuring Cost Management e
 
 ## Data ingestion
 
-The following diagram depicts the end-to-end data ingestion process within FinOps hubs:
+The following diagram shows the end-to-end data ingestion process within FinOps hubs:
 
 :::image type="content" source="./media/data-processing/data-ingestion.png" border="false" alt-text="Diagram depicting the data ingestion process." lightbox="./media/data-processing/data-ingestion.png" :::
 
-1. (Optional) If using managed exports:
-   1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to kick off data ingestion.
-   2. The **config_StartExportProcess** pipeline gets the applicable exports for the schedule that is running.
-   3. The **config_RunExportJobs** pipeline executes each of the selected exports.
+1. (Optional) If you're using managed exports:
+   1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to start data ingestion.
+   2. The **config_StartExportProcess** pipeline gets the exports for the schedule that's running.
+   3. The **config_RunExportJobs** pipeline runs each of the selected exports.
 2. Cost Management exports raw cost details to the **msexports** container. [Learn more](#about-exports).
 3. The **msexports_ExecuteETL** pipeline queues the extract-transform-load (ETL) pipeline when files are added to the **msexports** container.
 4. The **msexports_ETL_ingestion** pipeline transforms the data to parquet format and moves it to the **ingestion** container using a scalable file structure. [Learn more](#about-the-ingestion-container).
-5. (Optional) If using Azure Data Explorer:
+5. (Optional) If you're using Azure Data Explorer:
    1. The **ingestion_ExecuteETL** pipeline queues the Data Explorer ingestion pipeline when **manifest.json** files are added to the **ingestion** container.
-      - If ingesting custom datasets outside of Cost Management exports, create an empty **manifest.json** file in the target ingestion folder after all other files are ready (don't add this file when files are still uploading). The **manifest.json** file isn't parsed and can be empty. The sole purpose is to indicate that all files for this ingestion job are added.
-      - If the cluster is not running, the pipeline will start it. Azure Data Explorer can take 15 minutes or more to start.
-   2. The **ingestion_ETL_dataExplorer** pipeline ingests data into the `{dataset}_raw` table in the Data Explorer.
+      - If you're ingesting custom datasets outside of Cost Management exports, create an empty **manifest.json** file in the target ingestion folder after all other files are ready (don't add this file when files are still uploading). The **manifest.json** file isn't parsed and can be empty. Its sole purpose is to indicate that all files for this ingestion job are added.
+      - If the cluster isn't running, the pipeline starts it. Azure Data Explorer can take 15 minutes or more to start.
+   2. The **ingestion_ETL_dataExplorer** pipeline ingests data into the `{dataset}_raw` table in Data Explorer.
       - The dataset name is the first folder in the **ingestion** container.
       - All raw tables are in the **Ingestion** database in Data Explorer.
-   3. When data is ingested into raw tables in Data Explorer, an update policy copies the data into the corresponding `{dataset}_final_v1_0` table using the `{dataset}_transform_v1_0()` function to normalize all data to align to FOCUS 1.0.
-   4. After ingestion, the **ingestion_ETL_dataExplorer** pipeline performs some cleanup, including purging data in the final table that is past the data retention period.
+   3. When data is ingested into raw tables in Data Explorer, an update policy copies the data into the corresponding `{dataset}_final_v1_0` table by using the `{dataset}_transform_v1_0()` function to normalize all data to align to FOCUS 1.0.
+   4. After ingestion, the **ingestion_ETL_dataExplorer** pipeline performs some cleanup, including purging data in the final table that's past the data retention period.
       - As of 0.7, Data Explorer applies data retention in raw tables while data retention in final tables is applied by the ingestion pipeline. If data ingestion stops, historical data isn't purged.
-      - Data retention can be configured during the template deployment or manually in the **config/settings.json** file in storage.
-      - When you redeploy or upgrade a hub, retention parameters you don't specify keep their current values in **config/settings.json**. New hubs use the default values. In the Azure portal, values left at the default keep the current settings. To set a value back to the default on an existing hub, edit **config/settings.json** or specify the value with [Deploy-FinOpsHub](../powershell/hubs/deploy-finopshub.md). Data Explorer raw table retention from **config/settings.json** is applied on the next deployment.
-6. (Optional) The **queries_DailySchedule** trigger runs the **queries_ExecuteETL** pipeline once per day to query Azure Resource Graph for additional recommendations and saves results to the **ingestion/Recommendations** folder. [Learn more](#azure-resource-graph-recommendations).
+      - You can configure data retention during the template deployment or manually in the **config/settings.json** file in storage.
+      - When you redeploy or upgrade a hub, retention parameters you don't specify keep their current values in **config/settings.json**. New hubs use the default values. In the Azure portal, values left at the default keep the current settings. To set a value back to the default on an existing hub, edit **config/settings.json** or specify the value by using [Deploy-FinOpsHub](../powershell/hubs/deploy-finopshub.md). Data Explorer raw table retention from **config/settings.json** is applied on the next deployment.
+6. (Optional) The **queries_DailySchedule** trigger runs the **queries_ExecuteETL** pipeline once per day to query Azure Resource Graph for more recommendations and saves results to the **ingestion/Recommendations** folder. [Learn more](#azure-resource-graph-recommendations).
 7. Reports and other tools like Power BI read data from Data Explorer or the **ingestion** container.
-   - Data in Data Explorer can be read from the **Hub** database.
+   - You can read data in Data Explorer from the **Hub** database.
      - Use the `{dataset}()` function to use the latest schema.
-       - This function is useful for quick exploration, but may introduce breaking changes as the FinOps hub instance is updated.
+       - This function is useful for quick exploration, but it might introduce breaking changes as the FinOps hub instance is updated.
      - Use the `{dataset}_v1_0()` function to use the FOCUS 1.0 schema.
-       - Versioned function schemas shouldn't change over time but values may change if the data source changes those values.
-     - Avoid using the **Ingestion** database for queries. While not explicitly prohibited, the **Ingestion** database should be considered an internal area for staging and data preparation.
-   - Data in storage can be read from `ingestion/<dataset>/<year>/<month>/<scope-path>`.
+       - Versioned function schemas shouldn't change over time but values might change if the data source changes those values.
+     - Avoid using the **Ingestion** database for queries. While not explicitly prohibited, consider the **Ingestion** database as an internal area for staging and data preparation.
+   - You can read data in storage from `ingestion/<dataset>/<year>/<month>/<scope-path>`.
      - Data should be read recursively from the dataset folder and optionally including more as needed for specificity.
-     - Files in each dataset folder may have different schemas based on the data source and account type. Be prepared to transform data if ingesting in other systems, like Microsoft Fabric.
+     - Files in each dataset folder might have different schemas based on the data source and account type. Be prepared to transform data if ingesting in other systems, like Microsoft Fabric.
      - Reading from storage is discouraged due to performance reasons. Data Explorer is recommended when reporting on more than $1 million in cost.
 
 <br>
 
 ## Azure Resource Graph recommendations
 
-When FinOps hubs are deployed with Azure Data Explorer or Microsoft Fabric, an additional pipeline runs daily to query Azure Resource Graph for cost optimization recommendations. This includes Azure Advisor cost recommendations and custom queries for common cost optimization scenarios.
+When you deploy FinOps hubs with Azure Data Explorer or Microsoft Fabric, an extra pipeline runs daily to query Azure Resource Graph for cost optimization recommendations. This pipeline includes Azure Advisor cost recommendations and custom queries for common cost optimization scenarios.
 
-The following diagram depicts the HubsRecommendations data flow:
+The following diagram shows the HubsRecommendations data flow:
 
 1. The **queries_DailySchedule** trigger runs once per day.
-2. The **queries_ExecuteETL** pipeline iterates through all query files in the **config/queries** storage folder.
-3. The **queries_ETL_ingestion** pipeline executes each query against Azure Resource Graph, deduplicates results, and saves data as parquet in the **ingestion/Recommendations** folder.
-4. (If using Azure Data Explorer) Data is ingested into the `Recommendations_raw` table and transformed using the `Recommendations_transform_v1_2()` function.
+2. The **queries_ExecuteETL** pipeline goes through all query files in the **config/queries** storage folder.
+3. The **queries_ETL_ingestion** pipeline runs each query against Azure Resource Graph, removes duplicate results, and saves data as parquet in the **ingestion/Recommendations** folder.
+4. If you're using Azure Data Explorer, the data is ingested into the `Recommendations_raw` table and transformed by using the `Recommendations_transform_v1_2()` function.
 
 HubsRecommendations includes the following query types:
 
@@ -88,20 +88,20 @@ HubsRecommendations includes the following query types:
 - **Backendless Load Balancers** - Load Balancers without backend pools.
 - **Empty SQL Elastic Pools** - SQL Elastic Pools with no associated databases.
 - **Non-Spot AKS Clusters** - AKS clusters with autoscaling but not using Spot VMs.
-- **SQL VMs without Azure Hybrid Benefit** - SQL virtual machines not leveraging Azure Hybrid Benefit.
+- **SQL VMs without Azure Hybrid Benefit** - SQL virtual machines that don't use Azure Hybrid Benefit.
 - **Stopped VMs** - Virtual machines that are stopped but not deallocated.
 - **Unattached Disks** - Unattached (orphaned) managed disks.
 - **Unattached Public IPs** - Unattached static public IP addresses.
-- **VMs without Azure Hybrid Benefit** - Windows VMs not leveraging Azure Hybrid Benefit.
+- **VMs without Azure Hybrid Benefit** - Windows VMs that don't use Azure Hybrid Benefit.
 
 > [!NOTE]
-> The Data Factory managed identity requires **Reader** role on management groups or subscriptions to execute Resource Graph queries. This permission must be configured separately from the FinOps hub deployment.
+> The Data Factory managed identity needs the **Reader** role on management groups or subscriptions to run Resource Graph queries. You must configure this permission separately from the FinOps hub deployment.
 
 <br>
 
 ## About Data Explorer ingestion
 
-When data is ingested into Data Explorer, the `{dataset}_transform_v1_0()` functions apply transform rules in the **Ingestion** database. Each dataset has a different set of transform rules covered in the following sections.
+When you ingest data into Data Explorer, the `{dataset}_transform_v1_0()` functions apply transform rules in the **Ingestion** database. Each dataset has a different set of transform rules, which the following sections describe.
 
 For a list of requested changes, ideas under consideration, and open questions about the underlying Cost Management datasets, see [issue #1111](https://github.com/microsoft/finops-toolkit/issues/1111). Leave comments on that issue if you find opportunities to address any concerns or to voice your support for any of the specific issues.
 
@@ -111,7 +111,7 @@ Supported datasets:
 
 - Microsoft FocusCost: `1.2-preview`, `1.0r2`, `1.0`, `1.0-preview(v1)`
 
-The following datasets were accounted for in the design, but are not natively supported. To ingest these datasets, create a data pipeline (or external process) that pushes parquet files into the `ingestion/Costs/yyyy/mm/{scope-path}` folder in storage. The `{scope-path}` can be any unique path, like `aws/123` or `gcp/projects/foo`. The only requirement is to ensure each scope is in a separate folder. After copying external content, also create a **manifest.json** file to trigger Data Explorer ingestion.
+The following datasets were accounted for in the design but aren't natively supported. To ingest these datasets, create a data pipeline or external process that pushes parquet files into the `ingestion/Costs/yyyy/mm/{scope-path}` folder in storage. The `{scope-path}` can be any unique path, like `aws/123` or `gcp/projects/foo`. The only requirement is to ensure each scope is in a separate folder. After copying external content, also create a **manifest.json** file to trigger Data Explorer ingestion.
 
 - Alibaba Cloud FOCUS 1.0
 - Amazon Web Services (AWS) FOCUS 1.0
@@ -129,7 +129,7 @@ Transforms:
   - Update `ProviderName` and `PublisherName` when not specified.
   - Add `x_SourceName`, `x_SourceProvider`, `x_SourceType`, and `x_SourceVersion` to identify the original ingested dataset.
   - Populate missing `ListCost`, `ListUnitPrice`, `ContractedCost`, and `ContractedUnitPrice` values based on the price sheet.
-    - This process requires prices to be exported before the cost. Prices being missing for the first day of the month if costs are ingested before prices are available for the month.
+    - This process requires prices to be exported before the cost. Prices are missing for the first day of the month if you ingest costs before prices are available for the month.
   - Fix `ContractedCost` when set incorrectly due to a bug in Cost Management.
   - Lowercase `ResourceName` and `x_ResourceGroupName` to address casing consistency issues that break grouping and filtering.
   - Add `x_BillingAccountAgreement` based on the account type.
@@ -286,7 +286,7 @@ Transforms:
    - Doesn't change the underlying values, which may differ across EA and MCA.
 2. Add `ResourceType` column with the resource type display name.
 3. Add `ServiceName`, `ServiceCategory`, and `x_ServiceModel` columns.
-4. Replace "NA" will null for `x_CommitmentDiscountNormalizedGroup`.
+4. Replace "NA" with null for `x_CommitmentDiscountNormalizedGroup`.
 5. Add `x_CommitmentDiscountQuantity` based on FOCUS 1.1.
 
 <br>
@@ -307,7 +307,7 @@ ingestion/{dataset}/{date-folder-path}/{scope-id-path}/{ingestion-id}__{original
   - **Recommendations** - Cost Management reservation recommendations export.
   - **Transactions** - Cost Management reservation transactions export.
   - To ingest custom datasets, create a matching `{dataset}_raw` table and parquet ingestion mapping in the **Ingestion** database.
-- `{date-folder-path}` can be one or more folders that indicate how many ingested datasets should be retained. Examples:
+- `{date-folder-path}` can be one or more folders that indicate how many ingested datasets to retain. Examples:
   - `all` (or any placeholder) to not track history for the dataset. Every ingestion replaces the previous data. Not supported in storage-based Power BI reports.
   - `{yyyy}` as a four-digit year of the exported dataset to only retain the latest ingestion per year. Not supported in storage-based Power BI reports.
   - `{yyyy}/{mm}` as a four-digit year and two-digit month of the exported dataset to retain the latest ingestion per month.
@@ -324,28 +324,28 @@ If you need to use hubs to monitor non-Azure data, convert the data to [FOCUS](.
 
 ## About exports
 
-FinOps hubs leverage Cost Management exports to obtain cost data. Cost Management controls the folder structure for the exported data in the **msexports** storage container. A typical path looks like:
+FinOps hubs use Cost Management exports to get cost data. Cost Management controls the folder structure for the exported data in the **msexports** storage container. A typical path looks like:
 
 ```text
 {container}/{path}/{date-range}/{export-name}/{export-time}/{guid}/{file}
 ```
 
-FinOps hubs utilize the manifest file to identify the scope, dataset, month, etc. The only important part of the path for hubs is the container, which must be **msexports**.
+FinOps hubs use the manifest file to identify the scope, dataset, month, and other details. The only important part of the path for hubs is the container, which must be **msexports**.
 
-Don't export data to the **ingestion** container. Exported CSVs _must_ be published to the **msexports** container to be processed by the hubs engine.
+Don't export data to the **ingestion** container. Exported CSVs must be published to the **msexports** container for the hubs engine to process them.
 
-To ingest custom data, save parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected. After all parquet files are added, add an empty **manifest.json** file to trigger ingestion.
+To ingest custom data, save parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected. After you add all parquet files, add an empty **manifest.json** file to trigger ingestion.
 
 To ingest CSV file from Cost Management exports, save files in a specific folder in the **msexports** container. After all files are added, add a **manifest.json** file based on the below template. Make the following changes to ensure successful ingestion:
 
 1. Change `<export-name>` to a unique value within the scope for the dataset you're ingesting.
-   - This is only used for recommendations to differentiate the many different types of recommendations getting ingested which aren't identifiable from the export manifest alone. For reservation recommendations, ideally include the service, scope (single/shared), and lookback period.
+   - This value is only used for recommendations to differentiate the many different types of recommendations that aren't identifiable from the export manifest alone. For reservation recommendations, ideally include the service, scope (single/shared), and lookback period.
 2. Change `<dataset>` and `<version>` to the Cost Management export type and version. See the list below for supported datasets.
 3. Change `<scope>` to the Azure resource ID for the scope the data came from.
 4. Change `<guid>` to a unique GUID.
 5. Change `<yyyy-MM>` to the year and month of the dataset.
 6. Change `<path-to-file>` to the full folder path under the container (do not include "msexports").
-7. Change `<file-name>` to the name of the first file uploaded to storage.
+7. Change `<file-name>` to the name of the first file you uploaded to storage.
 8. If you have more than one CSV file, copy the blob object for each file you uploaded and update the file name.
 
 ```json
@@ -383,7 +383,7 @@ To ingest CSV file from Cost Management exports, save files in a specific folder
 
 ## FinOps hubs v0.6
 
-The following sections explain data process in FinOps hubs 0.6.
+The following sections explain the data process in FinOps hubs 0.6.
 
 ### Scope setup in v0.6
 
@@ -407,10 +407,10 @@ sequenceDiagram
 
 ### Data ingestion in v0.6
 
-Data ingestion can be broken down into two parts:
+Data ingestion breaks down into two parts:
 
 1. Exports push data to storage.
-2. Hubs processes and ingests data.
+2. Hubs process and ingest data.
 
 <!--
 ```mermaid
@@ -431,7 +431,7 @@ sequenceDiagram
 
 For managed scopes, hubs perform the following steps:
 
-1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to kick off data ingestion.
+1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to start data ingestion.
 1. The **config_StartExportProcess** pipeline gets the applicable exports for the schedule that is running.
 1. The **config_RunExportJobs** pipeline executes each of the selected exports.
 1. Cost Management exports raw cost details to the **msexports** container. [Learn more](#about-exports-in-v06).
@@ -439,7 +439,7 @@ For managed scopes, hubs perform the following steps:
 1. The **msexports_ETL_ingestion** pipeline transforms the data to parquet format and moves it to the **ingestion** container using a scalable file structure. [Learn more](#about-ingestion-in-v06).
 1. Power BI or other tools read data from the **ingestion** container.
 
-After exports are run, whether managed or unmanaged, hubs perform the following steps:
+After exports run, whether managed or unmanaged, hubs perform the following steps:
 
 1. The **msexports_ExecuteETL** pipeline kicks off the extract-transform-load (ETL) process when files are added to storage.
 2. The **msexports_ETL_ingestion** pipeline transforms the data to parquet format and moves it to the **ingestion** container using a scalable file structure. [Learn more](#about-ingestion-in-v06).
@@ -457,7 +457,7 @@ ingestion/{dataset}/{date-folder-path}/{scope-id-path}/{ingestion-id}__{original
 
 - `ingestion` is the container where the data pipeline saves data.
 - `{dataset}` is the exported dataset type.
-- `{date-folder-path}` can be one or more folders that indicate how many ingested datasets should be retained. Examples:
+- `{date-folder-path}` can be one or more folders that indicate how many ingested datasets to retain. Examples:
   - `all` (or any placeholder) to not track history for the dataset. Every ingestion replaces the previous data. Not supported in storage-based Power BI reports.
   - `{yyyy}` as a four-digit year of the exported dataset to only retain the latest ingestion per year. Not supported in storage-based Power BI reports.
   - `{yyyy}/{mm}` as a four-digit year and two-digit month of the exported dataset to retain the latest ingestion per month.
@@ -474,18 +474,18 @@ If you need to use hubs to monitor non-Azure data, convert the data to [FOCUS](.
 
 ### About exports in v0.6
 
-FinOps hubs use Cost Management exports to obtain cost data. Cost Management controls the folder structure for the exported data in the **msexports** container. A typical path looks like:
+FinOps hubs use Cost Management exports to get cost data. Cost Management controls the folder structure for the exported data in the **msexports** container. A typical path looks like:
 
 ```text
 {container}/{path}/{date-range}/{export-name}/{export-time}/{guid}/{file}
 ```
 
-As of 0.4, FinOps hubs don't rely on file paths. Hubs utilize the manifest file to identify the scope, dataset, month, etc. The only important part of the path for hubs is the container, which must be **msexports**.
+As of 0.4, FinOps hubs don't rely on file paths. Hubs use the manifest file to find the scope, dataset, month, and other details. The only important part of the path for hubs is the container, which must be **msexports**.
 
 <!-- markdownlint-disable blanks-around-lists -->
 <!-- prettier-ignore-start -->
 > [!WARNING]
-> - Don't export data to the **ingestion** container. Exported CSVs **must** be published to the **msexports** container to be processed by the hubs engine.
+> - Don't export data to the **ingestion** container. Exported CSVs **must** be published to the **msexports** container for the hubs engine to process them.
 > - To ingest custom data, save FOCUS-aligned parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected.
 <!-- prettier-ignore-end -->
 
@@ -545,7 +545,7 @@ FinOps hubs support the following dataset types, versions, and API versions:
 
 ## FinOps hubs v0.4-0.5
 
-The following information describes how data is processed in FinOps hubs v0.4 and v0.5.
+The following information describes how FinOps hubs v0.4 and v0.5 process data.
 
 ### Scope setup in v0.4-0.5
 
@@ -556,7 +556,7 @@ The following information describes how data is processed in FinOps hubs v0.4 an
 
 For managed scopes:
 
-1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to kick off data ingestion.
+1. The **config_DailySchedule** and **config_MonthlySchedule** triggers run on their respective schedules to start data ingestion.
 2. The **config_ExportData** pipeline gets the applicable exports for the schedule that is running.
 3. The **config_RunExports** pipeline executes each of the selected exports.
 4. Cost Management exports raw cost details to the **msexports** container. For more information, see [About exports in v04-05](#about-exports-in-v04-05).
@@ -584,16 +584,16 @@ If you need to use hubs to monitor non-Azure data, convert the data to [FOCUS](.
 
 ### About exports in v0.4-0.5
 
-FinOps hubs use Cost Management exports to obtain cost data. Cost Management controls the folder structure for the exported data in the **msexports** container. A typical path looks like:
+FinOps hubs use Cost Management exports to get cost data. Cost Management controls the folder structure for the exported data in the **msexports** container. A typical path looks like:
 
 ```text
 {container}/{path}/{date-range}/{export-name}/{export-time}/{guid}/{file}
 ```
 
-As of 0.4, FinOps hubs don't rely on file paths. Hubs utilize the manifest file to identify the scope, dataset, month, and so on. The only important part of the path for hubs is the container, which must be **msexports**.
+As of 0.4, FinOps hubs don't rely on file paths. Hubs use the manifest file to identify the scope, dataset, month, and so on. The only important part of the path for hubs is the container, which must be **msexports**.
 
 > [!NOTE]
-> Don't export data to the **ingestion** container. Exported CSVs **must** be published to the **msexports** container to be processed by the hubs engine.
+> Don't export data to the **ingestion** container. Exported CSVs **must** be published to the **msexports** container for the hubs engine to process them.
 >
 > To ingest custom data, save FOCUS-aligned parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected.
 
@@ -653,7 +653,7 @@ FinOps hubs support the following dataset types, versions, and API versions:
 
 ## FinOps hubs v0.2-0.3
 
-The following steps outline the process for exporting and processing cost data using FinOps hubs versions 0.2-0.3:
+The following steps outline the process for exporting and processing cost data by using FinOps hubs versions 0.2-0.3:
 
 1. Cost Management exports raw cost details to the **msexports** container.
 2. The **msexports_ExecuteETL** pipeline kicks off the extract-transform-load (ETL) process when files are added to storage.
@@ -681,9 +681,9 @@ msexports/{scope-id}/{export-name}/{date-range}/{export-time}/{guid}/{file}
 - `{date-range}` is the date range data being exported.
   > Hubs 0.3 and earlier use this to identify the month. Format for this folder is `yyyyMMdd-yyyyMMdd`. Hubs 0.4 uses the manifest instead.
 - `{export-time}` is a timestamp of when the export ran.
-  > Hubs ignore this. Format for this folder is `yyyyMMddHHmm`.
+  > Hubs ignore this folder. Format for this folder is `yyyyMMddHHmm`.
 - `{guid}` is a unique GUID and isn't always present.
-  > Hubs ignore this. Cost Management doesn't always include this folder. Whether or not it's included depends on the API version used to create the export.
+  > Hubs ignore this folder. Cost Management doesn't always include this folder. Whether or not it's included depends on the API version used to create the export.
 - `{file}` is either a manifest or exported data.
   > Version 0.3 and earlier ignore manifest files and only monitor **\*.csv** files. In a future release, hubs will monitor the manifest.
 
@@ -691,7 +691,7 @@ msexports/{scope-id}/{export-name}/{date-range}/{export-time}/{guid}/{file}
 
 ## FinOps hubs v0.1
 
-The following steps outline the process for exporting and processing cost data using FinOps hubs version 0.1:
+The following steps outline the process for exporting and processing cost data by using FinOps hubs version 0.1:
 
 1. Cost Management exports raw cost details to the **msexports** container.
 2. The **msexports_transform** pipeline saves the raw data in parquet format to the **ingestion** container.
@@ -708,7 +708,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/DataProcessing)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # Help + support
 
-Have questions about implementing FinOps within your org? Start with [FinOps discussions](https://techcommunity.microsoft.com/category/azure/discussions/finops).
+Have questions about implementing FinOps within your organization? Start with [FinOps discussions](https://techcommunity.microsoft.com/category/azure/discussions/finops).
 
 Need live help? Join our [biweekly office hours](https://aka.ms/ftk/office-hours) to get answers from the team.
 
@@ -35,7 +35,7 @@ Need help with an issue you're facing with one of the tools in the FinOps toolki
 
 ## Hands-on help
 
-Want an expert alongside you for implementation, training, advisory, or managed services?
+Do you want an expert alongside you for implementation, training, advisory, or managed services?
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

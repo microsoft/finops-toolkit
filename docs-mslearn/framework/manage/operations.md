@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # FinOps practice operations
 
-This article helps you understand the FinOps Practice Operations capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
+This article helps you understand the FinOps Practice Operations capability within the FinOps Framework and how to implement that capability in the Microsoft Cloud.
 
 <br>
 
@@ -29,9 +29,9 @@ Establish a dedicated FinOps team with the necessary skills, define and implemen
 
 When you first start managing cost in the cloud, you might not need a dedicated FinOps team. This typically depends on how many people are involved in building and managing cloud solutions. But whether or not you establish a dedicated FinOps team, it's important to coordinate with key stakeholders across the organization. We recommend establishing a virtual steering committee to align on and drive FinOps efforts early. This group can get more formal and define explicit processes more over time as the organization grows and adopts the cloud more. Consider the following when establishing a FinOps steering committee:
 
-- Start by finding enthusiasts who are passionate about FinOps, cost optimization, efficiency, or data-driven use of technology to accelerate business goals.
+- Find enthusiasts who are passionate about FinOps, cost optimization, efficiency, or data-driven use of technology to accelerate business goals.
 - Schedule a recurring meeting with representatives from finance, business, and engineering teams.
-  - Meet weekly or monthly to agree on goals, formulate strategy and tactics, and collaborate on the execution
+  - Meet weekly or monthly to agree on goals, formulate strategy and tactics, and collaborate on the execution.
   - If you have a central team responsible for cost management, consider having them chair the committee.
 - Discuss and document the roles and responsibilities of each committee member.
   - FinOps Foundation proposes one potential responsibility assignment matrix ([RACI model](https://www.finops.org/wg/adopting-finops/#accountability-and-expectations-by-team-raci--daci-modeling)).
@@ -50,8 +50,8 @@ Most organizations find it's important to establish a FinOps team as they near $
 - Identify an initial sponsor and prepare a pitch that explains how your strategy leads to a positive change on their mission and success criteria. Present your plan with clear asks and next steps.
   - You're creating a mini startup. Do your research around how to prepare for these early meetings.
   - Document the FinOps strategy, including staffing and funding requirements and how the team will support others.
-  - Leverage the [FinOps assessment capability](./assessment.md) to build a complete plan.
-  - Utilize [FinOps Foundation resources](https://www.finops.org/resources) to build your pitch, strategy, and more.
+  - Use the [FinOps assessment capability](./assessment.md) to build a complete plan.
+  - Use [FinOps Foundation resources](https://www.finops.org/resources) to build your pitch, strategy, and more.
   - Use the [FinOps community](https://www.finops.org/community/) to share their knowledge and experience. They've been where you are.
 - Dual-track your FinOps efforts: Drive lightweight FinOps initiatives with large returns while you cultivate your community. Nothing is better proof than data.
   - Promote and celebrate your wins with early adopters.
@@ -65,8 +65,8 @@ Most organizations find it's important to establish a FinOps team as they near $
 
 At this point, you have a regular cadence of meetings with a steering committee and have possibly established a dedicated FinOps team. As you move beyond the basics, consider the following points:
 
-- Leverage the [FinOps assessment capability](./assessment.md) to build a flesh out a complete plan, incorporating knowledge sharing, automated metrics and processes, and organizational adoption.
-  - Utilize [FinOps Foundation resources](https://www.finops.org/resources) to build your pitch, strategy, and more.
+- Leverage the [FinOps assessment capability](./assessment.md) to build a complete plan that incorporates knowledge sharing, automated metrics and processes, and organizational adoption.
+  - Use [FinOps Foundation resources](https://www.finops.org/resources) to build your pitch, strategy, and more.
   - Use the [FinOps community](https://www.finops.org/community/) to share their knowledge and experience. They've been where you are.
 - Review the Cloud Adoption Framework guidance for tips on how to [drive organizational alignment](/azure/cloud-adoption-framework/organize) on a larger scale. You might find opportunities to align with other governance initiatives.
 - Define and document your operating model and evolve your strategy as a collaborative community.
@@ -83,7 +83,7 @@ At this point, you have a regular cadence of meetings with a steering committee 
 
 ## Learn more at the FinOps Foundation
 
-This capability is part of the FinOps Framework by the FinOps Foundation, a non-profit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [FinOps Practice and Operations](https://www.finops.org/framework/capabilities/finops-practice-operations/) article in the FinOps Framework documentation.
+This capability is part of the FinOps Framework by the FinOps Foundation, a nonprofit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [FinOps Practice and Operations](https://www.finops.org/framework/capabilities/finops-practice-operations/) article in the FinOps Framework documentation.
 
 <br>
 
@@ -96,7 +96,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK16.0/bladeName/Guide.Framework/featureName/Capabilities.Manage.Operations)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

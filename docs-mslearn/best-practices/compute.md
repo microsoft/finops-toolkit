@@ -162,9 +162,9 @@ Recommendation: Use commitment discounts to save up to 72% compared to list cost
 
 #### About commitment discounts
 
-Commitment discounts are financial incentives offered to organizations who commit to using Azure services for a specified period or term, typically one or three years. By agreeing to a fixed amount of usage or spend (cost) for the term, organizations can benefit from significant discounts (up to 72%) compared to list prices. Discounts are applied to eligible resources, helping organizations save on their cloud costs while providing flexibility and predictability in their budgeting.
+Commitment discounts are financial incentives offered to organizations that commit to using Azure services for a specified period or term, typically one or three years. By agreeing to a fixed amount of usage or spend (cost) for the term, organizations can benefit from significant discounts (up to 72%) compared to list prices. Discounts apply to eligible resources, helping organizations save on their cloud costs while providing flexibility and predictability in their budgeting.
 
-To learn more about commitment discounts, refer to the [Rate optimization capability](../framework/optimize/rates.md).
+To learn more about commitment discounts, see the [Rate optimization capability](../framework/optimize/rates.md).
 
 #### Measure virtual machine commitment discount coverage
 
@@ -242,7 +242,7 @@ Costs
 | order by CoveragePercent desc
 ```
 
-To learn more about FinOps hubs, refer to [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md).
+To learn more about FinOps hubs, see [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md).
 
 ### Query: Virtual machine scale set details
 
@@ -266,20 +266,20 @@ resources
 
 ### Migrate to managed disks
 
-Recommendation: Migrate VMs using unmanaged disks to managed disks to improve reliability, simplify management, and prepare for the retirement of unmanaged disks.
+Recommendation: Migrate VMs that use unmanaged disks to managed disks to improve reliability, simplify management, and prepare for the retirement of unmanaged disks.
 
 #### About unmanaged disks
 
-[Unmanaged disks](/azure/virtual-machines/unmanaged-disks-deprecation) store VHD files as page blobs in Azure Storage accounts, requiring you to manage storage account capacity, performance, and security yourself. Managed disks simplify disk management by handling storage account management for you, providing better reliability with availability sets, more granular access control, and support for newer features like disk encryption and bursting. Microsoft has announced the retirement of unmanaged disks, so migrating to managed disks is both a cost optimization and a compliance step.
+[Unmanaged disks](/azure/virtual-machines/unmanaged-disks-deprecation) store VHD files as page blobs in Azure Storage accounts. You need to manage storage account capacity, performance, and security yourself. Managed disks simplify disk management by handling storage account management for you. They provide better reliability with availability sets, more granular access control, and support for newer features like disk encryption and bursting. Microsoft announced the retirement of unmanaged disks. Migrating to managed disks is both a cost optimization and a compliance step.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
-> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify VMs using unmanaged disks. [Learn more](../toolkit/hubs/configure-recommendations.md).
+> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify VMs that use unmanaged disks. [Learn more](../toolkit/hubs/configure-recommendations.md).
 <!-- prettier-ignore-end -->
 
 #### Identify VMs with unmanaged disks
 
-Use the following ARG query to identify VMs that are still using unmanaged disks.
+Use the following ARG query to identify VMs that still use unmanaged disks.
 
 ```kusto
 resources
@@ -296,7 +296,7 @@ resources
 
 ### Query: Virtual machine processor type analysis
 
-This query identifies the processor type (ARM, AMD, or Intel) used by VMs in your Azure environment. It helps in understanding the distribution of VMs across different processor architectures, which is useful for optimizing workload performance and cost efficiency.
+This query identifies the processor type (ARM, AMD, or Intel) used by VMs in your Azure environment. It helps you understand the distribution of VMs across different processor architectures, which is useful for optimizing workload performance and cost efficiency.
 
 **Category**
 
@@ -469,7 +469,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.BestPractices/featureName/Compute)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
