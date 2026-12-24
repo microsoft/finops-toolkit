@@ -13,7 +13,7 @@ ms.reviewer: kedelaro
 
 # Usage optimization
 
-This article helps you understand the Usage optimization capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
+This article helps you understand the Usage optimization capability within the FinOps Framework and how to implement that capability in the Microsoft Cloud.
 
 <br>
 
@@ -21,11 +21,11 @@ This article helps you understand the Usage optimization capability within the F
 
 **Usage optimization refers to the process of ensuring cloud services are utilized and tuned to maximize business value and minimize wasteful usage and spending.**
 
-Review how services get used and ensure each is maximizing return on investment. Evaluate and implement best practices and recommendations.
+Review how services get used and ensure each service is maximizing return on investment. Evaluate and implement best practices and recommendations.
 
 Every cost should have direct or indirect traceability back to business value. Eliminate fully "optimized" resources that aren't contributing to business value.
 
-Review your resource usage patterns and determine if they can be scaled down or even shut down (to stop billing) during off-peak hours. To reduce costs, consider cheaper alternatives. Avoid unnecessary usage and costs that don't contribute to the mission, which in turn increases return on investment and profitability.
+Review your resource usage patterns and determine if you can scale down or shut down resources (to stop billing) during off-peak hours. To reduce costs, consider cheaper alternatives. Avoid unnecessary usage and costs that don't contribute to the mission. This approach increases return on investment and profitability.
 
 <br>
 
@@ -41,7 +41,7 @@ When you first start working with a service or managing costs in the cloud, prio
 - Review your usage and purchase [commitment discounts](./rates.md) when it makes sense.
 - Take advantage of Azure Hybrid Benefit for [Windows](/windows-server/get-started/azure-hybrid-benefit), [Linux](/azure/virtual-machines/linux/azure-hybrid-benefit-linux), and [SQL Server](/azure/azure-sql/azure-hybrid-benefit).
 - Familiarize yourself with the services you use, how you're charged, and what service-specific cost optimization options you have.
-  - You can discover the services you use from the Azure portal All resources page or from the [Services view in Cost analysis](/azure/cost-management-billing/costs/cost-analysis-built-in-views#break-down-product-and-service-costs).
+  - You can discover the services you use from the Azure portal **All resources** page or from the [Services view in Cost analysis](/azure/cost-management-billing/costs/cost-analysis-built-in-views#break-down-product-and-service-costs).
   - To learn how each service charges you, explore the [Azure pricing pages](https://azure.microsoft.com/pricing) and [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator). Use them to identify options that might reduce costs. For example, shared infrastructure and commitment discounts.
   - Review service documentation to learn about any cost-related features that could help you optimize your environment or improve cost visibility. Some examples:
     - Choose [spot VMs](/azure/well-architected/cost/optimize-vm#spot-vms) for low priority, interruptible workloads.
@@ -62,7 +62,7 @@ When you first start working with a service or managing costs in the cloud, prio
 - To avoid unnecessary costs, consider automatically stopping and manually starting nonproduction resources during work hours.
   - Avoid automatically starting nonproduction resources that aren't used every day.
   - If you choose to autostart, be aware of vacations and holidays where resources might get started automatically but not be used.
-  - Consider tagging manually stopped resources. To ensure all resources are stopped, [Save a query in Azure Resource Graph](/azure/governance/resource-graph/first-query-portal) or a view in the All resources list and pin it to the Azure portal dashboard.
+  - Consider tagging manually stopped resources. To ensure all resources are stopped, [Save a query in Azure Resource Graph](/azure/governance/resource-graph/first-query-portal) or a view in the **All resources** list and pin it to the Azure portal dashboard.
 - Consider architectural models such as containers and serverless to only use resources when they're needed, and to drive maximum efficiency in key services.
 - Use the [Cost optimization workbook](../../toolkit/workbooks/optimization.md) to evaluate resource utilization, like idle and unused resources.
 
@@ -72,14 +72,14 @@ When you first start working with a service or managing costs in the cloud, prio
 
 At this point, you implemented all the basic cost optimization recommendations and tuned applications to meet the most fundamental best practices. As you move beyond the basics, consider the following points:
 
-- Automate cost recommendations using [Azure Resource Graph](/azure/advisor/resource-graph-samples)
-- Stay abreast of emerging technologies, tools, and industry best practices to further optimize resource utilization.
-- Automate the process of automatically scaling or stopping resources that don't support it or have more complex requirements.
+- Automate cost recommendations by using [Azure Resource Graph](/azure/advisor/resource-graph-samples).
+- Stay informed about emerging technologies, tools, and industry best practices to further optimize resource utilization.
+- Automate the process of scaling or stopping resources that don't support it or have more complex requirements.
   - Consider using automation services, like [Azure Automation](/azure/automation/automation-solution-vm-management) or [Azure Functions](/azure/azure-functions/start-stop-vms/overview).
-- [Assign an "Env" or Environment tag](/azure/azure-resource-manager/management/tag-resources) to identify which resources are for development, testing, staging, production, etc.
+- [Assign an "Env" or Environment tag](/azure/azure-resource-manager/management/tag-resources) to identify which resources are for development, testing, staging, production, and so on.
   - Prefer assigning tags at a subscription or resource group level. Then enable the [tag inheritance policy for Azure Policy](/azure/governance/policy/samples/built-in-policies#tags) and [Cost Management tag inheritance](/azure/cost-management-billing/costs/enable-tag-inheritance) to cover resources that don't emit tags with usage data.
   - Consider setting up automated scripts to stop resources with specific up-time profiles (for example, stop developer VMs during off-peak hours if they weren't used in 2 hours).
-  - Document up-time expectations based on specific tag values and what happens when the tag isn't present.
+  - Document uptime expectations based on specific tag values and what happens when the tag isn't present.
   - [Use Azure Policy to track compliance](/azure/governance/policy/how-to/get-compliance-data) with the tag policy.
   - Use Azure Policy to enforce specific configuration rules based on environment.
   - Consider using "override" tags to bypass the standard policy when needed. To ensure accountability, track the cost and report them to stakeholders.
@@ -107,7 +107,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Capabilities.Optimize.Workloads)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

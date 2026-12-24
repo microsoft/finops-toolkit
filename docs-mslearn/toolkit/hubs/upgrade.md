@@ -38,20 +38,20 @@ For a list of changes since your release, refer to the [changelog](../changelog.
 
 ## Step 1: Delete unused resources (0.7)
 
-This step only applies when upgrading from FinOps hubs 0.7 and targeting a deployment with public network access. Skip this step if any of the following apply:
+This step only applies when upgrading from FinOps hubs 0.7 and targeting a deployment with public network access. Skip this step if any of the following conditions apply:
 
 - Upgrading from FinOps hubs 0.6 or earlier.
 - Upgrading from FinOps hubs 0.7 and using private network routing.
 - Upgrading from FinOps hubs 0.8 or later.
 
-FinOps hubs 0.8 introduced architectural changes to how networking resources were deployed. Networking resources must be deleted before upgrading from 0.7 to 0.8 or later. If you're moving from 0.6 or earlier to 0.8 or later, you can skip this step. The instructions assume your FinOps hub instance is the only thing in the resource group and there are no other networking resources. Don't delete resources that aren't related to FinOps hubs.
+FinOps hubs 0.8 introduced architectural changes to how networking resources were deployed. You must delete networking resources before upgrading from 0.7 to 0.8 or later. If you're moving from 0.6 or earlier to 0.8 or later, you can skip this step. The instructions assume your FinOps hub instance is the only thing in the resource group and there are no other networking resources. Don't delete resources that aren't related to FinOps hubs.
 
 To delete FinOps hubs 0.7 networking resources:
 
 1. Open the FinOps hub resource group in the Azure portal.
 2. Delete all private endpoints within the resource group.
 3. Delete all private Domain Name System (DNS) zones within the resource group.
-4. Delete the virtual network. If errors are encountered:
+4. Delete the virtual network. If you encounter errors:
    - Confirm no private endpoints or DNS zones remain.
    - Check the connected devices tab and remove any lingering resources to ensure the virtual network isn't in use.
 
@@ -59,18 +59,18 @@ To delete FinOps hubs 0.7 networking resources:
 
 ## Step 2: Update Fabric eventhouse
 
-This step only applies if you are using Microsoft Fabric as a primary data store. Skip this step if any of the following apply:
+This step only applies if you're using Microsoft Fabric as a primary data store. Skip this step if any of the following conditions apply:
 
-- You are using Azure Storage as your data store.
-- You are using Azure Data Explorer as your data store.
+- You're using Azure Storage as your data store.
+- You're using Azure Data Explorer as your data store.
 
-The Microsoft Fabric eventhouse database schema must be manually updated with each release. For details, see [Set up Microsoft Fabric](deploy.md#optional-set-up-microsoft-fabric). Run the infrastructure script (`IngestionSetup_HubInfra.kql`) before the versioned script so new tables such as `CommitmentDiscountEligibility` exist before functions reference them.
+You must manually update the Microsoft Fabric eventhouse database schema with each release. For details, see [Set up Microsoft Fabric](deploy.md#optional-set-up-microsoft-fabric). Run the infrastructure script (`IngestionSetup_HubInfra.kql`) before the versioned script so new tables such as `CommitmentDiscountEligibility` exist before functions reference them.
 
 <br>
 
 ## Step 3: Deploy the FinOps hub template
 
-Upgrading a FinOps hub instance requires redeploying the latest version of the template. Deploying the template creates new resources and updates existing resources as needed. To ensure the existing instance is updated, make sure to specify the same hub name and Data Explorer cluster name or Fabric eventhouse query URI.
+Upgrading a FinOps hub instance requires redeploying the latest version of the template. Deploying the template creates new resources and updates existing resources as needed. To ensure the existing instance is updated, ensure you specify the same hub name and Data Explorer cluster name or Fabric eventhouse query URI.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
@@ -81,7 +81,7 @@ Upgrading a FinOps hub instance requires redeploying the latest version of the t
 
 ## Step 4: Update Cost Management exports (0.2-4)
 
-This step only applies if upgrading from FinOps hubs 0.4 or earlier and using manual exports. Skip this step if upgrading from FinOps hubs 0.5 or later or using managed exports.
+This step only applies if you're upgrading from FinOps hubs 0.4 or earlier and using manual exports. Skip this step if you're upgrading from FinOps hubs 0.5 or later or using managed exports.
 
 FinOps toolkit 0.5 reports replaced the Cost Management connector with reservation recommendation exports. When you update to 0.5 reports, you need to create new reservation recommendation exports in Cost Management.
 
@@ -89,26 +89,26 @@ FinOps toolkit 0.5 reports replaced the Cost Management connector with reservati
 
 ## Step 5: Remove duplicate data (0.2-6)
 
-This step only applies if upgrading from FinOps hubs 0.6 or earlier. Skip this step if upgrading from FinOps hubs 0.7 or later.
+This step only applies if you're upgrading from FinOps hubs 0.6 or earlier. Skip this step if you're upgrading from FinOps hubs 0.7 or later.
 
-FinOps hubs 0.6 and 0.7 changed the folder path for data stored in the **ingestion** container, which means older Power BI reports don't work with FinOps hubs 0.7 and later. New Power BI reports are backwards compatible and support old folder paths. You don't need to re-export data for storage reports. However, since FinOps hubs 0.6 and 0.7 use new folder paths, you may see duplicate data for the current month. To avoid the duplication, delete the current month's data from the old path in the **ingestion** container to avoid it being double-counted.
+FinOps hubs 0.6 and 0.7 changed the folder path for data stored in the **ingestion** container. As a result, older Power BI reports don't work with FinOps hubs 0.7 and later. New Power BI reports are backwards compatible and support old folder paths. You don't need to re-export data for storage reports. However, since FinOps hubs 0.6 and 0.7 use new folder paths, you might see duplicate data for the current month. To avoid duplication, delete the current month's data from the old path in the **ingestion** container so it isn't double-counted.
 
 If you enable Azure Data Explorer or Microsoft Fabric, you need to reingest historical data to add it to Data Explorer. This ingestion requirement also applies to data brought in from other systems or clouds.
 
 > [!IMPORTANT]
-> If you re-export historical data in 0.7 or later that was previously exported in an earlier release, older data isn't removed. Delete the older data in the **ingestion** container to avoid inaccurate numbers due to duplicated data. FinOps hubs 0.7 moves all content into a folder based on the dataset type: **CommitmentDiscountUsage**, **Costs**, **Prices**, **Recommendations**, or **Transactions**. Any other folders can be safely removed. Once removed, run historical data backfill as needed.
+> If you re-export historical data in 0.7 or later that you previously exported in an earlier release, the older data isn't removed. Delete the older data in the **ingestion** container to avoid inaccurate numbers due to duplicated data. FinOps hubs 0.7 moves all content into a folder based on the dataset type: **CommitmentDiscountUsage**, **Costs**, **Prices**, **Recommendations**, or **Transactions**. You can safely remove any other folders. When you remove these folders, run historical data backfill as needed.
 
 <br>
 
 ## Step 6: Update Power BI reports
 
-While Power BI reports are designed to work with the corresponding FinOps hub instance, most releases don't require an update to Power BI reports. If updating from FinOps hubs 0.6 or earlier, you must also update Power BI reports. Power BI reports from v12 and later require FinOps hubs v12 or later. For more information, see the [compatibility guide](compatibility.md).
+While Power BI reports are designed to work with the corresponding FinOps hub instance, most releases don't require an update to Power BI reports. If you're updating from FinOps hubs 0.6 or earlier, you must also update Power BI reports. Power BI reports from v12 and later require FinOps hubs v12 or later. For more information, see the [compatibility guide](compatibility.md).
 
 To update Power BI reports:
 
 1. Download the latest templates:
    - [Kusto Query Language (KQL) reports](https://github.com/microsoft/finops-toolkit/releases/latest/download/PowerBI-kql.zip) for Data Explorer or Microsoft Fabric.
-   - [Storage reports](https://github.com/microsoft/finops-toolkit/releases/latest/download/PowerBI-storage.zip) for storage only deployments.
+   - [Storage reports](https://github.com/microsoft/finops-toolkit/releases/latest/download/PowerBI-storage.zip) for storage-only deployments.
 2. Extract and open the desired report template in Power BI Desktop.
 3. Specify report parameters as needed and load each report.
    - 0.9 deprecated FOCUS 1.0 preview support. To use existing FOCUS 1.0 preview data, enable the **Deprecated: Perform Extra Query Optimizations** parameter.
@@ -120,7 +120,7 @@ To update Power BI reports:
      - RegionId and RegionName replaced Region.
    - To avoid manually applying customizations in future updates, consider contributing customizations into the FinOps toolkit.
 5. Publish reports to a Fabric workspace.
-6. Repeat 2-5 for each report.
+6. Repeat steps 2 through 5 for each report.
 
 For more information, see [Set up Power BI reports](../power-bi/setup.md).
 
@@ -164,9 +164,9 @@ Replace the use of deprecated columns and functions:
 
 As of FinOps hubs v15, `x_CommitmentDiscountSpendEligibility` and `x_CommitmentDiscountUsageEligibility` were fixed to use the correct values. In previous releases, they were accurate, but swapped. `x_CommitmentDiscountSpendEligibility` now represents savings plan eligibility correctly and `x_CommitmentDiscountUsageEligibility` represents reservation eligibility. Before v15, the values were saved to the wrong columns. Prices ingested before upgrading keep the old values. You will need to re-ingest older months to fix these rows.
 
-If using unversioned functions or updating from the `v1_0` schema version, review your code for any explicit use of the `decimal` data type and replace it with `real`. As of FinOps hubs v12 (schema version `v1_2`), all `decimal` data types changed to `real` to improve performance. To learn more about schema versions, see [About schema versions](data-model.md#schema-version).
+If you're using unversioned functions or updating from the `v1_0` schema version, review your code for any explicit use of the `decimal` data type and replace it with `real`. As of FinOps hubs v12 (schema version `v1_2`), all `decimal` data types changed to `real` to improve performance. To learn more about schema versions, see [About schema versions](data-model.md#schema-version).
 
-If updating queries to use a newer schema version, use the following table to understand the changes introduced in each schema version for each managed dataset.
+If you're updating queries to use a newer schema version, use the following table to understand the changes introduced in each schema version for each managed dataset.
 
 | Dataset                 | Schema | Column                                | Notes                                           |
 | ----------------------- | ------ | ------------------------------------- | ----------------------------------------------- |
@@ -208,7 +208,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/Upgrade)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

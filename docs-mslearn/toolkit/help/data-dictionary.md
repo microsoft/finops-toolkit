@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # FinOps toolkit data dictionary
 
-This article describes column names found in FinOps toolkit solutions. Most of the columns in FinOps toolkit solutions originate in Cost Management or the FinOps Open Cost and Usage Specification (FOCUS).
+This article describes column names found in FinOps toolkit solutions. Most of the columns in FinOps toolkit solutions come from Cost Management or the FinOps Open Cost and Usage Specification (FOCUS).
 
 <br>
 
@@ -214,7 +214,7 @@ Quick links:
 | UsageQuantity                                    | Number of units of a resource or service that got used or purchased based on the `UsageUnit`. Replaced by `ConsumedQuantity` in v0.4 to align with FOCUS 1.0.                                                                                                                                                           |
 | UsageUnit                                        | Indicates what measurement type is used by the `UsageQuantity`. Replaced by `ConsumedUnit` in v0.4 to align with FOCUS 1.0.                                                                                                                                                                                             |
 
-For details about limitations with the Microsoft Cost Management FOCUS dataset, please refer to the [FOCUS conformance summary](../../focus/conformance-summary.md).
+For details about limitations with the Microsoft Cost Management FOCUS dataset, see the [FOCUS conformance summary](../../focus/conformance-summary.md).
 
 <br>
 
@@ -245,7 +245,7 @@ To generate a unique ID, use the following columns in the Cost Management FOCUS 
 
 ## Feedback about FOCUS columns
 
-If you have feedback about our mappings or about our full FOCUS support plans, start a thread in [FinOps toolkit discussions](https://aka.ms/ftk/discuss). If you believe you have a bug, [create an issue](https://aka.ms/ftk/ideas).
+If you have feedback about our mappings or about our full FOCUS support plans, start a thread in [FinOps toolkit discussions](https://aka.ms/ftk/discuss). If you believe you found a bug, [create an issue](https://aka.ms/ftk/ideas).
 
 If you have feedback about FOCUS, [create an issue in the FOCUS repository](https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec/issues/new/choose). We also encourage you to consider contributing to the FOCUS project. The project is looking for more practitioners to help bring their experience to help guide efforts and make it the most useful spec it can be. To learn more about FOCUS or to contribute to the project, visit [focus.finops.org](https://focus.finops.org).
 
@@ -260,7 +260,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Toolkit/featureName/Help.DataDictionary)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

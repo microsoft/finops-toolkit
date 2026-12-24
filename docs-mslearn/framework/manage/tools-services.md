@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # FinOps tools and services
 
-This article helps you understand the FinOps tools and services capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
+This article helps you understand the FinOps tools and services capability within the FinOps Framework and how to implement that capability in the Microsoft Cloud.
 
 <br>
 
@@ -29,13 +29,13 @@ Implement and test tools and services to validate hypotheses before scaling effo
 
 ## Before you begin
 
-To clarify terminology, a FinOps "tool" is a software solution that facilitates one or more FinOps capabilities, while a FinOps "service" refers to expert guidance delivered through means such as training, consulting, or even outsourcing. FinOps tools and services are a critical part of any FinOps practice and can be pivotal when aligning cloud spending with business objectives or ensuring efficient and cost-effective cloud operations.
+To clarify terminology, a FinOps "tool" is a software solution that facilitates one or more FinOps capabilities, while a FinOps "service" refers to expert guidance delivered through means such as training, consulting, or even outsourcing. FinOps tools and services are a critical part of any FinOps practice. They can be pivotal when aligning cloud spending with business objectives or ensuring efficient and cost-effective cloud operations.
 
 <br>
 
 ## Getting started
 
-When you first start managing cost in the cloud, you use the native tools available in the portal, including but not limited to:
+When you first start managing cost in the cloud, use the native tools available in the portal, including but not limited to:
 
 - **Microsoft Cost Management**: A suite of tools designed to help organizations monitor, allocate, and optimize their cloud costs within the Microsoft Cloud.
 - **Azure Advisor**: Follow best practices to optimize your Microsoft Cloud deployments.
@@ -45,7 +45,7 @@ If you're migrating on-premises infrastructure to the cloud, you might also be i
 
 - **Azure Migrate**: Discover, migrate, and modernize on-premises infrastructure. Estimate the cost savings achievable by migrating your application to Microsoft Cloud.
 
-As you dig deeper into optimization and governance, you start to use:
+As you dig deeper into optimization and governance, start to use:
 
 - **Azure Monitor**: Monitoring solution that collects, analyzes, and responds to monitoring data from cloud and on-premises environments.
 - **Azure Resource Graph**: Powerful management tool to query, explore, and analyze your cloud resources at scale.
@@ -63,7 +63,7 @@ Once you have a consolidated list of the Microsoft, third-party, and homegrown t
 
 ## Building on the basics
 
-At this point, you defined your organizational objectives, identified how current tools and services meet them, and hopefully identified any limitations and gaps. As you move beyond the basics, you focus on establishing a plan to address limitations and gaps or opportunities to go beyond your basic requirements to further maximize cloud ROI through new opportunities made available via new or existing tools and services.
+At this point, you defined your organizational objectives, identified how current tools and services meet them, and hopefully identified any limitations and gaps. As you move beyond the basics, focus on establishing a plan to address limitations and gaps or opportunities to go beyond your basic requirements to further maximize cloud ROI through new opportunities made available by new or existing tools and services.
 
 - Evaluate existing tools and services and establish a plan to address any limitations and gaps.
   - Automate tasks with [PowerShell commands](../../toolkit/powershell/powershell-commands.md) and [Bicep modules](../../toolkit/bicep-registry/modules.md).
@@ -96,7 +96,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK16.0/bladeName/Guide.Framework/featureName/Capabilities.Manage.ToolsAndServices)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

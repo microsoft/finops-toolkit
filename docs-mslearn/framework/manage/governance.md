@@ -31,7 +31,7 @@ Implementing a governance, policy, and risk strategy enables organizations to su
 
 ## Getting started
 
-When you first start managing cost in the cloud, you use the native compliance tracking and enforcement tools.
+When you first start managing cost in the cloud, use the native compliance tracking and enforcement tools.
 
 - Review your existing FinOps processes to identify opportunities for policy to automate enforcement. Some examples:
   - [Enforce your tagging strategy](/azure/governance/policy/tutorials/govern-tags) to support different capabilities, like:
@@ -44,7 +44,7 @@ When you first start managing cost in the cloud, you use the native compliance t
   - Implementation of cost recommendations and unused resources for [utilization and efficiency](../optimize/workloads.md).
   - Application of Azure Hybrid Benefit for [utilization and efficiency](../optimize/workloads.md).
   - Monitor [commitment discounts](../optimize/rates.md) coverage.
-- Identify what policies can be automated through [Azure Policy](/azure/governance/policy/overview) and which need other tooling.
+- Identify what policies you can automate through [Azure Policy](/azure/governance/policy/overview) and which need other tooling.
 - Review and [implement built-in policies](/azure/governance/policy/assign-policy-portal) that align with your needs and goals.
 - Start small with audit policies and expand slowly (and safely) to ensure engineering efforts aren't negatively impacted.
   - Test rules before you roll them out and consider a staged rollout where each stage has enough time to get used and garner feedback. Start small.
@@ -53,20 +53,20 @@ When you first start managing cost in the cloud, you use the native compliance t
 
 ## Building on the basics
 
-At this point, you have a basic set of policies in place that are being managed across the organization. As you move beyond the basics, consider the following points:
+At this point, you have a basic set of policies in place that you're managing across the organization. As you move beyond the basics, consider the following points:
 
-- Formalize compliance reporting and promote within leadership conversations across stakeholders.
-  - Map governance efforts to FinOps efficiencies that can be mapped back to more business value with less effort.
-- Expand coverage of more scenarios.
+- Formalize compliance reporting and promote it within leadership conversations across stakeholders.
+  - Map governance efforts to FinOps efficiencies that connect to more business value with less effort.
+- Expand coverage to more scenarios.
   - Consider evaluating ways to quantify the impact of each rule in cost and/or business value.
 - Integrate governance, policy, and risk into every conversation to establish a plan for how you want to automate the tracking and application of new policies.
-- Consider advanced governance scenarios outside of Azure Policy. Build monitoring solutions using systems like [Power Automate](/power-automate/getting-started) or [Logic Apps](/azure/logic-apps/logic-apps-overview).
+- Consider advanced governance scenarios outside of Azure Policy. Build monitoring solutions by using systems like [Power Automate](/power-automate/getting-started) or [Logic Apps](/azure/logic-apps/logic-apps-overview).
 
 <br>
 
 ## Learn more at the FinOps Foundation
 
-This capability is a part of the FinOps Framework by the FinOps Foundation, a non-profit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [Governance, policy, and risk capability](https://www.finops.org/framework/capabilities/governance-policy-risk/) article in the FinOps Framework documentation.
+This capability is part of the FinOps Framework by the FinOps Foundation, a nonprofit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [Governance, policy, and risk capability](https://www.finops.org/framework/capabilities/governance-policy-risk/) article in the FinOps Framework documentation.
 
 You can also find related videos on the FinOps Foundation YouTube channel:
 
@@ -83,7 +83,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Capabilities.Manage.Governance)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

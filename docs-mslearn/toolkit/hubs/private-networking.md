@@ -20,10 +20,10 @@ As organizations increasingly adopt cloud services, ensuring secure and efficien
 
 Public access in FinOps hubs has the following traits:
 
-- Access is controlled via role-based access control (RBAC) and communications encrypted via transport layer security (TLS).
-- Storage is accessible via public IP addresses (firewall set to public).
-- Data Explorer (if deployed) is accessible via public IP addresses (firewall set to public).
-- Key Vault is accessible via public IP addresses (firewall set to public).
+- Access is controlled through role-based access control (RBAC) and communications encrypted through transport layer security (TLS).
+- Storage is accessible through public IP addresses (firewall set to public).
+- Data Explorer (if deployed) is accessible through public IP addresses (firewall set to public).
+- Key Vault is accessible through public IP addresses (firewall set to public).
 - Azure Data Factory uses the default Azure integration runtime.
 
 The default Azure integration runtime calls Cost Management APIs to create and run exports. Cost Management writes export files to Storage. Data Factory pipelines then process the files and, if deployed, load Data Explorer. Remote hubs use Key Vault for secrets.
@@ -91,7 +91,7 @@ The following table compares the network access options available in FinOps hubs
 | Azure Data Factory  | Uses the default Azure integration runtime | Uses the managed integration runtime for data-store traffic and the default Azure integration runtime for management-plane activities | Data-store traffic uses managed private endpoints |
 | Virtual Network     | Not used                      | Toolkit-owned FinOps hub virtual network for private endpoints and deployment and runtime subnets                        | Toolkit networking remains separate from customer resources    |
 
-_¹ While resources are accessible over the internet, access is still protected by role-based access control (RBAC)._
+_¹ While resources are accessible over the internet, role-based access control (RBAC) still protects access._
 
 <br>
 
@@ -101,7 +101,7 @@ To enable private networking when deploying a new or updating an existing FinOps
 
 :::image type="content" source="./media/private-networking/finops-hubs-private-deployment.png" alt-text="Screenshot of secure private deployments." lightbox="./media/private-networking/finops-hubs-private-deployment.png" :::
 
-Before enabling private access, review the networking details on this page and coordinate with your network admins. Configure customer-managed private endpoints and DNS in your own network (preferred), or use the secondary peering option, before users and systems connect to the hub.
+Before enabling private access, review the networking details on this article and coordinate with your network admins. Configure customer-managed private endpoints and DNS in your own network (preferred), or use the secondary peering option, before users and systems connect to the hub.
 
 <br>
 
@@ -114,7 +114,7 @@ The incremental deployment retains the Toolkit-created virtual network, network 
 Retained resources don't all have standing charges. Private endpoints, private DNS zones, NAT Gateway, public IP address, and data in the deployment-script Storage account can continue to accrue charges. The managed integration runtime can also continue to incur compute charges during its configured time to live (TTL) after an activity completes: 10 minutes for data flows and 30 minutes for copy, pipeline, and external compute.
 
 > [!WARNING]
-> Removing private networking is a significant change that will affect how you access your FinOps hub. Ensure all stakeholders understand the security implications before proceeding.
+> Removing private networking is a significant change that affects how you access your FinOps hub. Ensure all stakeholders understand the security implications before proceeding.
 
 ### Steps to remove private networking
 
@@ -165,20 +165,20 @@ Retained resources don't all have standing charges. Private endpoints, private D
    - Don't delete customer-managed networking resources as part of the FinOps hub cleanup.
 
 > [!NOTE]
-> After removing private networking, your FinOps hub data will be accessible over the internet, though still protected by role-based access control (RBAC) and transport layer security (TLS). Review your organization's security policies to ensure this meets your requirements.
+> After removing private networking, your FinOps hub data is accessible over the internet, though still protected by role-based access control (RBAC) and transport layer security (TLS). Review your organization's security policies to ensure this change meets your requirements.
 >
 > **Security recommendations:**
 >
-> - Check the security settings on storage accounts and Azure Data Explorer clusters to ensure they align with your security requirements
-> - Consider using network security groups (NSGs) or firewall rules to restrict access to well-known IP addresses such as your corporate firewall, VPN endpoints, or specific office locations
-> - Review and configure storage account network access rules to limit access from trusted networks if needed
-> - Verify that Azure Data Explorer cluster network settings are properly configured for your access requirements
+> - Check the security settings on storage accounts and Azure Data Explorer clusters to ensure they align with your security requirements.
+> - Consider using network security groups (NSGs) or firewall rules to restrict access to well-known IP addresses such as your corporate firewall, VPN endpoints, or specific office locations.
+> - Review and configure storage account network access rules to limit access from trusted networks if needed.
+> - Verify that Azure Data Explorer cluster network settings are properly configured for your access requirements.
 
 <br>
 
 ## FinOps hub virtual network
 
-When private access is selected, the Toolkit creates and exclusively manages the FinOps hub virtual network, its three subnets, private endpoints, private DNS, routing, and related resources. The network supports private communication between hub components.
+When you select private access, the Toolkit creates and exclusively manages the FinOps hub virtual network, its three subnets, private endpoints, private DNS, routing, and related resources. The network supports private communication between hub components.
 
 - The virtual network address range can be any size from **/8** through **/26**, with a minimum address space of **/26** (64 IP addresses). The default is **/26** to conserve IP addresses while providing the minimum required subnet sizes for Azure Container Instances deployment scripts and Data Explorer.
 - The IP range can be set at the time of deployment and defaults to **10.20.30.0/26**. The Toolkit divides the range into three subnets:
@@ -193,7 +193,7 @@ Don't precreate, extend, or modify the FinOps hub virtual network or its subnets
 
 ## Private endpoints and DNS
 
-Communication between the various FinOps hub components is encrypted using TLS. For TLS certificate validation to succeed when using private networking, reliable Domain Name System (DNS) name resolution is required. The Toolkit creates and manages DNS zones, private endpoints, and DNS entries that guarantee name resolution between FinOps hub components.
+Communication between the various FinOps hub components is encrypted by using TLS. For TLS certificate validation to succeed when using private networking, you need reliable Domain Name System (DNS) name resolution. The Toolkit creates and manages DNS zones, private endpoints, and DNS entries that guarantee name resolution between FinOps hub components.
 
 The following names apply to Azure Commercial. For other supported clouds, the Toolkit uses the corresponding cloud-specific suffixes. See [Azure Private Endpoint private DNS zone values](/azure/private-link/private-endpoint-dns).
 
@@ -240,10 +240,10 @@ Your DNS solution might also require **CNAME** records from service FQDNs to pri
 
 In this example:
 
-- The FinOps hub virtual network and DNS resolver virtual network are each peered to the connectivity hub virtual network.
+- The FinOps hub virtual network and DNS resolver virtual network each peer with the connectivity hub virtual network.
 - The connectivity hub peering allows gateway transit. The FinOps hub and DNS resolver peerings use the remote virtual network gateway.
 - On-premises traffic uses the connectivity hub VPN or ExpressRoute gateway to reach the peered virtual networks.
-- Customer-managed private DNS zones contain the Storage and Data Explorer records and are linked to the DNS resolver virtual network.
+- Customer-managed private DNS zones contain the Storage and Data Explorer records and link to the DNS resolver virtual network.
 - On-premises DNS forwards Azure service queries to the resolver's inbound endpoint.
 
 This example uses [gateway transit](/azure/virtual-network/virtual-network-peering-overview#gateways-and-on-premises-connectivity) and doesn't require a user-defined route (UDR) in the FinOps hub virtual network. Don't attach route tables to Toolkit-managed subnets. The Toolkit doesn't enable [private endpoint network policies](/azure/private-link/disable-private-endpoint-network-policy), so UDRs can't override private endpoint routes. Storage [service endpoint routes](/azure/virtual-network/virtual-network-service-endpoints-overview#logging-and-troubleshooting) also override matching UDRs and Border Gateway Protocol (BGP) routes.
@@ -263,7 +263,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/PrivateNetworking)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

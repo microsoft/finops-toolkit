@@ -36,10 +36,10 @@ Sample data:
 
 A few important notes about the data:
 
-- Meter names aren't included to keep the file size down.
+- The file doesn't include meter names to keep the file size smaller.
 - The default unit type is `Units`.
 - Some default units might include a more specific unit in the meter name, which isn't accounted here since meter names aren't included.
-- Marketplace meters aren't included due to inconsistencies that would affect data size.
+- The file doesn't include Marketplace meters because inconsistencies would affect data size.
 
 In the Cost Management FOCUS dataset, `UnitOfMeasure` is renamed to `x_PricingUnitDescription`. Both `PricingUnit` and `ConsumedUnit` in FOCUS are set to the `DistinctUnits` column.
 
@@ -165,7 +165,7 @@ To map a charge, look for a row matching both the resource type and meter catego
 
 ## Commitment discount eligibility
 
-Azure meters can be eligible for commitment-based discounts such as reservations and savings plans. The commitment discount eligibility file provides a pre-computed lookup of which meters are eligible for each type, sourced from the [Azure Retail Prices API](/rest/api/cost-management/retail-prices/azure-retail-prices).
+Azure meters can be eligible for commitment-based discounts such as reservations and savings plans. The commitment discount eligibility file provides a precomputed lookup of which meters are eligible for each type. The data comes from the [Azure Retail Prices API](/rest/api/cost-management/retail-prices/azure-retail-prices).
 
 Sample data:
 
@@ -221,7 +221,7 @@ A few important notes about the data:
 
 ## Dataset examples
 
-The following files are examples of what you see when you export data from Microsoft Cost Management. These files are provided to help you understand the data structure and format. They are from an Enterprise Agreement (EA) demo account and aren't intended to be used for ingestion or reporting.
+The following files show examples of what you see when you export data from Microsoft Cost Management. These files help you understand the data structure and format. They come from an Enterprise Agreement (EA) demo account and aren't intended to be used for ingestion or reporting.
 
 - Cost and usage
   - Actual (billed) (`2021-10-01`)
@@ -242,7 +242,7 @@ The following files are examples of what you see when you export data from Micro
 
 ## Dataset metadata
 
-Given each dataset uses different columns and data types, FOCUS defines the metadata schema to describe the dataset. Dataset metadata includes general information about the data like the data generator, schema version, and columns included in the dataset.
+Each dataset uses different columns and data types, so FOCUS defines the metadata schema to describe the dataset. Dataset metadata includes general information about the data, such as the data generator, schema version, and columns included in the dataset.
 
 Sample data:
 
@@ -277,7 +277,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/OpenData/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

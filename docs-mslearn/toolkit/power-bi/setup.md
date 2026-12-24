@@ -40,24 +40,24 @@ Support for the [Cost Management connector for Power BI](/power-bi/connect-data/
 The FinOps toolkit Power BI reports include preconfigured visuals, but aren't connected to your data. Use the following steps to connect them to your data:
 
 1. Create a premium storage account with hierarchical namespace enabled.
-   - If using [FinOps hubs](../hubs/finops-hubs-overview.md), you can skip this step. Storage is deployed as part of the template.
+   - If you're using [FinOps hubs](../hubs/finops-hubs-overview.md), you can skip this step. The deployment template includes storage.
    - Use the following settings when creating a new storage account:
      - Primary service = **Azure Data Lake Storage Gen2**
      - Performance = **Premium**
      - Premium account type = **Block blobs**
      - Hierarchical namespace = **Enabled**
-   - If using an existing storage account, verify the following settings:
+   - If you're using an existing storage account, verify the following settings:
      - On the **Overview** page, under **Essentials**, confirm **Performance** is set to **Premium**.
-       - If set to "Standard", you will need to create a new storage account.
+       - If set to "Standard", create a new storage account.
      - On the **Overview** page, under **Properties**, confirm **Hierarchical namespace** is set to **Enabled**.
        - If disabled, check the menu for **Settings** > **Data Lake Gen2 upgrade** and upgrade to Data Lake Gen2 storage.
-       - If this option is not available and hierarchical namespace is not enabled, you must create a new storage account.
+       - If this option isn't available and hierarchical namespace isn't enabled, create a new storage account.
      - On the **Overview** page, under **Properties**, confirm **Access tier** is set to **Hot**.
        - If not, select the link and change the access tier to "Hot".
        - Other access tiers have not been tested and are not recommended due to the performance impact.
-2. Configure Cost Management exports for any data you would like to include in reports.
+2. Configure Cost Management exports for any data you want to include in reports.
 
-   You can create exports manually in the Azure portal or programmatically using the [`New-FinOpsCostExport`](../powershell/cost/new-finopscostexport.md) PowerShell command. Include the following datasets:
+   You can create exports manually in the Azure portal or programmatically by using the [`New-FinOpsCostExport`](../powershell/cost/new-finopscostexport.md) PowerShell command. Include the following datasets:
 
    | Dataset                     | Version                          | Notes                                                                                                                           |
    | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -85,8 +85,8 @@ The FinOps toolkit Power BI reports include preconfigured visuals, but aren't co
      5. Select **Outputs**.
      6. Copy the value for `clusterUri`.
         > [!IMPORTANT]
-        > When using private endpoints in conjunction with a Power BI data gateway, make sure to use the fully qualified domain name (FQDN) of the Azure Data Explorer cluster (like `clustername.region.kusto.windows.net`) rather than the abbreviated version (like `clustername.region`). This ensures proper name resolution for the private endpoint functions as expected.
-   - **Daily or Monthly** (KQL reports only) &ndash; Required granularity of data. Use this to report on longer periods of time.
+        > When using private endpoints in conjunction with a Power BI data gateway, ensure you use the fully qualified domain name (FQDN) of the Azure Data Explorer cluster (like `clustername.region.kusto.windows.net`) rather than the abbreviated version (like `clustername.region`). This choice ensures proper name resolution so the private endpoint functions as expected.
+   - **Daily or Monthly** (KQL reports only) &ndash; Required granularity of data. Use this parameter to report on longer periods of time.
      - Consider creating two copies of these reports to show both daily data for a short time period and monthly data for historical reporting.
    - **Storage URL** (storage reports only) &ndash; Required DFS endpoint for the Azure Data Lake Storage account with your data.
      - If connecting to FinOps hubs:
@@ -103,17 +103,17 @@ The FinOps toolkit Power BI reports include preconfigured visuals, but aren't co
           > [!IMPORTANT]
           > Make sure to use the Data Lake Storage endpoint (contains `.dfs.core.windows.net`), not the Blob service endpoint (contains `.blob.core.windows.net`). Power BI storage reports require the DFS endpoint to function properly.
        4. Append the container and export path, if applicable.
-   - **Number of Months** &ndash; Optional number of closed months you would like to report on if you want to always show a specific number of recent months. If not specified, the report will include all data in storage.
-   - **RangeStart** / **RangeEnd** &ndash; Optional date range you would like to limit to. If not specified, the report will include all data in storage.
-     - We generally recommend leaving these dates empty. They are included to support incremental refresh. For steps, see [Configure incremental refresh](#configure-incremental-refresh).
+   - **Number of Months** &ndash; Optional number of closed months you want to report on if you want to always show a specific number of recent months. If you don't specify this value, the report includes all data in storage.
+   - **RangeStart** / **RangeEnd** &ndash; Optional date range you want to limit to. If you don't specify this value, the report includes all data in storage.
+     - We generally recommend leaving these dates empty. They're included to support incremental refresh. For steps, see [Configure incremental refresh](#configure-incremental-refresh).
      - For larger datasets, consider using [FinOps hubs](../hubs/finops-hubs-overview.md) with Data Explorer instead.
      - FinOps hubs with Data Explorer offers improved performance and is recommended for anyone monitoring over $100,000 in total spend.
-     - Storage reports only support ~$2 million of data without incremental refresh and ~$2 million per month in raw cost details. To learn more, see [Configure incremental refresh](/power-bi/connect-data/incremental-refresh-configure#define-policy).
+     - Storage reports only support about $2 million of data without incremental refresh and about $2 million per month in raw cost details. To learn more, see [Configure incremental refresh](/power-bi/connect-data/incremental-refresh-configure#define-policy).
 
 5. Authorize each data source:
 
    - **Azure Data Explorer (Kusto)** &ndash; Use an account that has at least viewer access to the Hub database.
-   - **Azure Resource Graph** &ndash; Use an account that has direct access to any subscriptions you would like to report on.
+   - **Azure Resource Graph** &ndash; Use an account that has direct access to any subscriptions you want to report on.
    - **(your storage account)** &ndash; Use a SAS token or an account that has Storage Blob Data Reader or greater access. If Shared Key access is disabled on the storage account, use Microsoft Entra ID; SAS tokens and account keys stop working.
    - **<https://github.com/>...** &ndash; Anonymous access. This URL is used for FinOps toolkit open data files.
 
@@ -148,16 +148,16 @@ If you leave **RangeStart** and **RangeEnd** empty, the **Costs** query doesn't 
 > [!NOTE]
 > Account and service SAS tokens are signed with the storage account key, so they stop working if Shared Key access is disabled on the storage account (`disableStorageSharedKeyAccess`). Use Microsoft Entra ID with Storage Blob Data Reader instead.
 
-Shared Access Signature (SAS) tokens allow you to connect to a storage account without end user credentials or setting up a service principal. To connect Power BI reports to your data via SAS tokens:
+By using a Shared Access Signature (SAS) token, you can connect to a storage account without needing end user credentials or setting up a service principal. To connect Power BI reports to your data by using a SAS token, follow these steps:
 
-1. Generate the SAS token with required permissions:
+1. Generate the SAS token with the required permissions:
 
-   1. Navigate the FinOps hub storage account in the Azure portal.
+   1. Go to the FinOps hub storage account in the Azure portal.
    2. Select **Security + Networking** > **Shared access signature** in the menu on the left.
    3. Under **Allowed resource types**, select `Container` and `Object`.
-   4. Under **Allowed permissions**, select **Read, List**.
-   5. Provide the start and expiration date range as desired.
-   6. Keep the remaining default values or update as desired.
+   4. Under **Allowed permissions**, select **Read** and **List**.
+   5. Enter the start and expiration date range.
+   6. Keep the default values for the remaining settings or update them as desired.
    7. Select **Generate SAS token and URL**.
    8. Copy the generated token.
 
@@ -217,22 +217,22 @@ For details about the columns available in Power BI, refer to the [data dictiona
 
 If you don't need any of the custom columns and measures provided by the FinOps toolkit reports, you can also connect directly to your data using one of the built-in Power BI connectors.
 
-If using the Cost Management connector, refer to [Create visuals and reports with the Cost Management connector](/power-bi/connect-data/desktop-connect-azure-cost-management).
+If you're using the Cost Management connector, refer to [Create visuals and reports with the Cost Management connector](/power-bi/connect-data/desktop-connect-azure-cost-management).
 
-If using exports or FinOps hubs, you use the Azure Data Lake Storage Gen2 connector:
+If you're using exports or FinOps hubs, use the Azure Data Lake Storage Gen2 connector:
 
 1. Open your desired report in Power BI Desktop.
 2. Select **Get data** in the toolbar.
-3. Search for `lake` and select **Azure Data Lake Storage Gen2**
+3. Search for `lake` and select **Azure Data Lake Storage Gen2**.
 4. Set the URL of your storage account.
-   - If using FinOps hubs, copy the URL from deployment outputs:
+   - If you're using FinOps hubs, copy the URL from deployment outputs:
      1. Open the [list of resource groups](https://portal.azure.com/#view/HubsExtension/BrowseResourceGroups) in the Azure portal.
      2. Select the hub resource group.
-     3. Select Deployments in the menu.
+     3. Select **Deployments** in the menu.
      4. Select the **hub** deployment.
      5. Select **Outputs**.
      6. Copy the value for `storageUrlForPowerBI`.
-   - If using raw exports, copy the URL from the storage account:
+   - If you're using raw exports, copy the URL from the storage account:
      1. Open the desired storage account in the Azure portal.
      2. Select **Settings** > **Endpoints** in the menu.
      3. Copy the **Data Lake Storage** URL (not the Blob service URL).
@@ -251,7 +251,7 @@ For details about the columns available in storage, refer to the [data dictionar
 
 ## Migrate from the Cost Management template app
 
-The Cost Management template app doesn't support customization in Power BI Desktop and is only supported for Enterprise Agreement (EA) accounts. We recommend starting from one of the FinOps toolkit reports that work across account types rather than customizing the template app. If you would like to customize or copy something from the template, see [Cost Management template app](template-app.md).
+The Cost Management template app doesn't support customization in Power BI Desktop and is only supported for Enterprise Agreement (EA) accounts. We recommend starting from one of the FinOps toolkit reports that work across account types rather than customizing the template app. If you want to customize or copy something from the template, see [Cost Management template app](template-app.md).
 
 <br>
 
