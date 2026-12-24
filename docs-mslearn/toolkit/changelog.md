@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/23/2026
+ms.date: 12/24/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -80,7 +80,7 @@ _Released December 2026_
   - Fixed incorrect commitment discount eligibility (`x_CommitmentDiscountSpendEligibility`, `x_CommitmentDiscountUsageEligibility`) when a pricesheet export has multiple files ([#1625](https://github.com/microsoft/finops-toolkit/issues/1625)).
     - Eligibility now comes from the [Commitment discount eligibility](open-data.md#commitment-discount-eligibility) open data in a new `CommitmentDiscountEligibility` table.
     - If a meter is missing from the open data, the transform uses the pricesheet-derived value.
-    - Fabric users who rerun the versioned script on an existing eventhouse must first run `IngestionSetup_HubInfra.kql` to create the new table.
+    - Fabric users who rerun the versioned script on an existing eventhouse must first rerun the latest `finops-hub-fabric-setup-Ingestion.kql` in the **Ingestion** database to create the new table.
   - Fixed high memory use in the price transform, which made large price sheet files fail to ingest on small Data Explorer clusters and Fabric eventhouses with "Engine under memory pressure" ([#2475](https://github.com/microsoft/finops-toolkit/issues/2475)).
     - The price transform no longer joins the commitment discount eligibility and pricing units open data to every price row.
     - Measured on a 6 GB eventhouse node: a file with 487,000 price rows now ingests and failed before, and a file with 185,000 rows needs about 30% less memory.
