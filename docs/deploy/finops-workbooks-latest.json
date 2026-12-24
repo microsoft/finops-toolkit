@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.40.2.10011",
-      "templateHash": "5998933264254671495"
+      "templateHash": "15292796228814944358"
     }
   },
   "parameters": {
@@ -61,7 +61,7 @@
   },
   "variables": {
     "telemetryId": "00f120b5-2007-6120-0000-a7730126b006",
-    "finOpsToolkitVersion": "15.0",
+    "finOpsToolkitVersion": "16.0",
     "resourceTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Insights/workbooks'), createObject()), createObject('ftk-version', variables('finOpsToolkitVersion'), 'ftk-tool', 'FinOps workbooks'))]"
   },
   "resources": [
@@ -116,7 +116,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "1527761292121389614"
+              "templateHash": "3980925004197132680"
             }
           },
           "parameters": {
@@ -3977,6 +3977,7 @@
                                             "query": "Resources\r\n| where type == 'microsoft.recoveryservices/vaults'\r\n| where resourceGroup in ({ResourceGroup})\r\n| extend skuTier = tostring(sku['tier']), skuName = tostring(sku['name']), resourceGroup=strcat('/subscriptions/',subscriptionId,'/resourceGroups/',resourceGroup),redundancySettings = tostring(properties.redundancySettings['standardTierStorageRedundancy'])\r\n| order by id asc\r\n| project id,redundancySettings, resourceGroup, location,subscriptionId, skuTier, skuName\r\n| join kind = innerunique (\r\n    resources\r\n    | extend replaced_tags = replace('{}', 'null', tostring(tags))\r\n    | extend replaced_tags = parse_json(replaced_tags)\r\n    | mv-expand replaced_tags\r\n    | extend tagName = tostring(bag_keys(replaced_tags)[0])\r\n    | extend tagValue = tostring(replaced_tags['{TagName}'])\r\n    | extend vaultId = id\r\n    | where tagName has '{TagName}' and tagValue has '{TagValue}'\r\n    | project id\r\n)\r\non id\r\n| project-away id1\r\n",
                                             "size": 0,
                                             "title": "Recovery vaults storage replication ",
+                                            "showExportToExcel": true,
                                             "exportedParameters": [
                                               {
                                                 "fieldName": "RGVault",
@@ -4561,6 +4562,7 @@
                                             "query": "resources\r\n| where type == 'microsoft.compute/snapshots'\r\n| where resourceGroup in ({ResourceGroup})\r\n| extend StorageSku = tostring(sku.tier), resourceGroup=strcat('/subscriptions/',subscriptionId,'/resourceGroups/',resourceGroup),diskSize=tostring(properties.diskSizeGB)\r\n| where StorageSku == \"Premium\"\r\n| project id,name,StorageSku,diskSize,location,resourceGroup,subscriptionId\r\n| join kind = innerunique(\r\n    resources\r\n    | extend replaced_tags = replace('{}', 'null', tostring(tags))\r\n    | extend replaced_tags = parse_json(replaced_tags)\r\n    | mv-expand replaced_tags\r\n    | extend tagName = tostring(bag_keys(replaced_tags)[0])\r\n    | extend tagValue = tostring(replaced_tags['{TagName}'])\r\n    | where tagName has '{TagName}' and tagValue has '{TagValue}'\r\n    | distinct id\r\n    )\r\n    on id\r\n",
                                             "size": 0,
                                             "title": "Snapshots using premium storage",
+                                            "showExportToExcel": true,
                                             "noDataMessage": "No snapshots are using Premium storage",
                                             "noDataMessageStyle": 3,
                                             "queryType": 1,
@@ -4717,6 +4719,7 @@
                                             "query": "{\"version\":\"Merge/1.0\",\"merges\":[{\"id\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\",\"mergeType\":\"leftanti\",\"leftTable\":\"query - Retrieve all snapshots\",\"rightTable\":\"query - Retrieve all managed disks\",\"leftColumn\":\"parentDisk\",\"rightColumn\":\"id\"}],\"projectRename\":[{\"originalName\":\"[query - Retrieve all snapshots].id\",\"mergedName\":\"Resource Id\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].parentDisk\",\"mergedName\":\"Parent Disk Resource Id\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].diskSize\",\"mergedName\":\"Disk size (GB)\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].location\",\"mergedName\":\"Location\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].resourceGroup\",\"mergedName\":\"Resource Group\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].subscriptionId\",\"mergedName\":\"Subscription Id\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"},{\"originalName\":\"[query - Retrieve all snapshots].id1\",\"mergedName\":\"id1\",\"fromId\":\"d0a11ffb-579b-4259-827d-7ea62e3021fe\"}]}",
                                             "size": 0,
                                             "title": "Snapshots with deleted source disk",
+                                            "showExportToExcel": true,
                                             "noDataMessage": "No orphaned snapshots found",
                                             "noDataMessageStyle": 3,
                                             "queryType": 7,
@@ -6902,7 +6905,7 @@
                                   {
                                     "type": 1,
                                     "content": {
-                                      "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment.",
+                                      "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment. Each VM counts as at least 8 cores, the Azure Hybrid Benefit minimum, so this can be higher than the sum of vCPUs.",
                                       "style": "info"
                                     },
                                     "customWidth": "50",
@@ -8048,7 +8051,7 @@
                                         {
                                           "type": 1,
                                           "content": {
-                                            "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment.",
+                                            "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment. Each VM counts as at least 8 cores, the Azure Hybrid Benefit minimum, so this can be higher than the sum of vCPUs.",
                                             "style": "info"
                                           },
                                           "customWidth": "50",
@@ -11730,7 +11733,7 @@
                                   {
                                     "type": 1,
                                     "content": {
-                                      "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment.",
+                                      "json": "### Number of required Cores to enable Windows Azure Hybrid Benefit\r\nNumber of cores required to enable AHB across the entire environment. Each VM counts as at least 8 cores, the Azure Hybrid Benefit minimum, so this can be higher than the sum of vCPUs.",
                                       "style": "info"
                                     },
                                     "customWidth": "50",
@@ -12575,7 +12578,7 @@
             "workbookJson": "[string(variables('$fxv#0'))]",
             "workbookId": "0b2",
             "telemetryId": "[format('00f120b5-2007-6120-0000-{0}30126b006', variables('workbookId'))]",
-            "finOpsToolkitVersion": "15.0",
+            "finOpsToolkitVersion": "16.0",
             "resourceTags": "[if(contains(parameters('tags'), 'ftk-tool'), parameters('tags'), union(parameters('tags'), createObject('ftk-version', variables('finOpsToolkitVersion'), 'ftk-tool', format('{0} workbook', parameters('displayName')))))]"
           },
           "resources": [
@@ -12666,7 +12669,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.40.2.10011",
-              "templateHash": "3483299183975677453"
+              "templateHash": "7017459742098382079"
             }
           },
           "parameters": {
@@ -20839,7 +20842,7 @@
             "workbookJson": "[string(variables('$fxv#0'))]",
             "workbookId": "907",
             "telemetryId": "[format('00f120b5-2007-6120-0000-{0}30126b006', variables('workbookId'))]",
-            "finOpsToolkitVersion": "15.0",
+            "finOpsToolkitVersion": "16.0",
             "resourceTags": "[if(contains(parameters('tags'), 'ftk-tool'), parameters('tags'), union(parameters('tags'), createObject('ftk-version', variables('finOpsToolkitVersion'), 'ftk-tool', format('{0} workbook', parameters('displayName')))))]"
           },
           "resources": [
