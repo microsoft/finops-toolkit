@@ -3,7 +3,7 @@ title: Configure AI agents for FinOps hubs
 description: Learn how to configure an AI agent to connect to your FinOps hub instance.
 author: flanakin
 ms.author: micflan
-ms.date: 04/02/2026
+ms.date: 12/24/2026
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -90,7 +90,7 @@ The AI instructions for FinOps hubs are preconfigured for FinOps tasks and alrea
 <!-- - [`Connect to my hub in VS Code Insiders`](vscode-insiders://GitHub.Copilot-Chat/chat?mode=agent&referrer=ftk-finops-hubs-docs-configureai&query=Connect+to+my+hub) -->
 
 ```plaintext
-/ftk-hubs-connect
+/ftk/hubs-connect
 ```
 
 Copilot should automatically connect to your FinOps hub instance. If you have multiple, you should see a list of them. You can ask to connect to them by resource group, hub name, cluster name, cluster short URI (cluster name and location), or the full cluster URI.

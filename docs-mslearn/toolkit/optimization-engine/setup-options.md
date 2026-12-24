@@ -3,7 +3,7 @@ title: Setup options
 description: This article describes advance scenarios for setting up or upgrading Azure optimization engine (AOE).
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,13 +13,13 @@ ms.reviewer: hepint
 
 # Azure optimization engine setup options
 
-This article describes advance scenarios for setting up or upgrading Azure optimization engine (AOE).
+This article describes advanced scenarios for setting up or upgrading Azure optimization engine (AOE).
 
 <br>
 
 ## Using a local repository
 
-If you choose to deploy all the dependencies from your own local repository, you must publish the solution files into a publicly reachable URL. You must ensure the entire AOE project structure is available at the same base URL. Storage Account SAS Token-based URLs aren't supported.
+If you choose to deploy all the dependencies from your own local repository, you must publish the solution files to a publicly reachable URL. Ensure the entire AOE project structure is available at the same base URL. Storage Account SAS Token-based URLs aren't supported.
 
 ```powershell
 .\Deploy-AzureOptimizationEngine.ps1 -TemplateUri <URL to the Bicep file (for example, https://contoso.com/azuredeploy.bicep)> [-AzureEnvironment <AzureUSGovernment|AzureGermanCloud|AzureCloud>]
@@ -36,7 +36,7 @@ $tags = @{"CostCenter"="FinOps";"Environment"="Production"}
 
 ## Silent deployment
 
-Optionally, you can also use the `SilentDeploymentSettingsPath` input parameter to deploy AOE in a more automated way.
+Optionally, you can use the `SilentDeploymentSettingsPath` input parameter to deploy AOE in a more automated way.
 
 The file referencing should be a JSON file with the needed attributes defined (**all mandatory** unless specified).
 
@@ -64,20 +64,20 @@ An example of the content of such silent deployment file is:
 }
 ```
 
-When silently deploying AOE, which typically happens in automated continuous deployment workflows, you might want to use Microsoft Entra authentication for Azure SQL parameters. For example, to grant the SQL administrator role to a Microsoft Entra ID group having the workflow automation service principal as member. Here's an example:
+When you silently deploy AOE, which typically happens in automated continuous deployment workflows, you might want to use Microsoft Entra authentication for Azure SQL parameters. For example, to grant the SQL administrator role to a Microsoft Entra ID group that has the workflow automation service principal as a member. Here's an example:
 
 ```powershell
 .\Deploy-AzureOptimizationEngine.ps1 -SilentDeploymentSettingsPath "<path to deployment settings file>" -SqlAdminPrincipalType Group -SqlAdminPrincipalName "<Group Name>" -SqlAdminPrincipalObjectId "<Group Object GUID>"
 ```
 
 > [!NOTE]
-> When you deploy AOE with non-user identities (service principals), you must ensure you assign a system identity to the AOE SQL Server and grant it the `Directory Readers` role in Microsoft Entra ID. Follow the steps at [Microsoft Entra service principals with Azure SQL](https://aka.ms/sqlaadsetup).
+> When you deploy AOE with non-user identities (service principals), ensure you assign a system identity to the AOE SQL Server and grant it the `Directory Readers` role in Microsoft Entra ID. Follow the steps at [Microsoft Entra service principals with Azure SQL](https://aka.ms/sqlaadsetup).
 
 <br>
 
 ## Enable Azure commitments workbooks
 
-In order to use the Workbooks that allow you to analyze your Azure commitments usage (`Benefits Usage`, `Reservations Usage`, and `Savings Plans Usage`) or estimate the effect of having other consumption commitments (`Benefits Simulation` and `Reservations Potential`), you need to configure AOE and grant privileges to its Managed Identity at your consumption agreement level (EA or Microsoft Customer Agreement (MCA)). If you couldn't do it during setup/upgrade, you can still execute those extra configuration steps, provided you do it with a user that is **both Contributor in the AOE resource group and have administrative privileges over the consumption agreement** (Enterprise Enrollment Administrator for EA or Billing Profile Owner for MCA). You just have to use the `Setup-BenefitsUsageDependencies.ps1` script using the following syntax and answer the input requests:
+To use the workbooks that help you analyze your Azure commitments usage (`Benefits Usage`, `Reservations Usage`, and `Savings Plans Usage`) or estimate the effect of other consumption commitments (`Benefits Simulation` and `Reservations Potential`), you need to configure AOE and grant privileges to its Managed Identity at your consumption agreement level (EA or Microsoft Customer Agreement (MCA)). If you didn't complete this step during setup or upgrade, you can still execute these configuration steps. You need a user that is **both Contributor in the AOE resource group and has administrative privileges over the consumption agreement** (Enterprise Enrollment Administrator for EA or Billing Profile Owner for MCA). Use the `Setup-BenefitsUsageDependencies.ps1` script with the following syntax and provide the requested input:
 
 ```powershell
 ./Setup-BenefitsUsageDependencies.ps1 -AutomationAccountName <AOE automation account> -ResourceGroupName <AOE resource group> [-AzureEnvironment <AzureUSGovernment|AzureGermanCloud|AzureCloud>]
@@ -91,21 +91,21 @@ The Reservations Usage Workbook has a couple of "Unused Reservations" tiles that
 
 ## Upgrading AOE
 
-If you have a previous version of AOE and want to upgrade, it's as simple as rerunning the deployment script. Use the resource naming options you chose at the initial deployment. It redeploys the ARM template, adding new resources and updating existing ones.
+To upgrade AOE, rerun the deployment script. Use the resource naming options you chose at the initial deployment. This approach redeploys the ARM template, adding new resources and updating existing ones.
 
 However, if you previously customized components such as Automation variables or schedules, improved job execution performance with Hybrid Workers, or hardened the solution with Private Link, then you should run the deployment script with the `DoPartialUpgrade` switch, for example:
 
 `.\Deploy-AzureOptimizationEngine.ps1 -DoPartialUpgrade`
 
-With the `DoPartialUpgrade` switch, the deployment will only:
+When you use the `DoPartialUpgrade` switch, the deployment only:
 
-- Add new storage containers
-- Update/add Automation runbooks
-- Update/add Automation modules
-- Add new Automation schedules
-- Add new Automation variables
-- Upgrade the SQL database model
-- Update Log Analytics Workbooks
+- Adds new storage containers
+- Updates or adds Automation runbooks
+- Updates or adds Automation modules
+- Adds new Automation schedules
+- Adds new Automation variables
+- Upgrades the SQL database model
+- Updates Log Analytics Workbooks
 
 Some customers might also customize the SQL Server deployment, for example, migrating from SQL Database to a SQL Managed Instance. There's no tooling available to help the migration, but once the database migration is done manually, the AOE upgrade script supports future `DoPartialUpgrade` upgrades with the `IgnoreNamingAvailabilityErrors` switch on (skips SQL Server naming/existence validation).
 

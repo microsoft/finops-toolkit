@@ -3,7 +3,7 @@ title: How to create and update FinOps hubs
 description: This tutorial helps you create a new or update an existing FinOps hubs instance in Azure or Microsoft Fabric.
 author: flanakin
 ms.author: micflan
-ms.date: 12/11/2026
+ms.date: 12/24/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -15,7 +15,7 @@ ms.reviewer: micflan
 
 # Tutorial: Create and update FinOps hubs
 
-In this tutorial, you learn how to create a new or update an existing FinOps hub instance in Azure or Microsoft Fabric. The tutorial walks through deployment options and decisions that need to be made as you set up and configure FinOps hubs. This article helps you:
+In this tutorial, you learn how to create a new or update an existing FinOps hub instance in Azure or Microsoft Fabric. The tutorial walks through deployment options and decisions that you need to make as you set up and configure FinOps hubs. This article helps you:
 
 <!-- prettier-ignore-start -->
 > [!div class="checklist"]
@@ -48,7 +48,7 @@ More permissions are covered as part of the tutorial.
 
 ## Enable required resource providers
 
-FinOps hubs use Cost Management to export data and Event Grid to know when data is added to your storage account. Before deploying the template, you need to register the **Microsoft.CostManagementExports** and **Microsoft.EventGrid** resource providers.
+FinOps hubs use Cost Management to export data and Event Grid to know when data is added to your storage account. Before deploying the template, register the **Microsoft.CostManagementExports** and **Microsoft.EventGrid** resource providers.
 
 ### [Azure portal](#tab/azure-portal)
 
@@ -63,7 +63,7 @@ FinOps hubs use Cost Management to export data and Event Grid to know when data 
 
 The following command is part of the FinOps toolkit PowerShell module. To install the module, see [Install the FinOps toolkit PowerShell module](../powershell/powershell-commands.md#install-the-module).
 
-This command is run as part of the [Deploy-FinOpsHub command](../powershell/hubs/Deploy-FinOpsHub.md). If you're deploying the template via PowerShell, you can skip this step.
+This command runs as part of the [Deploy-FinOpsHub command](../powershell/hubs/Deploy-FinOpsHub.md). If you're deploying the template via PowerShell, you can skip this step.
 
 ```powershell
 Initialize-FinOpsHubDeployment
@@ -164,10 +164,10 @@ If the capacity's subscription is in a scope you export, the hub's own on-demand
 
 ## Deploy the FinOps hub template
 
-The core engine for FinOps hubs is deployed via an Azure Resource Manager deployment template. The template is available in [bicep](/azure/azure-resource-manager/bicep/overview). The template includes a storage account, Azure Data Factory, Azure Data Explorer, and other supporting resources. To learn more about the template and least-privileged access requirements, refer to the [FinOps hub template details](template.md).
+You deploy the core engine for FinOps hubs through an Azure Resource Manager deployment template. You can find the template in [bicep](/azure/azure-resource-manager/bicep/overview). The template includes a storage account, Azure Data Factory, Azure Data Explorer, and other supporting resources. To learn more about the template and least-privileged access requirements, see [FinOps hub template details](template.md).
 
 > [!TIP]
-> Want to explore the hub's KQL and data model without deploying Azure resources? See [Run FinOps hubs locally](run-hubs-locally.md) to stand up a hub on your own hardware.
+> Want to explore the hub's KQL and data model without deploying Azure resources? To set up a hub on your own hardware, see [Run FinOps hubs locally](run-hubs-locally.md).
 
 ### [Azure portal](#tab/azure-portal)
 
@@ -175,39 +175,39 @@ The core engine for FinOps hubs is deployed via an Azure Resource Manager deploy
    - [Deploy to Azure](https://aka.ms/finops/hubs/deploy)
    - [Deploy to Azure Gov](https://aka.ms/finops/hubs/deploy/gov)
    - [Deploy to Azure China](https://aka.ms/finops/hubs/deploy/china) (MCA only)
-2. Select the desired subscription and resource group.
-3. Select an Azure region where you would like to deploy resources to.
-   - If connecting to Microsoft Fabric, select the same region as your Fabric capacity. You can find the region in your workspace settings > **License info** > **License capacity**.
-4. Specify a hub name used for core resources and reporting purposes.
-   - All resources have a common **cm-resource-parent** tag to group them together under the hub in Cost Management.
-5. Specify a unique Azure Data Explorer cluster name or the Microsoft Fabric eventhouse Query URI.
-   - This name is used to query data and connect to reports, dashboards, and other tools.
-   - If deploying to Microsoft Fabric, use your Fabric eventhouse query URI and leave the Data Explorer cluster name empty.
-   - Data Explorer and Fabric are optional, but recommended if monitoring more than $100,000 in total spend.
-   - Warning: Power BI may experience timeouts and data refresh issues if relying on storage for more than $1 million in spend. If you experience issues, redeploy with Data Explorer or Microsoft Fabric.
-6. Select the **Next** button at the bottom of the form.
-7. If desired, you can change the storage redundancy or Data Explorer SKU.
+2. Select the subscription and resource group that you want to use.
+3. Select an Azure region where you want to deploy resources.
+   - To connect to Microsoft Fabric, select the same region as your Fabric capacity. You can find the region in your workspace settings > **License info** > **License capacity**.
+4. Enter a hub name for core resources and reporting purposes.
+   - All resources share a **cm-resource-parent** tag to group them together under the hub in Cost Management.
+5. Enter a unique Azure Data Explorer cluster name or the Microsoft Fabric eventhouse Query URI.
+   - Use this name to query data and connect to reports, dashboards, and other tools.
+   - If you're deploying to Microsoft Fabric, use your Fabric eventhouse query URI and leave the Data Explorer cluster name empty.
+   - Data Explorer and Fabric are optional, but they're recommended if you're monitoring more than $100,000 in total spend.
+   - Warning: Power BI might experience timeouts and data refresh issues if you rely on storage for more than $1 million in spend. If you experience issues, redeploy with Data Explorer or Microsoft Fabric.
+6. Select **Next** at the bottom of the form.
+7. Change the storage redundancy or Data Explorer SKU, if desired.
    - We don't recommend changing either setting for your initial deployment.
    - If using Data Explorer, the storage account is a temporary data store and shouldn't need geo-redundancy.
-   - Most deployments doesn't require a larger Data Explorer SKU. We recommend starting with the dev/test cluster and monitoring performance before scaling up or out.
+   - Most deployments don't require a larger Data Explorer SKU. We recommend starting with the dev/test cluster and monitoring performance before scaling up or out.
    - Not all Data Explorer SKUs are available in every region. If you change the SKU, confirm it's available in your target region first. See [Select a SKU for your cluster](/azure/data-explorer/manage-cluster-choose-sku) for guidance and [common errors](../help/errors.md#the-sku-skuname-is-not-supported-in-region) if deployment fails.
-8. Select the **Next** button at the bottom of the form.
-9. Set the desired data retention periods.
+8. Select **Next** at the bottom of the form.
+9. Set the data retention periods.
    - Raw data retention refers to data added to Data Explorer, but not normalized into the final tables. Use 0 unless you need to troubleshoot ingestion issues. This number indicates retention in days.
-   - Normalized data retention refers to the time frame in months that data is available in the final tables. 0 only keeps the current month, 1 is only last month and the current month, and so on.
-10. Select the **Next** button at the bottom of the form.
+   - Normalized data retention refers to the time frame in months that data is available in the final tables. 0 keeps only the current month, 1 keeps only last month and the current month, and so on.
+10. Select **Next** at the bottom of the form.
 11. Indicate if you need infrastructure encryption.
     - Not recommended unless you have specific policies requiring infrastructure encryption.
-12. Indicate is you want public or private network routing. [Learn more](private-networking.md).
-13. If you selected private, specify the desired private network address prefix.
-14. Select the **Next** button at the bottom of the form.
+12. Indicate if you want public or private network routing. [Learn more](private-networking.md).
+13. If you selected private, enter the private network address prefix.
+14. Select **Next** at the bottom of the form.
     - **Optional**: For remote hub configuration (cross-tenant scenarios), expand **Remote hub configuration** and:
       - Enter the **Remote hub storage URI** from the primary hub
       - Enter the **Remote hub storage key** from the primary hub
       - For details, see [Configure remote hubs](configure-remote-hubs.md)
-15. If desired, specify more tags to add to resources.
-16. Select the **Next** button at the bottom of the form.
-17. Review the configuration summary and select the **Create** button at the bottom of the form.
+15. If desired, enter more tags to add to resources.
+16. Select **Next** at the bottom of the form.
+17. Review the configuration summary and select **Create** at the bottom of the form.
 
 ### [PowerShell](#tab/powershell)
 
@@ -324,7 +324,7 @@ You can ingest data from Microsoft Cost Management by creating exports manually 
 The following command is part of the FinOps toolkit PowerShell module. To install the module, see [Install the FinOps toolkit PowerShell module](../powershell/powershell-commands.md#install-the-module).
 
 > [!NOTE]
-> The examples below are shown in the recommended order for setting up exports. Always create price exports before cost exports to ensure accurate savings calculations.
+> The following examples show the recommended order for setting up exports. Always create price exports before cost exports to ensure accurate savings calculations.
 
 ```powershell
 # Prices (required to populate missing prices)
@@ -388,7 +388,7 @@ For other parameters, see [New-FinOpsCostExport](../powershell/cost/New-FinOpsCo
 
 ### Managed exports
 
-Managed exports allow FinOps hubs to set up and maintain Cost Management exports for you. To enable managed exports, you must grant Azure Data Factory access to read data across each scope you want to monitor. For detailed instructions, see [Configure managed exports](configure-scopes.md#configure-managed-exports).
+By using managed exports, FinOps hubs can set up and maintain Cost Management exports for you. To enable managed exports, grant Azure Data Factory access to read data across each scope you want to monitor. For detailed instructions, see [Configure managed exports](configure-scopes.md#configure-managed-exports).
 
 ### Ingest from other data sources
 
@@ -396,24 +396,24 @@ To ingest data from other data providers that support FOCUS, such as Amazon Web 
 
 1. Configure a FOCUS dataset from your provider.
 2. Create a workflow to copy data into the **ingestion** container in the FinOps hub storage account.
-   - Files are separated by UTC calendar month and should be less than 2 GB each, saved in parquet format. Snappy compression is optional.
-   - Files should be placed in the following folder path: `Costs/yyyy/mm/{scope}`.
+   - Separate files by UTC calendar month. Each file should be less than 2 GB, saved in parquet format. Snappy compression is optional.
+   - Place files in the following folder path: `Costs/yyyy/mm/{scope}`.
      - `yyyy` represents the four-digit year of the dataset.
      - `mm` represents the two-digit month of the dataset.
      - `{scope}` represents a logical, consistent identifier for the dataset. This value can be any valid path using one or more nested folders.
    - If the provider generates nonoverlapping deltas in each dataset, add an extra folder for the day and/or hour (`dd` or `dd/hh`) between the month and scope folders.
-     - The goal is to ensure that overriding datasets should consistently land in the same folder path so they're overwritten each time. Nonoverlapping datasets should be pushed to a new folder path.
+     - The goal is to ensure that overriding datasets consistently land in the same folder path so they're overwritten each time. Nonoverlapping datasets should be pushed to a new folder path.
    - Name every parquet file using the pattern `<ingestionId>__<originalFileName>.parquet` (two underscores separating the two parts).
      - `ingestionId` identifies a single logical ingestion run and must be identical on all files produced by that run (for example a timestamp or GUID).
      - `originalFileName` is any identifier unique within that run (for example a shard or partition number).
-     - The pipeline derives the ingestion ID by splitting the file name on `__`. Every file that shares the same `ingestionId` is treated as part of the same run; extents from previous runs in the same folder are dropped once the new run succeeds.
+     - The pipeline derives the ingestion ID by splitting the file name on `__`. Every file that shares the same `ingestionId` is treated as part of the same run. Extents from previous runs in the same folder are dropped once the new run succeeds.
    <!-- prettier-ignore-start -->
    > [!IMPORTANT]
    > **Each run must replace the full contents of its folder path**
    >
    > When re-ingesting into a folder that already contains data, you must both (1) include the complete dataset for the period in the new run (not just incremental rows), and (2) delete all `.parquet` files from previous runs before uploading the new ones. Otherwise, the pipeline processes old and new files together and each file's pre-ingest cleanup drops extents tagged with a different `ingestionId` — only the files sharing the last `ingestionId` processed survive in Data Explorer.
    >
-   > If a provider emits nonoverlapping deltas, give each delta its own folder path using a `dd` or `dd/hh` subfolder as described above. Each folder is then independently replaced on its next run instead of being merged.
+   > If a provider emits nonoverlapping deltas, give each delta its own folder path by using a `dd` or `dd/hh` subfolder as described earlier. Each folder is then independently replaced on its next run instead of being merged.
    >
    > The managed Cost Management export pipeline handles this cleanup automatically, but custom ingestion workflows must implement it themselves.
    <!-- prettier-ignore-end -->
@@ -423,9 +423,9 @@ To ingest data from other data providers that support FOCUS, such as Amazon Web 
    >
    > Tools that produce partitioned parquet output (for example BigQuery `EXPORT DATA` or Spark `write.parquet`) often emit header-only empty shards. Data Explorer rejects these with `BadRequest_NoRecordsOrWrongFormat`, and each failure is retried three times at 120-second intervals, adding several minutes of delay per empty file. Filter out shards that contain no rows before copying them to the **ingestion** container.
    <!-- prettier-ignore-end -->
-3. Upload the `manifest.json` file **after** all parquet files have finished uploading. The file must contain at least `{}` — a zero-byte file is ignored by the storage event trigger (`ignoreEmptyBlobs: true`) and won't start ingestion.
-   - Data Explorer ingestion is triggered when manifest.json files are added or updated. The pipeline waits 60 seconds and then enumerates the folder; any parquet files that arrive after that enumeration are skipped by the current run.
-   - The pipeline doesn't parse the manifest content, so any valid JSON is accepted. You can embed audit metadata such as the `ingestionId` or an export timestamp if useful.
+3. Upload the `manifest.json` file **after** all parquet files finish uploading. The file must contain at least `{}` — a zero-byte file is ignored by the storage event trigger (`ignoreEmptyBlobs: true`) and doesn't start ingestion.
+   - Data Explorer ingestion is triggered when manifest.json files are added or updated. The pipeline waits 60 seconds and then enumerates the folder. Any parquet files that arrive after that enumeration are skipped by the current run.
+   - The pipeline doesn't parse the manifest content, so it accepts any valid JSON. You can embed audit metadata such as the `ingestionId` or an export timestamp if useful.
 4. If there are any columns not covered in the current ingestion process, update the **Costs_raw** and **Costs_final_v1_2** tables, and **Costs_transform_v1_2**, **Costs_v1_2**, and **Costs** functions accordingly.
    - Submit a [feature request](https://aka.ms/ftk/ideas) to add new columns to the default ingestion code to ensure customizations don't block future upgrades.
 
@@ -439,13 +439,13 @@ FinOps hubs don't automatically backfill data. To populate historical data, run 
 > [!IMPORTANT]
 > **Backfill order matters for accurate savings calculations**
 >
-> Always export price data before cost data when backfilling historical information. This ensures that:
+> Always export price data before cost data when backfilling historical information. This order ensures that:
 >
 > - Reserved Instance (RI) and savings plan benefits are correctly calculated in historical reports
 > - Missing price information doesn't cause incomplete savings analysis
 > - Data Explorer reports show accurate cost optimization opportunities across all time periods
 >
-> If you've already exported cost data before price data, rerun the **ingestion_ExecuteETL** pipeline for each affected month after price data is available.
+> If you already exported cost data before price data, rerun the **ingestion_ExecuteETL** pipeline for each affected month after price data is available.
 <!-- prettier-ignore-end -->
 
 For Microsoft Cost Management:
@@ -456,7 +456,7 @@ For Microsoft Cost Management:
 1. From the Azure portal, open [Cost Management](https://aka.ms/costmgmt).
 2. Select the desired scope from the scope picker towards the top of the page.
    > [!NOTE]
-   > **For Microsoft Customer Agreement (MCA) contracts**: Price sheet, reservation recommendations, and reservation details exports must be configured at the **billing profile level**, not the billing account level. This is a Cost Management limitation, not a FinOps hubs requirement.
+   > **For Microsoft Customer Agreement (MCA) contracts**: Configure price sheet, reservation recommendations, and reservation details exports at the **billing profile level**, not the billing account level. This limitation is specific to Cost Management, not FinOps hubs.
 3. In the menu on the left, select **Reporting + analytics** > **Exports**.
 4. **Backfill in the correct order**: Start with price sheet exports, then proceed to other data types.
    1. **First**: Export price sheet data (if available at your scope)
@@ -532,14 +532,14 @@ If you've already exported cost data before price data and notice missing saving
 
 1. **Verify the issue**: Check your Data Explorer reports for missing or incomplete savings data in historical months.
 
-2. **Export missing price data**: Run price sheet exports for the affected months using the methods above.
+2. **Export missing price data**: Run price sheet exports for the affected months by using the methods in this article.
 
 3. **Reprocess cost data**: After price data is available, manually trigger the **ingestion_ExecuteETL** pipeline for each affected month:
 
-   - Navigate to your FinOps hub Data Factory instance in the Azure portal
-   - Go to **Author & Monitor** > **Pipelines**
-   - Find and run the **ingestion_ExecuteETL** pipeline
-   - The pipeline will reprocess the cost data and apply the newly available price information
+   - Go to your FinOps hub Data Factory instance in the Azure portal.
+   - Select **Author & Monitor** > **Pipelines**.
+   - Find and run the **ingestion_ExecuteETL** pipeline.
+   - The pipeline reprocesses the cost data and applies the newly available price information.
 
 4. **Verify the fix**: Check your reports again to confirm that savings calculations now appear correctly for historical data.
 
@@ -552,15 +552,15 @@ If you've already exported cost data before price data and notice missing saving
 
 <!-- cSpell:ignore eventhouses -->
 
-If you chose to configure FinOps hubs with Data Explorer, but are still interested in making data available in Microsoft Fabric, create a shortcut (follower) database using Fabric eventhouses. Shortcut databases are not necessary if you ingested directly into a Fabric eventhouse.
+If you chose to configure FinOps hubs with Data Explorer but still want to make data available in Microsoft Fabric, create a shortcut (follower) database by using Fabric eventhouses. You don't need shortcut databases if you ingest data directly into a Fabric eventhouse.
 
 1. From your Fabric workspace, select the **+ New item** command at the top of the page.
 2. Select **Store data** > **Eventhouse**.
 3. Specify a name and select **Create**.
 4. Select **+ Database** at the top of the page.
-5. Set the name to `Ingestion` and type to **New shortcut database (follower)**, then select **Next**.
-6. Set the cluster URI to the FinOps hub cluster URI and database to `Ingestion`, then select **Create**.
-7. Repeat steps 4-6 for the `Hub` database.
+5. Set the name to `Ingestion` and type to **New shortcut database (follower)**, and then select **Next**.
+6. Set the cluster URI to the FinOps hub cluster URI and database to `Ingestion`, and then select **Create**.
+7. Repeat steps 4 through 6 for the `Hub` database.
 
 <br>
 
@@ -568,7 +568,7 @@ If you chose to configure FinOps hubs with Data Explorer, but are still interest
 
 FinOps hubs come with a Data Explorer dashboard and Power BI reports that can connect to data in Data Explorer (via KQL) or in Azure Data Lake Storage.
 
-We recommend setting up the Data Explorer dashboard even if you use Power BI due to the quick and easy setup and insights into ingested data.
+Even if you use Power BI, we recommend setting up the Data Explorer dashboard because it provides quick and easy setup and insights into ingested data.
 
 ### [Data Explorer dashboard](#tab/adx-dashboard)
 
@@ -607,7 +607,7 @@ For more information, see [Configure Data Explorer dashboards](configure-dashboa
    - All other parameters are optional or have defaults.
 3. Authorize each data source:
    - **Azure Data Explorer (Kusto)** &ndash; Use an account that has at least viewer access to the Hub and Ingestion databases.
-   - **Azure Resource Graph** &ndash; Use an account that has direct access to any subscriptions you would like to report on.
+   - **Azure Resource Graph** &ndash; Use an account that has direct access to any subscriptions you want to report on.
    - **(your storage account)** &ndash; Use a SAS token or an account that has Storage Blob Data Reader or greater access. If Shared Key access is disabled on the storage account, use Microsoft Entra ID; SAS tokens and account keys stop working.
    - **<https://github.com/>...** &ndash; Anonymous access. This URL is used for FinOps toolkit open data files.
 
@@ -636,7 +636,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/Deploy)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

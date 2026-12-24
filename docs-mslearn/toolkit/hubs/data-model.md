@@ -3,7 +3,7 @@ title: FinOps hubs data model
 description: Learn about the tables and functions available in FinOps hubs to build your own queries, reports, and dashboards.
 author: flanakin
 ms.author: micflan
-ms.date: 12/14/2026
+ms.date: 12/24/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -21,38 +21,38 @@ This article explains the FinOps hubs data model &ndash; from storage folders, A
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before you begin, ensure you have:
 
 - [Deployed a FinOps hub instance](finops-hubs-overview.md#create-a-new-hub) (ideally with Data Explorer).
 - [Configured scopes](configure-scopes.md) and ingested data successfully.
-- Have database viewer access to the Data Explorer **Hub** and **Ingestion** databases.
+- Database viewer access to the Data Explorer **Hub** and **Ingestion** databases.
 
-This walkthrough does not incur any cost; however, storage reads incur a nominal charge and maintaining an active Data Explorer cluster does incur cost.
+This walkthrough doesn't incur any cost. However, storage reads incur a nominal charge, and maintaining an active Data Explorer cluster does incur cost.
 
 <br>
 
 ## Summarizing the data model
 
-FinOps hubs spans storage, Data Factory, Data Explorer, and Power BI. Depending on your setup, you may interact with one or more of these.
+FinOps hubs span storage, Data Factory, Data Explorer, and Power BI. Depending on your setup, you might interact with one or more of these services.
 
 When data is ingested into FinOps hubs, it ultimately lands in the **ingestion** storage container. Each folder in this container maps to a [managed dataset](#managed-datasets-in-finops-hubs) in FinOps hubs. The folder names in the **ingestion** container map to the tables in Data Explorer and Microsoft Fabric. For details about these folders and the overarching data ingestion process, see [How data is processed in FinOps hubs](data-processing.md). We will not cover these folders and pipelines here.
 
 If you configured a Data Explorer cluster name or Microsoft Fabric eventhouse query URI as part of your FinOps hub deployment, you will find a number of tables and functions in the **Hub** and **Ingestion** databases. Queries in Power BI and Data Explorer dashboards extend these tables and functions. If you use Power BI to connect to data in your storage account, you'll find a different set of functions and tables in Power BI.
 
-The following sections will outline:
+The following sections outline:
 
 - Managed datasets
 - Data Explorer functions
 - Power BI functions
 - Power BI tables
 
-Note the use of "Data Explorer" covers both Azure Data Explorer and Microsoft Fabric Real-Time Intelligence (RTI) eventhouses. Tables and functions in Azure Data Explorer are the same in a Fabric eventhouse, if that is the chosen deployment model. If you see references to "Data Explorer", they also apply to a Microsoft Fabric deployment.
+The term "Data Explorer" covers both Azure Data Explorer and Microsoft Fabric Real-Time Intelligence (RTI) eventhouses. Tables and functions in Azure Data Explorer are the same in a Fabric eventhouse, if that is the chosen deployment model. If you see references to "Data Explorer", they also apply to a Microsoft Fabric deployment.
 
 <br>
 
 ## Schema version
 
-One of the goals of the FinOps hubs data model is to guarantee backwards compatibility. To support this, each FinOps hub release uses a specific schema version which aligns to a specific FOCUS version. The **schema version** defines the columns, data types, and allowed values in the tables and functions for each [managed dataset](#managed-datasets-in-finops-hubs).
+One of the goals of the FinOps hubs data model is to guarantee backward compatibility. To support this goal, each FinOps hub release uses a specific schema version that aligns to a specific FOCUS version. The **schema version** defines the columns, data types, and allowed values in the tables and functions for each [managed dataset](#managed-datasets-in-finops-hubs).
 
 The following table indicates the schema version for each FinOps hub release and which FOCUS version they align to.
 
@@ -81,15 +81,15 @@ Managed datasets also include the following assets for FinOps hubs with Data Exp
 - An unversioned function in the **Hub** database (for example, **Costs()**).
 - A table in Power BI KQL reports that wraps the corresponding versioned function.
 
-During data ingestion, FinOps hubs transform data to the latest supported [schema version](#schema-version). Unversioned functions, like **Costs()**, use the latest schema version. Unversioned functions, like **Costs_v1_0()**, are backwards compatible, should remain consistent, and do not need to change when upgrading your FinOps hub instance. To learn more about the data ingestion process, see [How data is processed in FinOps hubs](data-processing.md).
+During data ingestion, FinOps hubs transform data to the latest supported [schema version](#schema-version). Unversioned functions, like **Costs()**, use the latest schema version. Versioned functions, like **Costs_v1_0()**, are backward compatible, should remain consistent, and don't need to change when upgrading your FinOps hub instance. To learn more about the data ingestion process, see [How data is processed in FinOps hubs](data-processing.md).
 
-When querying data in FinOps hubs, always use the **Hub** database and avoid working with the tables and functions in the **Ingestion** database. Use unversioned functions for ad-hoc analysis or reports that do not require long-term backwards compatibility. Use the versioned functions for reports or systems that do require backwards compatibility and you do not want to be impacted by FinOps hub updates, which may change column names, data types, and values.
+When querying data in FinOps hubs, always use the **Hub** database and avoid working with the tables and functions in the **Ingestion** database. Use unversioned functions for ad-hoc analysis or reports that don't require long-term backward compatibility. Use the versioned functions for reports or systems that do require backward compatibility and you don't want to be impacted by FinOps hub updates, which might change column names, data types, and values.
 
-Unversioned functions call the latest versioned function, which in turn queries data from all versioned final tables in the **Ingestion** database. For instance, **Costs()** calls **Costs_v1_2()**, which queries the **Costs_final_v1_2** and **Costs_final_v1_0** tables. The **v1_0** data is transformed to align to the **v1_2** schema version. Conversely, **Costs_v1_0()** queries the same tables, but transforms data to align to the **v1_0** schema version, ensuring backwards compatibility. This does not account for upstream data value changes that come from the data generators, like Microsoft Cost Management, unless explicitly stated.
+Unversioned functions call the latest versioned function, which in turn queries data from all versioned final tables in the **Ingestion** database. For instance, **Costs()** calls **Costs_v1_2()**, which queries the **Costs_final_v1_2** and **Costs_final_v1_0** tables. The **v1_0** data is transformed to align to the **v1_2** schema version. Conversely, **Costs_v1_0()** queries the same tables, but transforms data to align to the **v1_0** schema version, ensuring backward compatibility. This approach doesn't account for upstream data value changes that come from the data generators, like Microsoft Cost Management, unless explicitly stated.
 
-This same approach is used for dataset updates that change columns within the same FOCUS version. These tables and functions will use an **r#** version, like **Costs_final_v1_2r3**, signifying the third release (r3) of the FOCUS 1.2 specification. This approach helps avoid changes that may impact custom queries and reports.
+This same approach is used for dataset updates that change columns within the same FOCUS version. These tables and functions use an **r#** version, like **Costs_final_v1_2r3**, signifying the third release (r3) of the FOCUS 1.2 specification. This approach helps avoid changes that might impact custom queries and reports.
 
-This applies to all managed datasets discussed in the following sections.
+This approach applies to all managed datasets discussed in the following sections.
 
 <br>
 
@@ -100,7 +100,7 @@ Power BI storage and KQL reports include a subset of the following functions. Ea
 - **ftk_DatetimeToJulianDate(Date inputDate)**<br>
   Date/time conversion helper.
 - **ftk_DemoFilter()**<br>
-  Filter used to minimize data included in the demo reports. Can be customized to filter Resource Graph subscriptions, but not designed for scale. If filtering is needed, [create a feature request](https://aka.ms/ftk/ideas).
+  Filter used to minimize data included in the demo reports. You can customize it to filter Resource Graph subscriptions, but it's not designed for scale. If you need filtering, [create a feature request](https://aka.ms/ftk/ideas).
 - **ftk_ImpalaToJulianDate(object data)**<br>
   Date/time conversion helper.
 - **ftk_Metadata(object fileContents, text dateColumn)**<br>
@@ -118,7 +118,7 @@ Power BI storage and KQL reports include a subset of the following functions. Ea
 
 ## AdvisorRecommendations table
 
-The **AdvisorRecommendations** table in Power BI reports that queries Azure Advisor recommendations from Azure Resource Graph.
+The **AdvisorRecommendations** table in Power BI reports queries Azure Advisor recommendations from Azure Resource Graph.
 
 <br>
 
@@ -146,7 +146,7 @@ The **CommitmentDiscountUsage** managed dataset includes:
 - **CommitmentDiscountUsage()** function in the **Hub** database.
 - **CommitmentDiscountUsage** table in Power BI reports.
 
-The following are provided for backwards compatibility:
+The following items are provided for backward compatibility:
 
 - **CommitmentDiscountUsage_transform_v1_0()** function in the **Ingestion** database. This is no longer referenced and maintained for reference only.
 - **CommitmentDiscountUsage_final_v1_0** table in the **Ingestion** database to host data ingested with FinOps hubs 0.7-0.11.
@@ -192,7 +192,7 @@ Columns in the **CommitmentDiscountUsage** managed dataset include:
 
 ## Compliance calculation table
 
-The **Compliance calculation** virtual table in Power BI reports that joins the [PolicyAssignments](#policyassignments-table) and [PolicyStates](#policystates-table) tables to summarize policy compliance.
+The **Compliance calculation** virtual table in Power BI reports joins the [PolicyAssignments](#policyassignments-table) and [PolicyStates](#policystates-table) tables to summarize policy compliance.
 
 <br>
 
@@ -208,7 +208,7 @@ The **Costs** managed dataset includes:
 - **Costs()** function in the **Hub** database.
 - **Costs** table in Power BI reports.
 
-The following are provided for backwards compatibility:
+The following items are provided for backward compatibility:
 
 - **Costs_transform_v1_0()** function in the **Ingestion** database. This is no longer referenced and maintained for reference only.
 - **Costs_final_v1_0** table in the **Ingestion** database to host data ingested with FinOps hubs 0.7-0.11.
@@ -406,7 +406,7 @@ Examples:
 
 ## delta() KQL function
 
-The **delta(oldValue: double, newValue: double)** function in Data Explorer compares 2 values and returns the percentage change from **oldValue** to **newValue**.
+The **delta(oldValue: double, newValue: double)** function in Data Explorer compares two values and returns the percentage change from **oldValue** to **newValue**.
 
 Examples:
 
@@ -417,7 +417,7 @@ Examples:
 
 ## deltastring() KQL function
 
-The **deltastring(oldValue: double, newValue: double, [places: int], [useArrows: bool])** function in Data Explorer returns the percentage difference between two numbers as a string using the specified number of decimal places. The useArrows parameter indicates whether to use arrows for positive and negative changes.
+The **deltastring(oldValue: double, newValue: double, [places: int], [useArrows: bool])** function in Data Explorer returns the percentage difference between two numbers as a string using the specified number of decimal places. The `useArrows` parameter indicates whether to use arrows for positive and negative changes.
 
 Examples:
 
@@ -430,7 +430,7 @@ Examples:
 
 ## diffstring() KQL function
 
-The **diffstring(oldValue: double, newValue: double, [places: int])** function in Data Explorer returns the difference between two numbers as a string with a plus or minus sign and optionally rounds it to a specified number of places.
+The **diffstring(oldValue: double, newValue: double, [places: int])** function in Data Explorer returns the difference between two numbers as a string with a plus or minus sign. It optionally rounds the result to a specified number of decimal places.
 
 Examples:
 
@@ -441,7 +441,7 @@ Examples:
 
 ## Disks table
 
-The **Disks** table in Power BI reports that queries Azure virtual machine managed disks from Azure Resource Graph.
+The **Disks** table in Power BI reports queries Azure virtual machine managed disks from Azure Resource Graph.
 
 <br>
 
@@ -489,7 +489,7 @@ The **ManagementGroups** table in Power BI reports that queries Azure management
 
 ## monthstring() KQL function
 
-The **monthstring(date: datetime, [length: int])** function in Data Explorer returns the name of the month for the specified date (for example, "Jan" or "January"). The **length** parameter indicates how many characters the month name should be. By default, the full name will be used.
+The **monthstring(date: datetime, [length: int])** function in Data Explorer returns the name of the month for the specified date (for example, "Jan" or "January"). The **length** parameter indicates how many characters the month name should have. By default, the function returns the full name.
 
 Examples:
 
@@ -578,7 +578,7 @@ Examples:
 
 ## plusminus() KQL function
 
-The **plusminus()** KQL function in Data Explorer returns a +/- sign based on the direction of the number.
+The **plusminus()** KQL function in Data Explorer returns a plus or minus sign based on the direction of the number.
 
 Examples:
 
@@ -617,13 +617,13 @@ The **Prices** managed dataset includes:
 - **Prices()** function in the **Hub** database.
 - **Prices** table in Power BI reports.
 
-The following are provided for backwards compatibility:
+The following items are provided for backward compatibility:
 
 - **Prices_transform_v1_0()** function in the **Ingestion** database. This is no longer referenced and maintained for reference only.
 - **Prices_final_v1_0** table in the **Ingestion** database to host data ingested with FinOps hubs 0.7-0.11.
 - **Prices_v1_0()** function in the **Hub** database to convert all data to FOCUS 1.0.
 
-The **Prices_raw** table supports Microsoft Cost Management export schemas for EA and MCA accounts. Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset does not explicitly support other clouds.
+The **Prices_raw** table supports Microsoft Cost Management export schemas for EA and MCA accounts. Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset doesn't explicitly support other clouds.
 
 Columns in the **Prices** managed dataset include:
 
@@ -712,9 +712,9 @@ The **Recommendations** managed dataset includes:
 - **Recommendations()** function in the **Hub** database.
 - **Recommendations** table in Power BI reports.
 
-The following are provided for backwards compatibility:
+The following items are provided for backward compatibility:
 
-- **Recommendations_transform_v1_0()** function in the **Ingestion** database. This is no longer referenced and maintained for reference only.
+- **Recommendations_transform_v1_0()** function in the **Ingestion** database. This function is no longer referenced and is maintained for reference only.
 - **Recommendations_final_v1_0** table in the **Ingestion** database to host data ingested with FinOps hubs 0.7-0.11.
 - **Recommendations_v1_0()** function in the **Hub** database to convert all data to FOCUS 1.0.
 
@@ -724,7 +724,7 @@ The **Recommendations_raw** table supports the following data sources:
 - Azure Advisor cost recommendations via Azure Resource Graph (HubsRecommendations).
 - Custom recommendations from Azure Resource Graph queries (HubsRecommendations).
 
-Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset does not explicitly support other clouds.
+Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset doesn't explicitly support other clouds.
 
 Columns in the **Recommendations** managed dataset include:
 
@@ -832,13 +832,13 @@ The **Transactions** managed dataset includes:
 - **Transactions()** function in the **Hub** database.
 - **Transactions** table in Power BI reports.
 
-The following are provided for backwards compatibility:
+The following items are provided for backward compatibility:
 
 - **Transactions_transform_v1_0()** function in the **Ingestion** database. This is no longer referenced and maintained for reference only.
 - **Transactions_final_v1_0** table in the **Ingestion** database to host data ingested with FinOps hubs 0.7-0.11.
 - **Transactions_v1_0()** function in the **Hub** database to convert all data to FOCUS 1.0.
 
-The **Transactions_raw** table supports Microsoft Cost Management reservation transactions export schemas for EA and MCA accounts. Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset does not explicitly support other clouds.
+The **Transactions_raw** table supports Microsoft Cost Management reservation transactions export schemas for EA and MCA accounts. Data is transformed into a FOCUS-aligned dataset when ingested into the final table. This dataset doesn't explicitly support other clouds.
 
 Columns in the **Transactions** managed dataset include:
 
@@ -912,7 +912,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/ConfigureScopes)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

@@ -3,7 +3,7 @@ title: FinOps toolkit Governance report
 description: Summarize cloud governance posture including areas like compliance, security, operations, and resource management in Power BI.
 author: flanakin
 ms.author: micflan
-ms.date: 08/12/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -28,7 +28,7 @@ This report pulls data from:
 - Cost Management exports or FinOps hubs
 - Azure Resource Graph
 
-The Governance report is new and still being fleshed out. We will continue to expand capabilities in each release in alignment with the [Cost optimization workbook](../workbooks/optimization.md). To request additional capabilities, please [create a feature request](https://aka.ms/ftk/ideas) in GitHub.
+The Governance report is new and still being developed. We will continue to expand capabilities in each release in alignment with the [Cost optimization workbook](../workbooks/optimization.md). To request additional capabilities, please [create a feature request](https://aka.ms/ftk/ideas) in GitHub.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
@@ -39,13 +39,13 @@ The Governance report is new and still being fleshed out. We will continue to ex
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20understand%20and%20optimize%20cost%20and%20usage%20with%20the%20FinOps%20toolkit%20Policy%20and%20governance%20report%3F/cvaQuestion/How%20valuable%20is%20the%20Policy%20and%20governance%20report%3F/surveyId/FTK/bladeName/PowerBI.Governance/featureName/Documentation)
 <!-- prettier-ignore-end -->
 
-Power BI reports are provided as template (.PBIT) files. Template files are not preconfigured and do not include sample data. When you first open a Power BI template, you will be prompted to specify report parameters, then authenticate with each data source to view your data. To access visuals and queries without loading data, select Edit in the Load menu button.
+Power BI reports are provided as template (.PBIT) files. Template files aren't preconfigured and don't include sample data. When you first open a Power BI template, you're prompted to specify report parameters, then authenticate with each data source to view your data. To access visuals and queries without loading data, select **Edit** in the **Load** menu button.
 
 <br>
 
 ## Export requirements
 
-Before using this report, you need to configure Cost Management exports to provide the necessary data. The following exports are required or recommended:
+Before using this report, configure Cost Management exports to provide the necessary data. The following exports are required or recommended:
 
 | Dataset                | Version                          | Requirement  | Notes                                                                                           |
 | ---------------------- | -------------------------------- | ------------ | ----------------------------------------------------------------------------------------------- |
@@ -53,7 +53,7 @@ Before using this report, you need to configure Cost Management exports to provi
 | Price sheet            | `2023-05-01`                     | Recommended  | Required to populate missing prices for EA and MCA accounts to show accurate cost calculations. |
 | Azure Resource Graph   | Latest                           | **Required** | Required to gather resource metadata and governance information for compliance analysis.        |
 
-For instructions on how to create Cost Management exports, see [Create and manage exports](/azure/cost-management-billing/costs/tutorial-improved-exports). If using FinOps hubs, these exports can be configured automatically.
+For instructions on how to create Cost Management exports, see [Create and manage exports](/azure/cost-management-billing/costs/tutorial-improved-exports). If you're using FinOps hubs, you can configure these exports automatically.
 
 <br>
 
@@ -61,7 +61,7 @@ For instructions on how to create Cost Management exports, see [Create and manag
 
 The **Get started** page includes a basic introduction to the report with links to learn more.
 
-For instructions on how to connect this report to your data, including details about supported parameters, select the **Connect your data** button. Hold <kbd>Ctrl</kbd> when clicking the button in Power BI Desktop. If you need assistance, select the **Get help** button.
+For instructions on how to connect this report to your data, including details about supported parameters, select the **Connect your data** button. Hold <kbd>Ctrl</kbd> while selecting the button in Power BI Desktop. If you need assistance, select the **Get help** button.
 
 :::image type="content" source="./media/governance/get-started.png" border="true" alt-text="Screenshot of the Get started page that shows basic information." lightbox="./media/governance/get-started.png" :::
 
@@ -121,11 +121,11 @@ The **Network security groups** page lists network security groups and network s
 
 ## Known limitations
 
-The Governance report uses Azure Resource Graph to query resource details. Azure Resource Graph has a response payload limit of 16 MB per query. The report automatically paginates queries in batches of subscriptions to stay within this limit, but may not work for large environments where a single batch exceeds the limit.
+The Governance report uses Azure Resource Graph to query resource details. Azure Resource Graph has a response payload limit of 16 MB per query. The report automatically paginates queries in batches of subscriptions to stay within this limit, but it might not work for large environments where a single batch exceeds the limit.
 
 If you experience a "Response payload size... exceeded the limit" error, open the report in Power BI Desktop, go to the Power Query editor, and reduce the value returned by the `ftk_ARGBatchSize` function (default: 100). For detailed steps, see [Response payload size exceeded the limit](../help/errors.md#response-payload-size-is-and-has-exceeded-the-limit) in the error reference guide.
 
-Batching queries by subscription requires Reader access at the subscription level or above. If your account only has resource group-scoped access, some subscriptions may be silently excluded from the report even though you can see their resources elsewhere.
+Batching queries by subscription requires Reader access at the subscription level or above. If your account only has resource group-scoped access, the report might silently exclude some subscriptions even though you can see their resources elsewhere.
 
 <br>
 

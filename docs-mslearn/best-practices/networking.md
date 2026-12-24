@@ -3,7 +3,7 @@ title: FinOps best practices for Networking
 description: This article outlines proven FinOps practices for networking services, focusing on cost optimization, efficiency improvements, and resource insights.
 author: flanakin
 ms.author: micflan
-ms.date: 08/12/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
@@ -12,7 +12,7 @@ ms.reviewer: arclares
 ---
 
 <!-- prettier-ignore-start -->
-# FinOps best practices for Networking
+# FinOps best practices for networking
 <!-- prettier-ignore-end -->
 
 This article outlines proven FinOps practices for networking services. They focus on cost optimization, efficiency improvements, and resource insights.
@@ -23,7 +23,7 @@ This article outlines proven FinOps practices for networking services. They focu
 
 The following sections provide Azure Resource Graph (ARG) queries for Azure Firewall. These queries help you gain insights into your Azure firewall resources and ensure they're configured with the appropriate settings. By analyzing usage patterns and surfacing recommendations from Azure Advisor, you can optimize your Azure firewall configurations for cost efficiency.
 
-### Query: Azure firewall and firewall policies analysis
+### Query: Azure Firewall and firewall policies analysis
 
 This ARG query analyzes Azure firewalls and their associated firewall policies within your Azure environment. It specifically targets firewalls with a premium SKU tier and verifies that the configurations in their associated firewall policies are utilizing the premium features.
 
@@ -112,7 +112,7 @@ Recommendation: Remove application gateways that don't have any backend pools to
 
 #### About idle application gateways
 
-Application gateways without any backend pool targets aren't actively routing traffic and may represent unused resources. These idle gateways continue to incur costs even though they serve no function.
+Application gateways without any backend pool targets aren't actively routing traffic and might be unused resources. These idle gateways continue to incur costs even though they serve no function.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
@@ -158,16 +158,16 @@ Recommendation: Upgrade Application Gateway v1 SKU to v2 before the v1 retiremen
 
 #### About classic application gateways
 
-Application Gateway v1 SKU (Standard and WAF) is being retired. The v2 SKU offers autoscaling, zone redundancy, and improved performance. Migrating to v2 ensures continued support and may reduce costs through autoscaling, which automatically adjusts the number of instances based on traffic.
+Application Gateway v1 SKU (Standard and WAF) is retiring. The v2 SKU offers autoscaling, zone redundancy, and improved performance. Migrating to v2 ensures continued support and might reduce costs through autoscaling, which automatically adjusts the number of instances based on traffic.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
-> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify classic application gateways using v1 SKU. [Learn more](../toolkit/hubs/configure-recommendations.md).
+> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify classic application gateways that use v1 SKU. [Learn more](../toolkit/hubs/configure-recommendations.md).
 <!-- prettier-ignore-end -->
 
 #### Identify classic application gateways
 
-Use the following ARG query to identify application gateways still using the v1 SKU.
+Use the following ARG query to identify application gateways that still use the v1 SKU.
 
 ```kusto
 resources
@@ -291,7 +291,7 @@ Recommendation: Remove load balancers that don't have any backend pools to avoid
 
 #### About idle load balancers
 
-Load balancers without backend pool targets aren't actively distributing traffic and may represent unused resources. Standard SKU load balancers incur costs even when idle, so removing unused instances can reduce unnecessary spending.
+Load balancers without backend pool targets aren't actively distributing traffic and might be unused resources. Standard SKU load balancers incur costs even when idle, so removing unused instances can reduce unnecessary spending.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
@@ -325,7 +325,7 @@ resources
 
 ### Upgrade Basic load balancers
 
-Recommendation: Upgrade load balancers using the retired Basic SKU to Standard for better performance, security, and continued support.
+Recommendation: Upgrade load balancers that use the retired Basic SKU to Standard for better performance, security, and continued support.
 
 #### About Basic load balancers
 
@@ -338,7 +338,7 @@ The Basic SKU for Azure Load Balancer was retired on September 30, 2025. Basic l
 
 #### Identify Basic load balancers
 
-Use the following ARG query to identify load balancers using the Basic SKU.
+Use the following ARG query to identify load balancers that use the Basic SKU.
 
 ```kusto
 resources
@@ -371,7 +371,7 @@ Recommendation: Remove NAT gateways that aren't associated with any subnet to av
 
 #### About orphaned NAT gateways
 
-NAT gateways incur hourly charges and data processing costs. Gateways that aren't associated with any subnet aren't providing outbound connectivity and represent wasted spend. These orphaned gateways may remain after a subnet or virtual network is reconfigured.
+NAT gateways incur hourly charges and data processing costs. Gateways that aren't associated with any subnet aren't providing outbound connectivity and represent wasted spend. These orphaned gateways might remain after a subnet or virtual network is reconfigured.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
@@ -409,7 +409,7 @@ Recommendation: Remove network interfaces that aren't attached to any virtual ma
 
 #### About unattached network interfaces
 
-When a VM is deleted, its associated network interfaces may not be cleaned up automatically. These orphaned NICs can accumulate over time, cluttering your environment and potentially retaining associated resources like public IPs. While NICs don't incur direct charges, cleaning them up simplifies resource management and may reveal other orphaned resources.
+When you delete a VM, the associated network interfaces might not be deleted automatically. These orphaned NICs can accumulate over time, clutter your environment, and potentially retain associated resources like public IPs. While NICs don't incur direct charges, cleaning them up simplifies resource management and might reveal other orphaned resources.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
@@ -418,7 +418,7 @@ When a VM is deleted, its associated network interfaces may not be cleaned up au
 
 #### Identify unattached network interfaces
 
-Use the following ARG query to identify network interfaces not attached to any VM or private endpoint.
+Use the following ARG query to identify network interfaces that aren't attached to any VM or private endpoint.
 
 ```kusto
 resources
@@ -445,7 +445,7 @@ Recommendation: Remove network security groups that aren't associated with any n
 
 #### About empty network security groups
 
-NSGs that aren't associated with any network interface or subnet aren't actively filtering traffic. These unused resources can accumulate during infrastructure changes, adding clutter and complicating security audits. Removing them simplifies network management and helps maintain a clean environment.
+Network security groups that aren't associated with any network interface or subnet aren't actively filtering traffic. These unused resources can accumulate during infrastructure changes, adding clutter and complicating security audits. Removing them simplifies network management and helps maintain a clean environment.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
@@ -454,7 +454,7 @@ NSGs that aren't associated with any network interface or subnet aren't actively
 
 #### Identify empty network security groups
 
-Use the following ARG query to identify NSGs not associated with any network interface or subnet.
+Use the following ARG query to identify network security groups that aren't associated with any network interface or subnet.
 
 ```kusto
 resources
@@ -508,7 +508,7 @@ Related resources:
 
 ### Upgrade Basic public IPs
 
-Recommendation: Upgrade public IP addresses using the retired Basic SKU to Standard for better security and continued support.
+Recommendation: Upgrade public IP addresses that use the retired Basic SKU to Standard for better security and continued support.
 
 #### About Basic public IPs
 
@@ -521,7 +521,7 @@ The Basic SKU for Azure public IP addresses was retired on September 30, 2025. B
 
 #### Identify Basic public IPs
 
-Use the following ARG query to identify public IP addresses using the Basic SKU.
+Use the following ARG query to identify public IP addresses that use the Basic SKU.
 
 ```kusto
 resources
@@ -668,16 +668,16 @@ Related resources:
 
 Recommendation: Remove virtual network gateways that don't have any active connections to avoid unnecessary charges.
 
-#### About idle VNet gateways
+#### About idle virtual network gateways
 
-Virtual network gateways incur hourly costs based on their SKU tier, regardless of whether they're actively used. Gateways without any connections aren't providing cross-premises connectivity and represent wasted spend. These idle gateways may remain after a migration or when connectivity requirements change.
+Virtual network gateways incur hourly costs based on their SKU tier, regardless of whether they're actively used. Gateways without any connections aren't providing cross-premises connectivity and represent wasted spend. These idle gateways might remain after a migration or when connectivity requirements change.
 
 <!-- prettier-ignore-start -->
 > [!NOTE]
-> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify idle VNet gateways. [Learn more](../toolkit/hubs/configure-recommendations.md).
+> [FinOps hubs](../toolkit/hubs/finops-hubs-overview.md) can automatically identify idle virtual network gateways. [Learn more](../toolkit/hubs/configure-recommendations.md).
 <!-- prettier-ignore-end -->
 
-#### Identify idle VNet gateways
+#### Identify idle virtual network gateways
 
 Use the following ARG query to identify virtual network gateways without any active connections.
 
@@ -713,7 +713,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.BestPractices/featureName/Networking)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

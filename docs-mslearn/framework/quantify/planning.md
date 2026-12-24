@@ -3,7 +3,7 @@ title: Planning and estimating
 description: This article helps you understand the planning and estimating capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # Planning and estimating
 
-This article helps you understand the planning and estimating capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
+This article helps you understand the planning and estimating capability within the FinOps Framework and how to implement that capability in the Microsoft Cloud.
 
 <br>
 
@@ -21,7 +21,7 @@ This article helps you understand the planning and estimating capability within 
 
 **Planning and estimating refers to the process of estimating the cost and usage of new and existing workloads based on exploratory or planned architectural changes and evolving business priorities.**
 
-To estimate initial costs for new workloads, apply historical usage and cost trends from similar workloads. Adjust or augment that based on the unique of new or changing workloads.
+To estimate initial costs for new workloads, apply historical usage and cost trends from similar workloads. Adjust or augment that data based on the unique characteristics of new or changing workloads.
 
 Work with other teams to align business goals with product requirements and technical needs. This collaboration ensures that leadership, finance, product, engineering, and FinOps teams are on the same page during planning and estimation. It also ensures that the solution meets both business and customer needs.
 
@@ -56,7 +56,7 @@ Starting with well-defined requirements that are aligned across teams helps set 
 ## Getting started
 
 - If you're migrating on-premises infrastructure to the cloud:
-  - Use [Azure Migrate](https://azure.microsoft.com/products/azure-migrate) to automate the discovering and migration of your on-premises workloads and get an estimate comparison of on-premises vs. Azure costs.
+  - Use [Azure Migrate](https://azure.microsoft.com/products/azure-migrate) to automate the discovery and migration of your on-premises workloads and get an estimate comparison of on-premises versus Azure costs.
 - If you're estimating changes to an existing workload, review the [Forecasting](./forecasting.md) capability.
 - If you're building a new solution, start with the [Azure Pricing Calculator](https://azure.microsoft.com/pricing/calculator) to estimate costs based on projected usage patterns.
   > Within the pricing calculator, custom scenarios can be analyzed by generating estimates and configuring resources to match specific parameters. Cost savings such as reservations, savings plans, and Azure Hybrid Benefit can also be evaluated. Sign in to save estimates based on your enterprise pricing.
@@ -76,7 +76,7 @@ With these insights, you can make more accurate cost predictions and manage your
 
 ## Learn more at the FinOps Foundation
 
-This capability is a part of the FinOps Framework by the FinOps Foundation, a non-profit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see to the [planning and estimating](https://www.finops.org/framework/capabilities/planning-estimating/) article in the FinOps Framework documentation.
+This capability is a part of the FinOps Framework by the FinOps Foundation, a non-profit organization dedicated to advancing cloud cost management and optimization. For more information about FinOps, including useful playbooks, training and certification programs, and more, see the [planning and estimating](https://www.finops.org/framework/capabilities/planning-estimating/) article in the FinOps Framework documentation.
 
 <br>
 
@@ -89,7 +89,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Capabilities.Quantify.Planning)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

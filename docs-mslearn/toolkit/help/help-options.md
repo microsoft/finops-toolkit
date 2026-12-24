@@ -3,7 +3,7 @@ title: Help and support options
 description: This article summarizes the options for getting help and support for common issues you might experience in the FinOps toolkit.
 author: flanakin
 ms.author: micflan
-ms.date: 08/05/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # Help + support
 
-Have questions about implementing FinOps within your org? Start with [FinOps discussions](https://techcommunity.microsoft.com/category/azure/discussions/finops).
+Have questions about implementing FinOps within your organization? Start with [FinOps discussions](https://techcommunity.microsoft.com/category/azure/discussions/finops).
 
 Need live help? Join our [biweekly office hours](https://aka.ms/ftk/office-hours) to get answers from the team.
 
@@ -35,7 +35,7 @@ Need help with an issue you're facing with one of the tools in the FinOps toolki
 
 ## Hands-on help
 
-Want an expert alongside you for implementation, training, advisory, or managed services?
+Do you want an expert alongside you for implementation, training, advisory, or managed services?
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

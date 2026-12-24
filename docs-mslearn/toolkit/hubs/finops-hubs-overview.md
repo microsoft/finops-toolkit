@@ -3,7 +3,7 @@ title: FinOps hubs overview
 description: FinOps hubs provide a reliable platform for cost analytics, insights, and optimization, supporting large accounts and organizations.
 author: flanakin
 ms.author: micflan
-ms.date: 11/27/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # FinOps hubs
 
-FinOps hubs are a reliable, trustworthy platform for cost analytics, insights, and optimization – virtual command centers for leaders throughout the organization to report on, monitor, and optimize cost based on their organizational needs. FinOps hubs focus on three core design principles:
+FinOps hubs are a reliable platform for cost analytics, insights, and optimization. They serve as virtual command centers for leaders throughout the organization to report on, monitor, and optimize cost based on their organizational needs. FinOps hubs focus on three core design principles:
 
 - **Be the standard**<br>_Strive to be the principal embodiment of the FinOps Framework._
 - **Built for scale**<br>_Designed to support the largest accounts and organizations._
@@ -27,7 +27,7 @@ FinOps hubs extend Cost Management to provide a scalable platform for advanced d
 > [!NOTE]
 > Estimated cost: Starts at ~$330/mo + $10/mo per $1M in cost being monitored.
 >
-> Estimated monthly cost includes ~$330 for a single-node Azure Data Explorer cluster (about $135 for compute, plus the managed VM, load balancer, storage, and public IP that Azure Data Explorer deploys) or $300 for F2 Fabric capacity, plus $10 in Azure storage and processing cost per $1M being monitored. Exact cost will vary based on region (for example, West Europe costs more than West US), discounts, data size (we estimate ~20GB per $1M), and Fabric or Power BI license requirements. Cost without Data Explorer or Fabric is $5 per $1M. For details, refer to the [FinOps hub cost estimate](https://aka.ms/finops/hubs/calculator) in the Azure Pricing Calculator.
+> Estimated monthly cost includes ~$330 for a single-node Azure Data Explorer cluster (about $135 for compute, plus the managed VM, load balancer, storage, and public IP that Azure Data Explorer deploys) or $300 for F2 Fabric capacity, plus $10 in Azure storage and processing cost per $1M being monitored. Exact cost varies based on region (for example, West Europe costs more than West US), discounts, data size (we estimate ~20GB per $1M), and Fabric or Power BI license requirements. Cost without Data Explorer or Fabric is $5 per $1M. For details, refer to the [FinOps hub cost estimate](https://aka.ms/finops/hubs/calculator) in the Azure Pricing Calculator.
 >
 > Fabric also offers [on-demand billing](/fabric/enterprise/on-demand-billing) (preview) with an F0 capacity or a hybrid F2 or larger capacity. With on-demand billing, the hub eventhouse is billed per capacity unit (CU) hour only while it's active, at a higher rate than pay-as-you-go capacity. Cost depends on how many hours the eventhouse is active each month. Eventhouse storage is billed separately and still applies when the eventhouse is idle. A hub with nightly ingestion and light dashboard use can cost less on F0 than on an always-on F2 capacity. For details, see [Use Fabric on-demand billing](deploy.md#optional-use-fabric-on-demand-billing).
 <!-- prettier-ignore-end -->
@@ -88,7 +88,7 @@ The FinOps hub template includes the following resources:
 - Data Factory instance to manage data ingestion and cleanup.
 - Key Vault to store the Data Factory system managed identity credentials.
 
-Once deployed, you can query data directly using KQL queries, visualize data using the available Data Explorer dashboards, Fabric Real-Time dashboards, or Power BI reports; or connect to the database or storage account directly from your own tools.
+After you deploy the template, you can query data directly by using KQL queries, visualize data by using the available Data Explorer dashboards, Fabric Real-Time dashboards, or Power BI reports, or connect to the database or storage account directly from your own tools.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
@@ -146,7 +146,7 @@ For more detailed instructions, see [Create and update FinOps hubs](deploy.md). 
 
 ## Get started with hubs
 
-After you deploy a hub instance, there are several ways for you to get started:
+After you deploy a hub instance, you can get started in several ways:
 
 - Customize the prebuilt Power BI reports.
 
@@ -154,30 +154,30 @@ After you deploy a hub instance, there are several ways for you to get started:
 
 - Create your own Power BI reports.
 
-  If you want to create your own reports or add cost data to an existing report, you can [copy queries from a prebuilt report](../power-bi/setup.md#copy-queries-from-a-toolkit-report). Or you can connect manually using the Azure Data Lake Storage Gen2 connector.
+  If you want to create your own reports or add cost data to an existing report, you can [copy queries from a prebuilt report](../power-bi/setup.md#copy-queries-from-a-toolkit-report). Or you can connect manually by using the Azure Data Lake Storage Gen2 connector.
 
 - Access the cost data from custom tools.
 
   Data is stored in [Azure Data Explorer](/azure/data-explorer) or [Microsoft Fabric Real-Time Intelligence](/fabric/real-time-intelligence) and [Azure Data Lake Storage Gen2](/azure/storage/blobs/data-lake-storage-introduction). You can use any tool that supports one of these platforms. Refer to the [data dictionary](../help/data-dictionary.md) for details about available columns.
 
-- Apply cost allocation logic, augment, or manipulate your cost data using Data Factory.
+- Apply cost allocation logic, augment, or manipulate your cost data by using Data Factory.
 
   [Data Factory](/azure/data-factory/introduction) is used to ingest and transform data. We recommend using Data Factory as a cost-efficient solution to apply custom logic to your cost data. Don't modify built-in pipelines or data in the **msexports** container. If you create custom pipelines, monitor new data in the **ingestion** container and use a consistent prefix to ensure they don't overlap with new pipelines. Refer to [data processing](./data-processing.md) for details about how data is processed.
 
   > [!IMPORTANT]
   > Keep in mind this is the primary area we are planning to evolve in [upcoming FinOps toolkit releases](../roadmap.md). Get familiar the roadmap to avoid conflicts with future updates. Consider [contributing to the project](https://github.com/microsoft/finops-toolkit/blob/dev/CONTRIBUTING.md) to add support for new scenarios to avoid conflicts.
 
-- Generate custom alerts using Power Automate.
+- Generate custom alerts by using Power Automate.
 
   You have many options for generating custom alerts. [Power Automate](https://powerautomate.microsoft.com/connectors/details/shared_azureblob/azure-blob-storage) is a great option for people who are new to automation. You can also use [Data Factory](/azure/data-factory/introduction), [Functions](/azure/azure-functions/functions-overview), or any other service that supports custom code or direct access to data in Azure Data Lake Storage Gen2.
 
-For additional examples, see [Creating custom analyses and reports with FinOps hubs](https://techcommunity.microsoft.com/blog/finopsblog/creating-custom-analyses-and-reports-with-finops-hubs/4408601).
+For more examples, see [Creating custom analyses and reports with FinOps hubs](https://techcommunity.microsoft.com/blog/finopsblog/creating-custom-analyses-and-reports-with-finops-hubs/4408601).
 
 No matter what you choose to do we recommend creating a new Bicep module to support updating your solution. You can reference `finops-hub/main.bicep` or `hub.bicep` directly to ensure you can apply new updates as they're released.
 
 If you need to change `hub.bicep`, be sure to track those changes and reapply them when upgrading to the latest release. We generally don't recommend modifying the template or modules directly to avoid conflicts with future updates. Instead, consider contributing those changes back to the open source project. [Learn more](https://github.com/microsoft/finops-toolkit/blob/main/CONTRIBUTING.md).
 
-If you access data in storage or are creating or customizing Power BI reports, please refer to the [data dictionary](../help/data-dictionary.md) for details about the available columns.
+If you access data in storage or are creating or customizing Power BI reports, refer to the [data dictionary](../help/data-dictionary.md) for details about the available columns.
 
 <br>
 
@@ -185,12 +185,12 @@ If you access data in storage or are creating or customizing Power BI reports, p
 
 Configuring and managing FinOps hubs requires the following permissions:
 
-- Configuring exports requires one of the following, depending on scope:
+- Configuring exports requires one of the following roles, depending on the scope:
   - Subscriptions and resource groups: [Cost Management Contributor](/azure/role-based-access-control/built-in-roles#cost-management-contributor).
   - EA billing scopes: Enterprise Reader, Department Reader, or Account Owner (also known as enrollment account).
   - MCA billing scopes: Contributor on the billing account, billing profile, or invoice section.
   - MPA billing scopes: Contributor on the billing account, billing profile, or customer.
-- Deploying the FinOps hubs template requires one of the following:
+- Deploying the FinOps hubs template requires one of the following roles:
   - [Contributor](/azure/role-based-access-control/built-in-roles#contributor) and [Role Based Access Control Administrator](/azure/role-based-access-control/built-in-roles#role-based-access-control-administrator)
   - [Owner](/azure/role-based-access-control/built-in-roles#owner)
   - For least-privileged access, see [template details](template.md#prerequisites).
@@ -198,9 +198,9 @@ Configuring and managing FinOps hubs requires the following permissions:
   - Storage reports: [Storage Blob Data Reader](/azure/role-based-access-control/built-in-roles/storage#storage-blob-data-reader) or SAS token (SAS tokens don't work if Shared Key access is disabled on the storage account)
   - KQL reports: Viewer on the Hub and Ingestion databases.
 
-CSP customers need to configure exports for each subscription in order to ingest their total cost into FinOps hubs. Cost Management doesn't support management group exports for MCA or CSP subscriptions (as of May 2024).
+CSP customers need to configure exports for each subscription to ingest their total cost into FinOps hubs. Cost Management doesn't support management group exports for MCA or CSP subscriptions (as of May 2024).
 
-For for information, see [Cost Management documentation](/azure/cost-management-billing/costs/tutorial-export-acm-data).
+For more information, see [Cost Management documentation](/azure/cost-management-billing/costs/tutorial-export-acm-data).
 
 <br>
 
@@ -213,7 +213,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

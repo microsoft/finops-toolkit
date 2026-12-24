@@ -3,7 +3,7 @@ title: Rate optimization
 description: This article helps you understand the rate optimization capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
@@ -13,7 +13,7 @@ ms.reviewer: kedelaro
 
 # Rate optimization
 
-This article helps you understand the rate optimization capability within the FinOps Framework and how to implement that in the Microsoft Cloud.
+This article helps you understand the rate optimization capability within the FinOps Framework and how to implement that capability in the Microsoft Cloud.
 
 <br>
 
@@ -25,7 +25,7 @@ Review daily usage and cost trends to estimate how much you expect to use or spe
 
 Commit to specific hourly usage targets to receive discounted rates and save up to 72% with [Azure reservations](/azure/cost-management-billing/reservations/save-compute-costs-reservations). Or for more flexibility, commit to a specific hourly spend to save up to 65% with [Azure savings plans for compute](/azure/cost-management-billing/savings-plan/savings-plan-compute-overview). Reservation discounts can be applied to resources of the specific type, SKU, and location only. Savings plan discounts are applied to a family of compute resources across types, SKUs, and locations. The extra specificity with reservations is what drives more favorable discounting.
 
-Adopting a commitment-based strategy allows organizations to reduce their overall cloud costs while maintaining the same or higher usage by taking advantage of discounts on the resources they already use.
+By adopting a commitment-based strategy, your organization can reduce its overall cloud costs while maintaining the same or higher usage by taking advantage of discounts on the resources you already use.
 
 <br>
 
@@ -33,7 +33,7 @@ Adopting a commitment-based strategy allows organizations to reduce their overal
 
 While you can save by using reservations and savings plans, there's also a risk that you might not end up using that capacity. You could end up under-utilizing the commitment and lose money. While losing money is rare, it's possible. We recommend starting small and making targeted, high-confidence decisions. We also recommend not waiting too long to decide on how to approach commitment-based discounts when you do have consistent usage because you're effectively losing money. Start small and learn as you go. But first, learn how [reservation](/azure/cost-management-billing/reservations/reservation-discount-application) and [savings plan](/azure/cost-management-billing/savings-plan/discount-application) discounts are applied.
 
-Consider the usage you want to commit to before you purchase either a reservation or a savings plan. If you have high confidence, you maintain a specific level of usage for that type, SKU, and location, strongly consider starting with a reservation. For maximum flexibility, you can use savings plans to cover a wide range of compute costs by committing to a specific hourly spend instead of hourly usage.
+Consider the usage you want to commit to before you purchase either a reservation or a savings plan. If you have high confidence that you maintain a specific level of usage for that type, SKU, and location, strongly consider starting with a reservation. For maximum flexibility, you can use savings plans to cover a wide range of compute costs by committing to a specific hourly spend instead of hourly usage.
 
 <br>
 
@@ -92,7 +92,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Capabilities.Optimize.Rates)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

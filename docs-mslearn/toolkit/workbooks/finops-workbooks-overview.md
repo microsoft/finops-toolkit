@@ -3,7 +3,7 @@ title: Deploy FinOps workbooks
 description: FinOps workbooks are Azure Monitor workbooks that help you implement FinOps capabilities, including optimization and governance, to achieve your FinOps goals.
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,7 +13,7 @@ ms.reviewer: arclares
 
 # FinOps workbooks
 
-FinOps workbooks are Azure Monitor workbooks that provide a series of tools to help engineers perform targeted FinOps capabilities, modeled after the Well-Architected Framework guidance.
+FinOps workbooks are Azure Monitor workbooks that provide a series of tools to help engineers perform targeted FinOps capabilities. The workbooks are modeled after the Well-Architected Framework guidance.
 
 This template includes the following workbooks:
 
@@ -26,16 +26,16 @@ This template includes the following workbooks:
 
 1. To deploy and use the workbook, confirm you have the following least-privileged roles:
 
-   - **Contributor** or a role with both `Microsoft.Resources/deployments/validate/action` and `Microsoft.Resources/deployments/write` permissions is required for ARM template deployments.
-   - [Workbook Contributor](/azure/role-based-access-control/built-in-roles#workbook-contributor) on the target resource group allows you to edit and save the workbook after deployment.
-   - [Reader](/azure/role-based-access-control/built-in-roles#reader) is required on all subscriptions you will monitor to access resource information.
+   - **Contributor** or a role with both `Microsoft.Resources/deployments/validate/action` and `Microsoft.Resources/deployments/write` permissions for ARM template deployments.
+   - [Workbook Contributor](/azure/role-based-access-control/built-in-roles#workbook-contributor) on the target resource group to edit and save the workbook after deployment.
+   - [Reader](/azure/role-based-access-control/built-in-roles#reader) on all subscriptions you monitor to access resource information.
 
    > [!NOTE]
-   > If you only have read access, you can still import your workbook directly into Azure Monitor. You will not be able to save it, but you can view all tabs. You can download the workbook JSON files from the FinOps workbooks download in the [latest release](https://aka.ms/ftk/latest).
+   > If you only have read access, you can still import your workbook directly into Azure Monitor. You won't be able to save it, but you can view all tabs. You can download the workbook JSON files from the FinOps workbooks download in the [latest release](https://aka.ms/ftk/latest).
 
-2. Deploy the **finops-workbooks** template using one of the following methods:
+2. Deploy the **finops-workbooks** template by using one of the following methods:
 
-   **Option 1:** Deploy using ARM template (requires Microsoft.Resources/deployments permissions, Workbook Contributor, and Reader)
+   **Option 1:** Deploy by using an ARM template (requires `Microsoft.Resources/deployments` permissions, Workbook Contributor, and Reader)
 
    <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Ffinops-workbooks-latest.json/createUIDefinitionUri/https%3A%2F%2Fmicrosoft.github.io%2Ffinops-toolkit%2Fdeploy%2Ffinops-workbooks-latest.ui.json"><img alt="Deploy To Azure" src="https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true" /></a>
    &nbsp;
@@ -48,11 +48,11 @@ This template includes the following workbooks:
    **Option 2:** Import JSON files directly (works with Reader access)
 
    1. Download FinOps workbooks from the [latest release](https://aka.ms/ftk/latest).
-   2. Navigate to [Azure Monitor Workbooks](https://portal.azure.com/#view/Microsoft_Azure_Monitoring/AzureMonitoringBrowseBlade/~/workbooks) in the Azure portal
-   3. Click on **+ New** and select **Advanced editor**
-   4. Copy the text from the desired workbook.json from the downloaded ZIP file, paste it into the editor, and select **Apply**.
+   2. Go to [Azure Monitor Workbooks](https://portal.azure.com/#view/Microsoft_Azure_Monitoring/AzureMonitoringBrowseBlade/~/workbooks) in the Azure portal.
+   3. Select **+ New** and then select **Advanced editor**.
+   4. Copy the text from the desired `workbook.json` file in the downloaded ZIP, paste it into the editor, and select **Apply**.
    5. Select **Done editing** to view the workbook.
-   6. Repeat steps 3-5 for each workbook.
+   6. Repeat steps 3 through 5 for each workbook.
 
 <br>
 
@@ -65,7 +65,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20workbooks%3F/cvaQuestion/How%20valuable%20are%20FinOps%20workbooks%3F/surveyId/FTK/bladeName/Workbooks/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

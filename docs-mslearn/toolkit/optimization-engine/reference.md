@@ -3,7 +3,7 @@ title: Azure optimization engine reference
 description: Reference to the optimization engine tables, runbooks, schedules, and variables.
 author: flanakin
 ms.author: micflan
-ms.date: 08/22/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -87,7 +87,7 @@ Recommendation runbooks run on the `AzureOptimization_RecommendationsWeekly` sch
 
 ### Remediation runbooks
 
-Remediation runbooks aren't scheduled by default. They query the `Recommendations` table in Azure SQL Database for recommendations that meet the configured fit-score and recurrence thresholds. Depending on the configured action, a runbook can simulate or perform remediation. Each runbook exports its results as CSV to Azure Storage for ingestion into the remediation log table in Log Analytics.
+The system doesn't schedule remediation runbooks by default. They query the `Recommendations` table in Azure SQL Database for recommendations that meet the configured fit-score and recurrence thresholds. Depending on the configured action, a runbook can simulate or perform remediation. Each runbook exports its results as CSV to Azure Storage for ingestion into the remediation log table in Log Analytics.
 
 | Runbook | Remediation | Key configuration |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Remediation runbooks aren't scheduled by default. They query the `Recommendation
 | `Remediate-LongDeallocatedVMsFiltered` | Applies or simulates remediation of virtual machines that have remained deallocated. | Minimum fit score and number of consecutive weeks |
 | `Remediate-UnattachedDisksFiltered` | Applies or simulates remediation of unattached managed disks. | Minimum fit score, number of consecutive weeks, and remediation action |
 
-Runbooks authenticate with a system-assigned managed identity by default. Set `AzureOptimization_AuthenticationOption` to `UserAssignedManagedIdentity` and configure `AzureOptimization_UAMIClientID` to use a user-assigned managed identity. `AzureOptimization_CloudEnvironment` selects the Azure cloud and defaults to `AzureCloud`.
+Runbooks authenticate by default with a system-assigned managed identity. Set `AzureOptimization_AuthenticationOption` to `UserAssignedManagedIdentity` and configure `AzureOptimization_UAMIClientID` to use a user-assigned managed identity. `AzureOptimization_CloudEnvironment` selects the Azure cloud and defaults to `AzureCloud`.
 
 The runbooks use different deployment-specific variables based on their function:
 

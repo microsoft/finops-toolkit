@@ -3,7 +3,7 @@ title: Configure FinOps alerts
 description: Learn how to configure and customize FinOps alerts to perform notifications and actions based on your organizational needs.
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -37,24 +37,24 @@ To configure FinOps alerts, follow these steps:
 2. **Authorize API connection**
 
    > [!NOTE]
-   > After deployment, the Logic app will show a failed run this is due to the API connection, this is a temporary state until authorization is complete.
+   > After deployment, the Logic app shows a failed run. This failure is due to the API connection. This state is temporary until authorization is complete.
 
-3. Select the **API connection** resource, then select **Edit API Connection** in the General tab to authorize the connection. Once you enable connection select **Save**.
+3. Select the **API connection** resource, and then select **Edit API Connection** in the General tab to authorize the connection. When you enable the connection, select **Save**.
 
    :::image type="content" source="./media/configure-finops-alerts/authorize-api-connection.png" alt-text="Screenshot of the edit form for API connections." lightbox="./media/configure-finops-alerts/authorize-api-connection.png" :::
 
-4. **Assigning reader permission**
+4. **Assign reader permission**
 
    1. The Logic App’s system-assigned identity must have the **Reader** role on the targeted subscriptions. This role enables it to query resource utilization data. Follow [these steps](/azure/role-based-access-control/role-assignments-portal-managed-identity#system-assigned-managed-identity) to assign the reader role.
    2. For environments that span multiple subscriptions, consider assigning the Reader role at the management group level to streamline permissions management and ensure comprehensive monitoring.
 
-5. **Configuring the Logic App**
+5. **Configure the Logic App**
 
-   1. Within the Logic App designer adjust the recurrence setting (defaulting to 1 week) based on your monitoring needs.
-   2. Configure details such as the email subject, alert recipients, and filter which subscription IDs should be included or excluded. This level of customization allows you to tailor the monitoring to your specific cloud environment and cost optimization strategy.
+   1. Within the Logic App designer, adjust the recurrence setting (defaulting to one week) based on your monitoring needs.
+   2. Configure details such as the email subject, alert recipients, and filter which subscription IDs to include or exclude. This level of customization allows you to tailor the monitoring to your specific cloud environment and cost optimization strategy.
    3. If needed, further modify the Logic App’s workflow such as conditions, thresholds, and notification channels to align with your organization’s requirements.
 
-6. **Testing and validation**
+6. **Test and validate**
 
    1. After completing the setup, run the Logic App to ensure it correctly identifies idle resources and triggers the appropriate notifications.
    2. Analyze test results to adjust thresholds or alert parameters as necessary.
@@ -72,7 +72,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20alerts%3F/cvaQuestion/How%20valuable%20are%20FinOps%20alerts%3F/surveyId/FTK/bladeName/Alerts/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

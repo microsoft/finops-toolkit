@@ -3,7 +3,7 @@ title: Deploy-FinOpsHub command
 description: Deploy a new or update an existing FinOps hub instance using the Deploy-FinOpsHub command in the FinOpsToolkit module.
 author: flanakin
 ms.author: micflan
-ms.date: 12/05/2026
+ms.date: 12/24/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,9 +13,9 @@ ms.reviewer: micflan
 
 # Deploy-FinOpsHub command
 
-The **Deploy-FinOpsHub** command either creates a new or updates an existing FinOps hub instance by deploying an Azure Resource Manager deployment template. The FinOps hub template is downloaded from GitHub. To learn more about the template, see the [FinOps hub template](../../hubs/template.md).
+The **Deploy-FinOpsHub** command deploys an Azure Resource Manager deployment template to create or update a FinOps hub instance. It downloads the FinOps hub template from GitHub. To learn more about the template, see [FinOps hub template](../../hubs/template.md).
 
-Deploy-FinOpsHub calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md) before deploying the template.
+Before deploying the template, **Deploy-FinOpsHub** calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md).
 
 <br>
 
@@ -98,7 +98,7 @@ Deploy-FinOpsHub `
 
 ## Examples
 
-The following examples demonstrate how to use the Deploy-FinOpsHub command to deploy or update a FinOps hub instance.
+The following examples demonstrate how to use the `Deploy-FinOpsHub` command to deploy or update a FinOps hub instance.
 
 ### Deploy latest version
 
@@ -110,7 +110,7 @@ Deploy-FinOpsHub `
     -DataExplorerName MyFinOpsHubCluster
 ```
 
-Deploys a FinOps hub instance named MyHub to the MyNewResourceGroup resource group with a new MyFinOpsHubCluster Data Explorer cluster. If the resource group does not exist, it will be created. If the hub already exists, it will be updated to the latest version.
+Deploys a FinOps hub instance named `MyHub` to the `MyNewResourceGroup` resource group with a new MyFinOpsHubCluster Data Explorer cluster. If the resource group doesn't exist, the deployment creates it. If the hub already exists, the deployment updates it to the latest version.
 
 ### Deploy specific version
 
@@ -148,7 +148,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20the%20FinOps%20toolkit%20PowerShell%20module%3F/cvaQuestion/How%20valuable%20are%20the%20FinOps%20toolkit%20PowerShell%20module%3F/surveyId/FTK/bladeName/PowerShell/featureName/Hubs.DeployHub)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

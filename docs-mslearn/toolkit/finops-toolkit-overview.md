@@ -3,7 +3,7 @@ title: FinOps toolkit overview
 description: Learn how the FinOps toolkit helps you automate and extend the Microsoft Cloud with starter kits, scripts, and advanced solutions to improve FinOps practices.
 author: flanakin
 ms.author: micflan
-ms.date: 11/23/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -24,7 +24,7 @@ The Microsoft FinOps toolkit is an open-source collection of learning resources 
 
 ## Available tools
 
-The FinOps toolkit is an ever-evolving collection of tools and resources. The following tools are available today in the latest release:
+The FinOps toolkit is a collection of tools and resources that evolves over time. The latest release includes the following tools:
 
 - [FinOps hubs](hubs/finops-hubs-overview.md) – Open, extensible, and scalable cost reporting.
 - [Power BI reports](power-bi/reports.md) – Accelerate your reporting with Power BI starter kits.
@@ -53,11 +53,11 @@ The FinOps toolkit is an ever-evolving collection of tools and resources. The fo
 
 ## Roadmap
 
-The FinOps toolkit produces monthly releases, which are tracked as milestones in the GitHub repository. Each monthly release addresses a small part of the high-level, directional roadmap, which is updated periodically throughout the year.
+The FinOps toolkit produces monthly releases, which the GitHub repository tracks as milestones. Each monthly release addresses a small part of the high-level, directional roadmap, which the team updates periodically throughout the year.
 
 To learn more about what's coming in current or future releases, see [upcoming milestones](https://github.com/microsoft/finops-toolkit/milestones?direction=asc&sort=title). For more information about longer-term plans, see [roadmap](roadmap.md).
 
-If you have any questions or comments on past or future releases, [join the conversation](https://github.com/microsoft/finops-toolkit/discussions). If you'd like to propose a change, [create or vote up issues](https://aka.ms/ftk/ideas). Issues are triaged multiple times a week and the highest voted issues are evaluated with each monthly planning cycle.
+If you have any questions or comments about past or future releases, [join the conversation](https://github.com/microsoft/finops-toolkit/discussions). If you'd like to propose a change, [create or vote up issues](https://aka.ms/ftk/ideas). The team triages issues multiple times a week and evaluates the highest voted issues with each monthly planning cycle.
 
 <br>
 
@@ -74,7 +74,7 @@ The FinOps toolkit is designed to be extended. Explore independent tools, implem
 
 ## Get involved
 
-The FinOps toolkit is an open source project. We have many ideas on the long-term vision, but are more interested in learning from the community to drive the product direction. There are many ways you can contribute to the project. You can participate in discussions and request features to review and submitting pull requests.
+The FinOps toolkit is an open-source project. The team has many ideas on the long-term vision, but they're more interested in learning from the community to drive the product direction. There are many ways you can contribute to the project. You can participate in discussions, request features, and review and submit pull requests.
 
 Join our [biweekly office hours](https://aka.ms/ftk/office-hours) to ask questions and get live help from the team. Contributors can also join the [weekly contributor sync](https://aka.ms/ftk/contrib-sync) on Wednesdays at 8 AM Pacific / 4 PM UTC.
 
@@ -105,7 +105,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Toolkit/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

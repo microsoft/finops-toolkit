@@ -3,7 +3,7 @@ title: FinOps Framework overview
 description: 'Learn about what the FinOps Framework is and how you can use it to accelerate your cost management and optimization goals.'
 author: flanakin
 ms.author: micflan
-ms.date: 06/21/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
@@ -12,7 +12,7 @@ ms.reviewer: kedelaro
 
 # FinOps Framework
 
-Learn about what the FinOps Framework is and how you can use it to accelerate your cost management and optimization goals.
+Learn about the FinOps Framework and how you can use it to accelerate your cost management and optimization goals.
 
 The [FinOps Framework](https://finops.org/framework) by the FinOps Foundation is a comprehensive set of best practices and principles. It provides a structured approach to implement a FinOps culture to:
 
@@ -52,19 +52,19 @@ For more information about FinOps principles, including tips from the experts, s
 
 FinOps scopes conceptually represent the boundaries for which you apply your FinOps efforts. Your scope indicates the usage, spend, and sustainability management area of responsibility your team covers. This area of responsibility may also identify which personas are involved and what capabilities apply. Your team's scope is generally defined by and aligned with your organization's strategic goals and operational needs.
 
-The scope or area of responsibility of your FinOps efforts may cover multiple technologies and platforms. Examples of things that may be part of your scope include, but are not limited to:
+The scope or area of responsibility of your FinOps efforts might cover multiple technologies and platforms. Examples of things that might be part of your scope include, but aren't limited to:
 
 - Public, private, and hybrid clouds.
 - Data centers.
 - Cloud-based services offered by third-party providers (often referred to as "SaaS providers").
 - Professional services, like consulting and training.
 
-Your scope may also be a subset of these, if you focus solely on a single technology or even service. For instance, a team that only manages SQL databases may have a smaller area of responsibility than one that manages networking infrastructure for a global, multi-national company.
+Your scope might also be a subset of these technologies and platforms if you focus solely on a single technology or even service. For example, a team that only manages SQL databases might have a smaller area of responsibility than a team that manages networking infrastructure for a global, multinational company.
 
 Ultimately, scopes represent what your team is responsible for managing or supporting, which impacts:
 
 - What you need to know.
-- Standards and processes you may need to apply to establish consistent execution and governance.
+- Standards and processes you might need to apply to establish consistent execution and governance.
 - Metrics and key performance indicators (KPIs) you need to measure success.
 - What level of adoption you should target and expect within your organization.
 - If and how you might automate tasks and processes to streamline your goals.
@@ -78,10 +78,10 @@ Your scope is determined based on your organization's business and technology ne
 FinOps requires a holistic and cross-functional approach that involves various stakeholders (or personas). They have different roles, responsibilities, and perspectives that influence how they use and optimize cloud resources and costs. Familiarize yourself with each role and identify the stakeholders within your organization. An effective FinOps program requires collaboration across all stakeholders:
 
 - Core stakeholders:
-  - **Procurement** – Source and purchase necessary resources, negotiate contracts, and managing vendor relationships.
+  - **Procurement** – Source and purchase necessary resources, negotiate contracts, and manage vendor relationships.
   - **Finance** – Accurately budget, forecast, and report on cloud costs.
   - **Leadership** – Apply the strengths of the cloud to maximize business value.
-  - **Business owners** – Drives strategic decision-making, budgeting, and understanding the financial impact of operational decisions.
+  - **Business owners** – Drive strategic decision-making, budgeting, and understanding the financial impact of operational decisions.
   - **Product owners** – Define and prioritize the product backlog, aligning it with user needs and business value.
   - **Engineering teams** – Deliver high quality, cost-effective services.
   - **FinOps practitioners** – Educate, standardize, and promote FinOps best practices.
@@ -113,7 +113,7 @@ The FinOps Framework defines a simple lifecycle with three phases:
 
 ## Capabilities
 
-The FinOps Framework includes capabilities that cover everything you need to perform FinOps tasks and manage a FinOps practice. Capabilities are organized into a set of related domains based on the goals of the capabilities. Each capability defines a functional area of activity and a set of tasks to support your FinOps practice.
+The FinOps Framework includes capabilities that cover everything you need to perform FinOps tasks and manage a FinOps practice. The framework organizes capabilities into related domains based on the goals of the capabilities. Each capability defines a functional area of activity and a set of tasks to support your FinOps practice.
 
 - Understand usage and cost
 
@@ -167,7 +167,7 @@ The FinOps Framework defines a simple Crawl-Walk-Run maturity model, but the tru
 
 ## Learn more at the FinOps Foundation
 
-FinOps Foundation offers many resources to help you learn and implement FinOps. Join the FinOps community, explore training and certification programs, participate in community working groups, and more. For more information about FinOps, including useful playbooks, see the [FinOps Framework documentation](https://finops.org/framework).
+The FinOps Foundation offers many resources to help you learn and implement FinOps. Join the FinOps community, explore training and certification programs, participate in community working groups, and more. For more information about FinOps, including useful playbooks, see the [FinOps Framework documentation](https://finops.org/framework).
 
 <br>
 
@@ -180,7 +180,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20toolkit%20tools%20and%20resources%3F/cvaQuestion/How%20valuable%20is%20the%20FinOps%20toolkit%3F/surveyId/FTK/bladeName/Guide.Framework/featureName/Overview)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

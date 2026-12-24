@@ -3,7 +3,7 @@ title: FinOps hub template
 description: Learn about what's included in the FinOps hub template including parameters, resources, and outputs.
 author: flanakin
 ms.author: micflan
-ms.date: 12/02/2026
+ms.date: 12/24/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -15,9 +15,9 @@ ms.reviewer: micflan
 # FinOps hub template
 <!-- prettier-ignore-end -->
 
-This document provides a detailed summary of what's included in the FinOps hubs deployment template. You can use this as a guide for tuning your deployment or to inform customizations you can make to the template to meet your organizational needs. This document explains the required prerequisites to deploy the template, input parameters you can customize, resources that will be deployed, and the template outputs. Template outputs can be used to connect to your hub instances in Power BI, Data Explorer, or other tools.
+This article provides a detailed summary of what's included in the FinOps hubs deployment template. Use this article as a guide for tuning your deployment or to inform customizations you can make to the template to meet your organizational needs. This article explains the required prerequisites to deploy the template, input parameters you can customize, resources that the template deploys, and the template outputs. Use the template outputs to connect to your hub instances in Power BI, Data Explorer, or other tools.
 
-FinOps hubs includes many resources to offer a secure and scalable FinOps platform. The main resources you will interact with include:
+FinOps hubs include many resources to offer a secure and scalable FinOps platform. The main resources you interact with include:
 
 - Data Explorer (Kusto) as a scalable datastore for advanced analytics (optional).
 - Storage account (Data Lake Storage Gen2) as a staging area for data ingestion.
@@ -32,7 +32,7 @@ FinOps hubs includes many resources to offer a secure and scalable FinOps platfo
 
 ## Prerequisites
 
-Ensure the following prerequisites are met before you deploy the template:
+Ensure you meet the following prerequisites before deploying the template:
 
 <!-- prettier-ignore-start -->
 - You must have the following permissions to create the [deployed resources](#resources).
@@ -70,7 +70,7 @@ Ensure the following prerequisites are met before you deploy the template:
 - The Microsoft.EventGrid resource provider must be registered in your subscription. For more information, see [Register a resource provider](/azure/azure-resource-manager/management/resource-providers-and-types#register-resource-provider).
 
   > [!IMPORTANT]
-  > If you forget this step, the deployment will succeed, but the pipeline trigger will not be started and data will not be ready. For more information, see [Troubleshooting Power BI reports](../help/troubleshooting.md).
+  > If you forget this step, the deployment succeeds, but the pipeline trigger doesn't start and data isn't ready. For more information, see [Troubleshooting Power BI reports](../help/troubleshooting.md).
 <!-- prettier-ignore-end -->
 
 <br>
@@ -136,9 +136,9 @@ The `scopesToMonitor` deployment parameter takes an array of scope ID strings. D
 
 ## Resources
 
-The following resources are created in the target resource group during deployment.
+The deployment creates the following resources in the target resource group.
 
-Resources use the following naming convention: `<hubName>-<purpose>-<unique-suffix>`. Names are adjusted to account for length and character restrictions. The `<unique-suffix>` is used to ensure resource names are globally unique where required.
+Resources use the following naming convention: `<hubName>-<purpose>-<unique-suffix>`. The deployment adjusts names to account for length and character restrictions. The `<unique-suffix>` ensures resource names are globally unique where required.
 
 - `<hubName>store<unique-suffix>` storage account (Data Lake Storage Gen2)
   - Blob containers:
@@ -185,7 +185,7 @@ Resources use the following naming convention: `<hubName>-<purpose>-<unique-suff
     - Data Factory system managed identity
 - `<dataExplorerName>` Data Explorer cluster
   - `Hub` database – Public-facing functions to abstract internals.
-    - Includes 2 sets of functions:
+    - Includes two sets of functions:
       - Dataset-specific functions for the latest supported FOCUS version (for example, `Costs`, `Prices`).
       - Dataset-specific functions for each supported FOCUS version (for example, `Costs_v1_0` for FOCUS 1.0). These functions are provided for backwards compatibility. All functions return all data aligned to the targeted FOCUS version.
     - Datasets include: `Costs`, `Prices`.
@@ -201,7 +201,7 @@ Resources use the following naming convention: `<hubName>-<purpose>-<unique-suff
       - `ResourceTypes` table – [ResourceTypes mapping file](../open-data.md#resource-types) from the FinOps toolkit. Used for data normalization and cleanup.
       - `Services` table – [Services mapping file](../open-data.md#services) from the FinOps toolkit. Used for data normalization and cleanup.
       - `resource_type` function – Simple function to map internal resource type IDs to display names based on the [ResourceTypes mapping file](../open-data.md#resource-types).
-        - Use this function to map a single values and join with the `ResourceTypes` table to update many rows or map other values.
+        - Use this function to map a single value and join with the `ResourceTypes` table to update many rows or map other values.
     - Datasets:
       - `<dataset>_raw` table – Raw data directly from the ingestion source. Uses a union schema for data from multiple sources.
       - `<dataset>_transform_vX_Y` function – Normalizes and cleans raw data to align to the targeted FOCUS version using open data tables as needed.
@@ -252,7 +252,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20FinOps%20hubs%3F/cvaQuestion/How%20valuable%20are%20FinOps%20hubs%3F/surveyId/FTK/bladeName/Hubs/featureName/Template)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]

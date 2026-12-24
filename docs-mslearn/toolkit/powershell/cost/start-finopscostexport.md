@@ -3,7 +3,7 @@ title: Start-FinOpsCostExport command
 description: Initiate a Cost Management export run for the most recent period using the Start-FinOpsCostExport command in the FinOpsToolkit module.
 author: flanakin
 ms.author: micflan
-ms.date: 11/24/2026
+ms.date: 12/24/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -13,7 +13,7 @@ ms.reviewer: micflan
 
 # Start-FinOpsCostExport command
 
-The **Start-FinOpsCostExport** command runs a Cost Management export for the most recent period using the Run API.
+The **Start-FinOpsCostExport** command runs a Cost Management export for the most recent period by using the Run API.
 
 This command was tested with the following API versions:
 
@@ -64,7 +64,7 @@ The following examples demonstrate typical usage of this command.
 Start-FinopsCostExport -Name 'CostExport'
 ```
 
-Runs an export called 'CostExport' for the configured period on the subscription configured in Get-AzContext.
+Runs an export called `CostExport` for the configured period on the subscription configured in `Get-AzContext`.
 
 ### Export specific dates
 
@@ -76,7 +76,7 @@ Start-FinopsCostExport `
     -EndDate '2023-12-31'
 ```
 
-Runs an export called 'CostExport' for a specific date range on the 1234 billing account.
+Runs an export called `CostExport` for a specific date range on the 1234 billing account.
 
 ### Backfill export
 
@@ -87,7 +87,7 @@ Start-FinopsCostExport `
     -Backfill 12
 ```
 
-Runs an export called 'CostExport' for the previous 12 months on the 5678 billing profile.
+Runs an export called `CostExport` for the previous 12 months on the 5678 billing profile.
 
 <br>
 
@@ -100,7 +100,7 @@ Let us know how we're doing with a quick review. We use these reviews to improve
 > [Give feedback](https://portal.azure.com/#view/HubsExtension/InProductFeedbackBlade/extensionName/FinOpsToolkit/cesQuestion/How%20easy%20or%20hard%20is%20it%20to%20use%20the%20FinOps%20toolkit%20PowerShell%20module%3F/cvaQuestion/How%20valuable%20are%20the%20FinOps%20toolkit%20PowerShell%20module%3F/surveyId/FTK/bladeName/PowerShell/featureName/CostManagement.StartExport)
 <!-- prettier-ignore-end -->
 
-If you're looking for something specific, vote for an existing or create a new idea. Share ideas with others to get more votes. We focus on ideas with the most votes.
+If you're looking for something specific, vote for an existing idea or create a new one. Share ideas with others to get more votes. We focus on ideas with the most votes.
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
