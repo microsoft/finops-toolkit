@@ -48,7 +48,7 @@ Allocation is usually an afterthought and requires some level of cleanup when in
 - Decide how you want to manage access to the cloud.
   - At what level in the organization do you want to centrally provision access to the cloud: departments, teams, projects, or applications? High levels require more governance and low levels require more management.
   - What [cloud scope](/azure/cost-management-billing/costs/understand-work-scopes) do you want to provision for this level?
-        - Billing scopes are used to organize costs between and within invoices.
+    - Billing scopes are used to organize costs between and within invoices.
     - [Management groups](/azure/governance/management-groups/overview) are used to organize costs for resource management. You can optimize management groups for policy assignment or organizational reporting.
     - Subscriptions provide engineers with the most flexibility to build the solutions they need but can also come with more management and governance requirements due to this freedom.
     - Resource groups enable engineers to deploy some solutions but might require more support when solutions require multiple resource groups or options to be enabled at the subscription level.

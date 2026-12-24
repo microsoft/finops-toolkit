@@ -17,7 +17,7 @@ ms.reviewer: micflan
 
 This article provides a detailed summary of what's included in the FinOps hubs deployment template. Use this article as a guide for tuning your deployment or to inform customizations you can make to the template to meet your organizational needs. This article explains the required prerequisites to deploy the template, input parameters you can customize, resources that the template deploys, and the template outputs. Use the template outputs to connect to your hub instances in Power BI, Data Explorer, or other tools.
 
-FinOps hubs includes many resources to offer a secure and scalable FinOps platform. The main resources you interact with include:
+FinOps hubs include many resources to offer a secure and scalable FinOps platform. The main resources you interact with include:
 
 - Data Explorer (Kusto) as a scalable datastore for advanced analytics (optional).
 - Storage account (Data Lake Storage Gen2) as a staging area for data ingestion.
