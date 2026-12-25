@@ -8,24 +8,57 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents one Azure OpenAI model or SKU description with cost per 1K tokens.
+//   Each row represents one BillingCurrency and Azure OpenAI meter/model label with normalized token volume,
+//   token effective/list cost, non-token cost, total costs, per-1K-token rates (null when TokenCount is zero),
+//   and discount percentage (null when ListCost is zero).
 // Usage:
 //   Use this query to compare model economics and identify where model or commitment changes may reduce AI spend.
-// Last Updated: 2026-05-26
+// Scope Notes:
+//   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
+//   subcategories remain included. Derives Model from SkuMeter before falling back to non-generic
+//   x_SkuMeterSubcategory and x_SkuDescription because x_SkuDescription maps from Product and can be the shared
+//   string "Azure OpenAI". Only verified token meters with recognized token units contribute to TokenCount and
+//   per-1K-token rates; non-token charges are reported separately in NonTokenEffectiveCost.
+// Last Updated: 2026-12-26
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where x_SkuMeterSubcategory has "OpenAI"
-| extend Model = x_SkuDescription
+| where ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"
+| extend tmp_MeterText = case(
+    isnotempty(SkuMeter), SkuMeter,
+    isnotempty(x_SkuMeterSubcategory) and x_SkuMeterSubcategory !~ "Azure OpenAI", x_SkuMeterSubcategory,
+    isnotempty(x_SkuDescription), x_SkuDescription,
+    ""
+)
+| extend Model = iff(isnotempty(tmp_MeterText), tmp_MeterText, "Unknown")
+| extend tmp_IsTokenMeter = (
+    ConsumedUnit has_any ("Token", "Tokens")
+    or tmp_MeterText has_any ("Token", "Tokens")
+) and not(ConsumedUnit has_any ("Hour", "Hours", "Day", "Days", "Month", "Months", "Minute", "Minutes", "Second", "Seconds"))
+| extend tmp_Unit = trim(" ", ConsumedUnit)
+| extend tmp_TokenMultiplier = case(
+    not(tmp_IsTokenMeter), real(null),
+    tmp_Unit in~ ("Tokens", "Token", "Units", "Unit"), 1.0,
+    tmp_Unit in~ ("1K Tokens", "K Tokens", "1K", "K", "Thousand Tokens"), 1000.0,
+    tmp_Unit in~ ("1M Tokens", "M Tokens", "1M", "M", "Million Tokens"), 1000000.0,
+    tmp_Unit in~ ("1B Tokens", "B Tokens", "1B", "B", "Billion Tokens"), 1000000000.0,
+    tmp_Unit matches regex @"(?i)^[0-9,]+\s*(?:tokens?)?$", todouble(replace_string(extract(@"^([0-9,]+)", 1, tmp_Unit), ",", "")),
+    real(null)
+)
+| extend tmp_HasNormalizedTokenCount = isnotnull(tmp_TokenMultiplier) and isnotnull(ConsumedQuantity)
+| extend tmp_NormalizedTokens = iff(tmp_HasNormalizedTokenCount, todouble(ConsumedQuantity) * tmp_TokenMultiplier, real(null))
 | summarize
-    TokenCount = sum(ConsumedQuantity),
-    EffectiveCost = sum(EffectiveCost),
-    ListCost = sum(ListCost)
+    TokenCount = coalesce(todouble(sumif(tmp_NormalizedTokens, tmp_HasNormalizedTokenCount)), 0.0),
+    TokenEffectiveCost = coalesce(todouble(sumif(EffectiveCost, tmp_HasNormalizedTokenCount)), 0.0),
+    TokenListCost = coalesce(todouble(sumif(ListCost, tmp_HasNormalizedTokenCount)), 0.0),
+    NonTokenEffectiveCost = coalesce(todouble(sumif(EffectiveCost, not(tmp_HasNormalizedTokenCount))), 0.0),
+    EffectiveCost = todouble(sum(EffectiveCost)),
+    ListCost = todouble(sum(ListCost))
     by BillingCurrency, Model
-| extend CostPer1KTokens = iff(TokenCount == 0, 0.0, EffectiveCost / TokenCount * 1000)
-| extend ListPer1KTokens = iff(TokenCount == 0, 0.0, ListCost / TokenCount * 1000)
-| extend DiscountPercent = iff(ListCost == 0, 0.0, (ListCost - EffectiveCost) / ListCost * 100)
-| order by EffectiveCost desc
+| extend CostPer1KTokens = iff(TokenCount == 0.0, real(null), TokenEffectiveCost / TokenCount * 1000.0)
+| extend ListPer1KTokens = iff(TokenCount == 0.0, real(null), TokenListCost / TokenCount * 1000.0)
+| extend DiscountPercent = iff(ListCost == 0.0, real(null), (ListCost - EffectiveCost) / ListCost * 100.0)
+| order by BillingCurrency asc, EffectiveCost desc

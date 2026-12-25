@@ -11,41 +11,106 @@
 // Parameters:
 //   startDate: datetime = startofmonth(ago(30d))
 //   endDate: datetime = startofmonth(now())
+//   targetTermMonths: int = 12 (1-year commitment term; set to 36 for 3-year recommendations)
 // Output:
-//   ReportingCurrencyScope: string ("HubWide") — single-row scope flag; see Scope Notes for multi-currency hubs.
-//   TotalSavingsOpportunity: double total RI/SP savings opportunity from Recommendations() for the reporting window.
-//   TotalCost: double amortized effective cost from Costs() for the reporting window, excluding commitment purchases.
-//   COINScore: double Cost Optimization Index score clamped to 0 when total cost is 0 or the computed score is negative.
+//   ReportingCurrencyScope: string — single BillingCurrency code, 'NoData', or 'MixedOrMissing'.
+//   TotalSavingsOpportunity: double (null when currency is mixed/missing or recommendations are absent/ambiguous).
+//   TotalCost: double (null when currency is mixed/missing or no cost rows exist in the window).
+//   COINScore: double (0-100; null when cost or recommendation evidence is unavailable, mixed-currency, or ambiguous).
 // Usage:
 //   Use this query to estimate how optimized current spend is relative to reservation and savings plan opportunities in FinOps Hub.
 // Scope Notes:
 //   COIN as computed here reflects ONLY commitment-discount (RI/SP) savings opportunities from Microsoft Azure Advisor.
 //   Does NOT include rightsizing, idle resources, or workload optimization.
-//   Wave-boundary fix (T-3000.13 cross-model review): gpt-5.5 flagged that grouping by `BillingCurrency` repeated the
-//   single global savings scalar against each currency's cost, producing misleading per-currency COIN values for
-//   multi-currency hubs. Recommendations() has no BillingCurrency column, so we now report one hub-wide row. For
-//   multi-currency hubs operators should normalize Costs() to a single reporting currency before consuming COINScore.
-//   Time-grain fix (post-UAT, 2026-05-28): Recommendations() has NO RELIABLE BUSINESS TIME GRAIN. The
-//   `x_RecommendationDate` column is documented but commonly null in live Hubs (verified null on every row in trey-hub
-//   2026-05-28 UAT), and `x_IngestionTime` is the ingestion timestamp, not an applicability period. Reservation
-//   recommendations are point-in-time optimization snapshots, not dated events, so we aggregate the entire current
-//   recommendation set and compare against the windowed Cost amortization. Filtering Recommendations() by a date
-//   column would silently drop all unstamped rows (false COIN=100). Cost denominator remains windowed.
+//   Recommendations() has no BillingCurrency column, so monetary totals and COINScore are returned only when Costs()
+//   in the reporting window resolves to a single non-empty BillingCurrency.
+//   To avoid double-counting mutually exclusive options, recommendations are filtered to a single targetTermMonths
+//   and a single LookbackPeriodDuration (preferring P30D, then P60D, then P7D), then deduplicated to the latest
+//   snapshot per workload key using coalesce(x_RecommendationDate, x_IngestionTime). If recommendation evidence is
+//   missing, mixes scopes (for example, Single and Shared), or lacks required disambiguating metadata, savings and
+//   COINScore are returned as null instead of reporting an inflated total or a misleading score of 100.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned (COIN≈97.66 with 18,976.30 reservation-recommendation savings opportunity in the hub billing currency, captured after time-grain fix)
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
-let totalSavingsOpportunity = toscalar(
+let targetTermMonths = 12; // 1-year commitment term; change to 36 for 3-year recommendations
+let rawRecs = materialize(
     Recommendations()
     | where x_SourceType == 'ReservationRecommendations'
-    | summarize TotalSavingsOpportunity = todouble(sum(x_EffectiveCostSavings))
+    | extend
+        tmp_SkuTerm = toint(x_RecommendationDetails.SkuTerm),
+        tmp_Lookback = tostring(x_RecommendationDetails.LookbackPeriodDuration),
+        tmp_Scope = tostring(x_RecommendationDetails.CommitmentDiscountScope),
+        tmp_RegionId = tostring(x_RecommendationDetails.RegionId),
+        tmp_MeterId = tostring(x_RecommendationDetails.SkuMeterId),
+        tmp_NormGroup = tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup),
+        tmp_NormSize = tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize),
+        tmp_ResourceType = tostring(x_RecommendationDetails.CommitmentDiscountResourceType),
+        tmp_SnapshotTime = coalesce(x_RecommendationDate, x_IngestionTime),
+        tmp_Savings = todouble(x_EffectiveCostSavings)
 );
+let rawRecCount = toscalar(
+    rawRecs
+    | summarize count()
+);
+let targetLookback = toscalar(
+    rawRecs
+    | where tmp_SkuTerm == targetTermMonths and isnotempty(tmp_Lookback)
+    | extend tmp_LookbackRank = case(
+        tmp_Lookback =~ 'P30D', 3,
+        tmp_Lookback =~ 'P60D', 2,
+        tmp_Lookback =~ 'P7D', 1,
+        0
+    )
+    | summarize arg_max(tmp_LookbackRank, tmp_Lookback)
+    | project tmp_Lookback
+);
+let termMissingLookbackCount = toscalar(
+    rawRecs
+    | where tmp_SkuTerm == targetTermMonths and isempty(tmp_Lookback)
+    | summarize count()
+);
+let recSummary = materialize(
+    rawRecs
+    | where tmp_SkuTerm == targetTermMonths
+    | where isempty(targetLookback) or tmp_Lookback =~ targetLookback
+    | summarize arg_max(tmp_SnapshotTime, tmp_Savings, tmp_Lookback)
+        by tmp_Scope, SubAccountId, tmp_ResourceType, tmp_RegionId, tmp_NormGroup, tmp_NormSize, tmp_MeterId
+    | summarize
+        SelectedRecCount = count(),
+        ValidSavingsCount = countif(isnotnull(tmp_Savings)),
+        SelectedScopeCount = dcountif(tmp_Scope, isnotempty(tmp_Scope)),
+        SelectedMissingScopeCount = countif(isempty(tmp_Scope)),
+        TotalSavingsOpportunityRaw = todouble(sum(tmp_Savings))
+);
+let selectedRecCount = toscalar(recSummary | project SelectedRecCount);
+let validSavingsCount = toscalar(recSummary | project ValidSavingsCount);
+let selectedScopeCount = toscalar(recSummary | project SelectedScopeCount);
+let selectedMissingScopeCount = toscalar(recSummary | project SelectedMissingScopeCount);
+let totalSavingsOpportunityRaw = toscalar(recSummary | project TotalSavingsOpportunityRaw);
+let hasUnambiguousRecs =
+    rawRecCount > 0
+    and selectedRecCount > 0
+    and validSavingsCount == selectedRecCount
+    and selectedScopeCount == 1
+    and selectedMissingScopeCount == 0
+    and termMissingLookbackCount == 0;
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))
-| summarize TotalCost = todouble(sum(EffectiveCost))
-| extend ReportingCurrencyScope = 'HubWide'
-| extend TotalSavingsOpportunity = todouble(coalesce(totalSavingsOpportunity, 0.0))
-| extend RawCOINScore = iff(TotalCost == 0.0, 0.0, (1.0 - TotalSavingsOpportunity / TotalCost) * 100.0)
-| extend COINScore = todouble(iff(RawCOINScore < 0.0, 0.0, RawCOINScore))
-| project ReportingCurrencyScope, TotalSavingsOpportunity = todouble(TotalSavingsOpportunity), TotalCost = todouble(TotalCost), COINScore
+| summarize
+    CurrencyCount = dcountif(BillingCurrency, isnotempty(BillingCurrency)),
+    MissingCurrencyRows = countif(isempty(BillingCurrency)),
+    SingleCurrency = take_anyif(BillingCurrency, isnotempty(BillingCurrency)),
+    TotalCostRaw = todouble(sum(EffectiveCost))
+| extend HasSingleCurrency = CurrencyCount == 1 and MissingCurrencyRows == 0
+| extend ReportingCurrencyScope = case(
+    CurrencyCount == 0 and MissingCurrencyRows == 0, 'NoData',
+    HasSingleCurrency, SingleCurrency,
+    'MixedOrMissing'
+)
+| extend TotalCost = iff(HasSingleCurrency, TotalCostRaw, real(null))
+| extend TotalSavingsOpportunity = iff(HasSingleCurrency and hasUnambiguousRecs, totalSavingsOpportunityRaw, real(null))
+| extend RawCOINScore = iff(isnull(TotalCost) or TotalCost == 0.0 or isnull(TotalSavingsOpportunity), real(null), (1.0 - TotalSavingsOpportunity / TotalCost) * 100.0)
+| extend COINScore = iff(isnull(RawCOINScore), real(null), iff(RawCOINScore < 0.0, 0.0, RawCOINScore))
+| project ReportingCurrencyScope, TotalSavingsOpportunity, TotalCost, COINScore
