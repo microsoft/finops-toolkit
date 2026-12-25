@@ -1,6 +1,10 @@
 // Cost Forecasting (Custom Date Range, Next 3 Months)
 // Forecasts future cost using time series decomposition and forecasting.
-// Parameters: startDate, endDate, forecastPeriods (default: 90), interval (default: 1d)
+// Parameters: startDate, endDate (exclusive), forecastPeriods (default: 90), interval (default: 1d)
+// Output: One row per BillingCurrency with ChargePeriodStart timeline, historical EffectiveCostSeries, and forecast.
+// Scope Notes: Historical rows satisfy ChargePeriodStart < endDate, so the last historical bin is endDate - interval.
+//   The series endpoint extends to endDate + (forecastPeriods - 1) * interval so series_decompose_forecast() fills
+//   exactly forecastPeriods future slots starting at endDate without introducing a gap bin.
 // Author: FinOps Toolkit Team
 // Last Tested: 2025-05-17
 //
@@ -8,10 +12,11 @@ let startDate = startofmonth(ago(365d)); // Default: last 12 months
 let endDate = startofmonth(now());
 let forecastPeriods = 90;
 let interval = 1d;
+let forecastEndDate = endDate + (forecastPeriods - 1) * interval;
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize EffectiveCost = sum(EffectiveCost) by bin(ChargePeriodStart, interval)
-| make-series EffectiveCostSeries = sum(EffectiveCost) on ChargePeriodStart from startDate to endDate step interval
+| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, bin(ChargePeriodStart, interval)
+| make-series EffectiveCostSeries = sum(EffectiveCost) default=0.0 on ChargePeriodStart from startDate to forecastEndDate step interval by BillingCurrency
 | extend forecast = series_decompose_forecast(EffectiveCostSeries, forecastPeriods)
-| project ChargePeriodStart, EffectiveCostSeries, forecast
+| project BillingCurrency, ChargePeriodStart, EffectiveCostSeries, forecast
 // | render timechart

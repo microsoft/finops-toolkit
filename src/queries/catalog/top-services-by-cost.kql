@@ -1,5 +1,5 @@
 // Top N Services by Cost (Custom Date Range)
-// Returns the top N services by total effective cost for the specified date range (default N=10).
+// Returns the top N services per BillingCurrency by total effective cost for the specified date range (default N=10).
 // Parameters: N (default: 10), startDate, endDate
 // Author: FinOps Toolkit Team
 // Last Tested: 2025-05-17
@@ -9,5 +9,8 @@ let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize EffectiveCost = sum(EffectiveCost) by ServiceName
-| top N by EffectiveCost desc
+| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, ServiceName
+| order by BillingCurrency asc, EffectiveCost desc
+| extend tmp_Rank = row_number(1, prev(BillingCurrency) != BillingCurrency)
+| where tmp_Rank <= N
+| project-away tmp_Rank

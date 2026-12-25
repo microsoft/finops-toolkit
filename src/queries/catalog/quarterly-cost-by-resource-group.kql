@@ -9,7 +9,8 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(90d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row is a (resource group, subaccount, month) combination with its total effective cost.
+//   Each row is a (BillingCurrency, resource group, subaccount, month) combination with its total effective cost
+//   (top N per BillingCurrency).
 // Usage:
 //   Use this query to identify major cost drivers and trends at the resource group level for quarterly reporting.
 // Last Tested: 2025-05-17
@@ -24,6 +25,9 @@ Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | as filteredCosts
 | extend x_ChargeMonth = startofmonth(ChargePeriodStart)
-| summarize EffectiveCost = sum(EffectiveCost) by SubAccountName, x_ResourceGroupName, x_ChargeMonth
-| order by x_ChargeMonth desc, EffectiveCost desc
-| top N by EffectiveCost
+| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, SubAccountName, x_ResourceGroupName, x_ChargeMonth
+| order by BillingCurrency asc, EffectiveCost desc, x_ChargeMonth desc
+| extend tmp_Rank = row_number(1, prev(BillingCurrency) != BillingCurrency)
+| where tmp_Rank <= N
+| project-away tmp_Rank
+| order by BillingCurrency asc, x_ChargeMonth desc, EffectiveCost desc

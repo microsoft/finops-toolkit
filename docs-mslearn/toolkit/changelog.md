@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/26/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -110,6 +110,15 @@ _Released November 2026_
   - Fixed FinOps hub deployments failing when Data Factory has leftover triggers from older versions (for example, v0.7) with an invalid time zone. Deployment now only starts the triggers the hub creates ([#1995](https://github.com/microsoft/finops-toolkit/issues/1995)).
   - Fixed reservation recommendations missing `x_RecommendationDate` and `x_RecommendationDetails` after ingestion.
   - Fixed the `monthly-cost-change-percentage` query returning `inf` when the prior month's cost was zero, which can happen when a month is fully covered by commitment discounts. The change percentage is now empty when there's no prior month or the prior month's cost was zero ([#2323](https://github.com/microsoft/finops-toolkit/issues/2323)).
+  - Fixed KQL query catalog correctness issues raised during review ([#2491](https://github.com/microsoft/finops-toolkit/issues/2491)):
+    - Extended `cost-forecasting-model` to forecast future slots past `endDate` instead of predicting historical slots.
+    - Removed `macc-consumption-vs-commitment` and its catalog links because `Transactions()` contains reservation events rather than authoritative MACC commitment balances.
+    - Restricted `cost-per-gb-stored` and `storage-tier-distribution` capacity calculations to verified `/Month` capacity units using consistent binary GiB-month conversions, separating non-capacity charges.
+    - Updated `service-price-benchmarking` to compute weighted savings percentages after aggregation and include known zero-baseline unused commitment rows.
+    - Updated the four `ai-*` queries to match Azure OpenAI through service, subcategory, or product metadata, derive model and token direction from `SkuMeter` before fallback columns, restrict token counts to unit-normalized token meters, and separate non-token charges.
+    - Updated `compute-spend-commitment-coverage` to divide covered `ContractedCost` by total `ContractedCost` and renamed the numerator output column to `CommittedComputeContractedCost`.
+    - Updated `cost-optimization-index` to suppress `TotalCost` and `COINScore` when currencies differ or are missing, return null when recommendation evidence is absent or ambiguous, and deduplicate incompatible reservation terms, lookback periods, and snapshots.
+    - Preserved `BillingCurrency` across aggregations, trends, anomaly detection, forecasts, month-over-month comparisons, percentage shares, and top-N rankings in the cost catalog queries.
   - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
