@@ -2,7 +2,7 @@
 // Detects cost spikes and drops using time series decomposition and anomaly detection per BillingCurrency.
 // Parameters: numberOfMonths (default: 12), interval (default: 1d)
 // Author: FinOps Toolkit Team
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 //
 let numberOfMonths = 12;
 let start = startofmonth(ago(numberOfMonths * 30d));

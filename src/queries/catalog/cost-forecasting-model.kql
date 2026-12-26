@@ -5,7 +5,7 @@
 // Scope Notes: Both ChargePeriodStart < endDate and make-series ... to forecastEnd use exclusive upper bounds,
 //   so forecastEnd = endDate + forecastPeriods * interval adds forecastPeriods future slots starting at endDate.
 // Author: FinOps Toolkit Team
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 //
 let startDate = startofmonth(ago(365d)); // Default: last 12 months
 let endDate = startofmonth(now());

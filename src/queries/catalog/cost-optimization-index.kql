@@ -24,19 +24,23 @@
 //   Does NOT include rightsizing, idle resources, or workload optimization.
 //   Recommendations() has no BillingCurrency column and does not normalize x_EffectiveCostSavings to the reporting
 //   window (EA exports report 30-day savings while MCA exports report full-term 12-month or 36-month savings).
-//   Monetary totals and COINScore are withheld (returned as null with RecommendationIssue populated) when Costs()
-//   has mixed or missing currencies, when recommendation evidence is absent, undated, missing savings, spans
-//   alternative scope/lookback/term scenarios, or cannot be normalized to the reporting period.
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned (COIN≈97.66 with 18,976.30 reservation-recommendation savings opportunity in the hub billing currency, captured after time-grain fix)
+//   Monetary totals and COINScore are computed when recommendation lookback matches the reporting window
+//   (within 3 days to accommodate 28–31 day calendar months), and withheld (returned as null with
+//   RecommendationIssue populated) when Costs() has mixed or missing currencies, when recommendation
+//   evidence is absent, undated, missing savings, spans alternative scope/lookback/term scenarios, or when
+//   the lookback period does not match the reporting window.
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
+let reportingDays = datetime_diff('day', endDate, startDate);
 let candidates = materialize(
     Recommendations()
     | where x_SourceType == 'ReservationRecommendations'
     | where isnull(x_RecommendationDate) or x_RecommendationDate < endDate
     | extend Scope = tostring(x_RecommendationDetails.CommitmentDiscountScope),
         Lookback = tostring(x_RecommendationDetails.LookbackPeriodDuration), Term = toint(x_RecommendationDetails.SkuTerm)
+    | extend LookbackDays = case(Lookback == 'P7D', 7, Lookback == 'P30D', 30, Lookback == 'P60D', 60, int(null))
 );
 let latestRecommendations = materialize(
     candidates
@@ -54,8 +58,8 @@ let recommendationIssue = case(
         'Alternative reservation scope, lookback, or term scenarios cannot be added together; COIN is unavailable.',
     toscalar(latestRecommendations | summarize countif(isnull(x_EffectiveCostSavings))) > 0,
         'Reservation recommendation savings are missing; COIN is unavailable.',
-    toscalar(latestRecommendations | count) > 0,
-        'Reservation savings are not normalized to the reporting period; COIN is unavailable.',
+    toscalar(latestRecommendations | summarize countif(isnull(LookbackDays) or abs(LookbackDays - reportingDays) > 3)) > 0,
+        'Reservation recommendation lookback period does not match the reporting window; COIN is unavailable.',
     ''
 );
 let totalSavingsOpportunity = toscalar(

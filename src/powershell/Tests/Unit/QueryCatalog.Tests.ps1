@@ -178,8 +178,12 @@ Describe 'QueryCatalog' {
             $snapshots[0].Groups['date'].Value | Should -Be 'x_IngestionTime'
             $snapshots[1].Groups['date'].Value | Should -Be 'x_RecommendationDate'
             $content | Should -Match 'toscalar\(candidates \| count\) == 0,'
+            $content | Should -Match "let reportingDays = datetime_diff\('day', endDate, startDate\);"
+            $content | Should -Match 'LookbackDays'
             $content | Should -Match 'summarize by Scope, Lookback, Term \| count'
-            $content | Should -Match 'Reservation savings are not normalized to the reporting period; COIN is unavailable\.'
+            $content | Should -Match 'abs\(LookbackDays - reportingDays\) > 3'
+            $content | Should -Match 'Reservation recommendation lookback period does not match the reporting window; COIN is unavailable\.'
+            $content | Should -Not -Match 'toscalar\(latestRecommendations \| count\) > 0'
             $content | Should -Match 'HasValidCurrency = CostRowCount > 0 and CurrencyCount == 1 and MissingCurrencyCount == 0'
             $content | Should -Match 'TotalCost = iff\(HasValidCurrency, TotalCost, real\(null\)\)'
             $content | Should -Match 'RecommendationIssue = issue'

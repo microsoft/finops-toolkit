@@ -23,7 +23,7 @@
 //   TB/Month, or PB/Month, so both binary-labeled (GiB/Month, TiB/Month, etc.) and GB/Month-style labels convert
 //   consistently on the same GiB-month basis.
 //   Reference: https://learn.microsoft.com/azure/storage/blobs/storage-blobs-introduction
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());

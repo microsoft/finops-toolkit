@@ -23,7 +23,7 @@
 //   TB/Month, or PB/Month, so both binary-labeled (GiB/Month, TiB/Month, etc.) and GB/Month-style labels convert
 //   consistently on the same GiB-month basis.
 //   Unclassified rows are intentionally preserved so users can extend the tier-matching logic for uncovered SKUs.
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 2 rows returned (Frequent + other tiers)
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
