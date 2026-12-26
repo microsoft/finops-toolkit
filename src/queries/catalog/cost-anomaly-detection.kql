@@ -1,17 +1,17 @@
 // Cost Anomaly Detection (Last 12 Months)
-// Detects cost spikes and drops using time series decomposition and anomaly detection.
+// Detects cost spikes and drops using time series decomposition and anomaly detection per BillingCurrency.
 // Parameters: numberOfMonths (default: 12), interval (default: 1d)
 // Author: FinOps Toolkit Team
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 //
 let numberOfMonths = 12;
 let start = startofmonth(ago(numberOfMonths * 30d));
 let end = now();
 let interval = 1d;
 Costs()
-| where ChargePeriodStart between (start .. end)
-| summarize DailyCost = sum(EffectiveCost) by bin(ChargePeriodStart, interval)
-| make-series CostSeries = sum(DailyCost) on ChargePeriodStart from start to end step interval
+| where isnotempty(BillingCurrency)
+| where ChargePeriodStart >= start and ChargePeriodStart < end
+| make-series CostSeries = sum(EffectiveCost) on ChargePeriodStart from start to end step interval by BillingCurrency
 | extend anomalies = series_decompose_anomalies(CostSeries)
-| project ChargePeriodStart, CostSeries, anomalies
-| render timechart
+| project BillingCurrency, ChargePeriodStart, CostSeries, anomalies
+| render timechart with (xcolumn=ChargePeriodStart, ycolumns=CostSeries, series=BillingCurrency)

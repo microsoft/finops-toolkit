@@ -10,19 +10,24 @@
 //   startDate: datetime = startofmonth(ago(30d))
 //   endDate: datetime = startofmonth(now())
 // Output:
-//   Each row represents one BillingCurrency and TierBucket pair with EffectiveCost, normalized GBMonths,
-//   CostPercent, and GBPercent for that bucket within the currency.
+//   Each row represents one BillingCurrency and TierBucket pair with EffectiveCost, CapacityStorageCost,
+//   OtherStorageCost, normalized GBMonths (verified /Month capacity meters only), CostPercent, and
+//   GBPercent (null when total verified capacity GBMonths for the currency is zero).
 // Usage:
 //   Use this query to measure how much storage cost and GB-month usage remains on frequently accessed tiers.
 // Scope Notes:
 //   Tier classification uses x_SkuTier with fallback to x_SkuMeterSubcategory keyword matching.
-//   ConsumedQuantity for storage typically represents GB-months over the billed period (time-weighted), not raw GB at a point in time.
+//   Only verified /Month capacity units contribute to GBMonths and GBPercent; operations, transfers, hours, and
+//   unnormalized block units are tracked in OtherStorageCost without distorting capacity shares.
+//   Azure Storage bills capacity using binary (base-2, 1024-based) units even when labeled GB/Month, MB/Month,
+//   TB/Month, or PB/Month, so both binary-labeled (GiB/Month, TiB/Month, etc.) and GB/Month-style labels convert
+//   consistently on the same GiB-month basis.
 //   Unclassified rows are intentionally preserved so users can extend the tier-matching logic for uncovered SKUs.
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 2 rows returned (Frequent + other tiers)
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
-let bucketedCosts =
+let bucketedCosts = materialize(
     Costs()
     | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
     | where ServiceCategory == 'Storage' and ChargeCategory == 'Usage'
@@ -32,27 +37,35 @@ let bucketedCosts =
         x_SkuMeterSubcategory has_any ('Hot LRS', 'Hot ZRS', 'Hot GRS', 'Standard', 'Premium', 'Frequent'), 'Frequent',
         x_SkuMeterSubcategory has_any ('Cool', 'Cold', 'Archive'), 'Infrequent',
         'Unclassified')
-    | extend GBMonths = todouble(case(
-        ConsumedUnit contains 'PB', todouble(ConsumedQuantity) * 1048576.0,
-        ConsumedUnit contains 'TB', todouble(ConsumedQuantity) * 1024.0,
-        ConsumedUnit contains 'MB', todouble(ConsumedQuantity) / 1024.0,
-        todouble(ConsumedQuantity)));
+    | extend CapacityUnit = extract(@'(?i)^\s*([KMGTP]i?B)(?:\s*[-/]\s*|\s+)months?\s*$', 1, ConsumedUnit)
+    | extend GBMonths = todouble(ConsumedQuantity) * case(
+        CapacityUnit in~ ('KB', 'KiB'), 1.0 / 1048576.0,
+        CapacityUnit in~ ('MB', 'MiB'), 1.0 / 1024.0,
+        CapacityUnit in~ ('GB', 'GiB'), 1.0,
+        CapacityUnit in~ ('TB', 'TiB'), 1024.0,
+        CapacityUnit in~ ('PB', 'PiB'), 1048576.0,
+        real(null))
+);
 let totalsByCurrency =
     bucketedCosts
     | summarize
-        TotalEffectiveCost = sum(EffectiveCost),
-        TotalGBMonths = sum(GBMonths)
+        TotalEffectiveCost = todouble(sum(EffectiveCost)),
+        TotalGBMonths = coalesce(todouble(sum(GBMonths)), 0.0)
         by BillingCurrency;
 bucketedCosts
 | summarize
     EffectiveCost = todouble(sum(EffectiveCost)),
-    GBMonths = todouble(sum(GBMonths))
+    CapacityStorageCost = coalesce(todouble(sumif(EffectiveCost, isnotnull(GBMonths))), 0.0),
+    OtherStorageCost = coalesce(todouble(sumif(EffectiveCost, isnull(GBMonths))), 0.0),
+    GBMonths = coalesce(todouble(sum(GBMonths)), 0.0)
     by BillingCurrency, TierBucket
 | lookup kind=inner (totalsByCurrency) on BillingCurrency
 | project
     BillingCurrency,
     TierBucket,
     EffectiveCost,
+    CapacityStorageCost,
+    OtherStorageCost,
     GBMonths,
-    CostPercent = todouble(iff(todouble(TotalEffectiveCost) == 0.0, 0.0, EffectiveCost / todouble(TotalEffectiveCost) * 100.0)),
-    GBPercent = todouble(iff(TotalGBMonths == 0.0, 0.0, GBMonths / TotalGBMonths * 100.0))
+    CostPercent = iff(TotalEffectiveCost == 0.0, real(null), EffectiveCost / TotalEffectiveCost * 100.0),
+    GBPercent = iff(TotalGBMonths > 0.0, GBMonths / TotalGBMonths * 100.0, real(null))

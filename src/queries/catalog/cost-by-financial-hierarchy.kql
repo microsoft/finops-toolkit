@@ -9,30 +9,34 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents a unique combination in the financial hierarchy with total cost and percent of total.
+//   Each row represents a BillingCurrency and unique combination in the financial hierarchy with total cost and
+//   percent of that currency's total (top N per BillingCurrency; PercentOfTotal is null when currency total is zero).
 // Usage:
 //   Use this query for detailed cost allocation and reporting across financial and business dimensions.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // ============================================================================
 // Top N cost by Billing Profile, Invoice Section, Team, Product, Application
 // Reports costs using the full financial hierarchy: Billing Profile → Invoice Section → Team → Product → Application
-let N = 5; // Set to desired number of top results
+let N = 5; // Set to desired number of top results per currency
 let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
-let GrandTotal = toscalar(
+let CostsByTag = materialize(
     Costs()
+    | where isnotempty(BillingCurrency)
     | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-    | summarize sum(toreal(EffectiveCost))
+    | extend x_Team = tostring(Tags['team'])
+    | extend x_Product = tostring(Tags['product'])
+    | extend x_Application = tostring(Tags['application'])
+    | extend x_Environment = tostring(Tags['environment'])
+    | summarize EffectiveCost = sum(toreal(EffectiveCost))
+        by BillingCurrency, x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment
 );
-Costs()
-| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| extend x_Team = tostring(Tags['team'])
-| extend x_Product = tostring(Tags['product'])
-| extend x_Application = tostring(Tags['application'])
-| extend x_Environment = tostring(Tags['environment'])
-| summarize EffectiveCost = sum(toreal(EffectiveCost))
-    by x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment
-| extend PercentOfTotal = 100.0 * EffectiveCost / GrandTotal
-| project x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment, EffectiveCost, PercentOfTotal
-| order by EffectiveCost desc
-| top N by EffectiveCost
+let Totals = CostsByTag | summarize CurrencyTotal = sum(EffectiveCost) by BillingCurrency;
+CostsByTag
+| lookup kind=inner (Totals) on BillingCurrency
+| extend PercentOfTotal = iff(CurrencyTotal == 0.0, real(null), 100.0 * EffectiveCost / CurrencyTotal)
+| project BillingCurrency, x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment, EffectiveCost, PercentOfTotal
+| order by BillingCurrency asc, EffectiveCost desc
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank

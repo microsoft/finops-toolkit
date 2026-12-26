@@ -9,43 +9,83 @@
 // Formula: COIN Score = [1 – (Total Savings Opportunity / Total Cost)] * 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime = startofmonth(ago(30d))
+//   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
 // Output:
-//   ReportingCurrencyScope: string ("HubWide") — single-row scope flag; see Scope Notes for multi-currency hubs.
-//   TotalSavingsOpportunity: double total RI/SP savings opportunity from Recommendations() for the reporting window.
-//   TotalCost: double amortized effective cost from Costs() for the reporting window, excluding commitment purchases.
-//   COINScore: double Cost Optimization Index score clamped to 0 when total cost is 0 or the computed score is negative.
+//   ReportingCurrencyScope: string ("HubWide") — single-row scope flag.
+//   TotalSavingsOpportunity: double (null when currency or recommendation evidence is unavailable or incomparable).
+//   TotalCost: double (null when BillingCurrency is mixed, missing, or no cost rows exist in the window).
+//   COINScore: double (0-100; null when cost or recommendation evidence is unavailable, mixed-currency, or incomparable).
+//   RecommendationIssue: string — diagnostic reason when COINScore is unavailable, or empty string.
 // Usage:
-//   Use this query to estimate how optimized current spend is relative to reservation and savings plan opportunities in FinOps Hub.
+//   Use this query to estimate how optimized current spend is relative to reservation opportunities in FinOps Hub.
 // Scope Notes:
-//   COIN as computed here reflects ONLY commitment-discount (RI/SP) savings opportunities from Microsoft Azure Advisor.
+//   COIN as computed here reflects ONLY commitment-discount (RI) savings opportunities from Microsoft Azure Advisor.
 //   Does NOT include rightsizing, idle resources, or workload optimization.
-//   Wave-boundary fix (T-3000.13 cross-model review): gpt-5.5 flagged that grouping by `BillingCurrency` repeated the
-//   single global savings scalar against each currency's cost, producing misleading per-currency COIN values for
-//   multi-currency hubs. Recommendations() has no BillingCurrency column, so we now report one hub-wide row. For
-//   multi-currency hubs operators should normalize Costs() to a single reporting currency before consuming COINScore.
-//   Time-grain fix (post-UAT, 2026-05-28): Recommendations() has NO RELIABLE BUSINESS TIME GRAIN. The
-//   `x_RecommendationDate` column is documented but commonly null in live Hubs (verified null on every row in trey-hub
-//   2026-05-28 UAT), and `x_IngestionTime` is the ingestion timestamp, not an applicability period. Reservation
-//   recommendations are point-in-time optimization snapshots, not dated events, so we aggregate the entire current
-//   recommendation set and compare against the windowed Cost amortization. Filtering Recommendations() by a date
-//   column would silently drop all unstamped rows (false COIN=100). Cost denominator remains windowed.
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned (COIN≈97.66 with 18,976.30 reservation-recommendation savings opportunity in the hub billing currency, captured after time-grain fix)
+//   Recommendations() has no BillingCurrency column and does not normalize x_EffectiveCostSavings to the reporting
+//   window (EA exports report 30-day savings while MCA exports report full-term 12-month or 36-month savings).
+//   Monetary totals and COINScore are computed when recommendation lookback matches the reporting window
+//   (within 3 days to accommodate 28–31 day calendar months), and withheld (returned as null with
+//   RecommendationIssue populated) when Costs() has mixed or missing currencies, when recommendation
+//   evidence is absent, undated, missing savings, spans alternative scope/lookback/term scenarios, or when
+//   the lookback period does not match the reporting window.
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
-let totalSavingsOpportunity = toscalar(
+let reportingDays = datetime_diff('day', endDate, startDate);
+let candidates = materialize(
     Recommendations()
     | where x_SourceType == 'ReservationRecommendations'
+    | where isnull(x_RecommendationDate) or x_RecommendationDate < endDate
+    | extend Scope = tostring(x_RecommendationDetails.CommitmentDiscountScope),
+        Lookback = tostring(x_RecommendationDetails.LookbackPeriodDuration), Term = toint(x_RecommendationDetails.SkuTerm)
+    | extend LookbackDays = case(Lookback == 'P7D', 7, Lookback == 'P30D', 30, Lookback == 'P60D', 60, int(null))
+);
+let latestRecommendations = materialize(
+    candidates
+    | summarize arg_max(x_IngestionTime, *) by x_RecommendationDate, x_SourceProvider, SubAccountId, tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.SkuMeterId), toint(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.RegionId), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup)
+    | summarize arg_max(x_RecommendationDate, *) by x_SourceProvider, SubAccountId, tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.SkuMeterId), toint(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.RegionId), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup)
+);
+let recommendationIssue = case(
+    toscalar(candidates | count) == 0,
+        'No reservation recommendations are available; COIN is unavailable.',
+    toscalar(candidates | summarize countif(isnull(x_RecommendationDate))) > 0,
+        'Reservation recommendation dates are missing; COIN is unavailable.',
+    toscalar(candidates | summarize countif(Scope !in~ ('Single', 'Shared') or Lookback !in ('P7D', 'P30D', 'P60D') or isnull(Term) or Term !in (12, 36))) > 0,
+        'Reservation recommendation scenarios are missing or invalid; COIN is unavailable.',
+    toscalar(candidates | summarize by Scope, Lookback, Term | count) > 1,
+        'Alternative reservation scope, lookback, or term scenarios cannot be added together; COIN is unavailable.',
+    toscalar(latestRecommendations | summarize countif(isnull(x_EffectiveCostSavings))) > 0,
+        'Reservation recommendation savings are missing; COIN is unavailable.',
+    toscalar(latestRecommendations | summarize countif(isnull(LookbackDays) or abs(LookbackDays - reportingDays) > 3)) > 0,
+        'Reservation recommendation lookback period does not match the reporting window; COIN is unavailable.',
+    ''
+);
+let totalSavingsOpportunity = toscalar(
+    latestRecommendations
     | summarize TotalSavingsOpportunity = todouble(sum(x_EffectiveCostSavings))
 );
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))
-| summarize TotalCost = todouble(sum(EffectiveCost))
+| extend BillingCurrency = tostring(column_ifexists('BillingCurrency', ''))
+| summarize
+    CostRowCount = count(),
+    CurrencyCount = dcountif(BillingCurrency, isnotempty(BillingCurrency)),
+    MissingCurrencyCount = countif(isempty(BillingCurrency)),
+    TotalCost = todouble(sum(EffectiveCost))
+| extend HasValidCurrency = CostRowCount > 0 and CurrencyCount == 1 and MissingCurrencyCount == 0
+| extend currencyIssue = case(
+    CostRowCount == 0, 'No cost records are available in the reporting period; COIN is unavailable.',
+    MissingCurrencyCount > 0, 'Billing currency is missing on one or more cost records; COIN is unavailable.',
+    CurrencyCount > 1, 'Multiple billing currencies cannot be summed without conversion; COIN is unavailable.',
+    ''
+)
+| extend issue = iff(isnotempty(currencyIssue), currencyIssue, recommendationIssue)
 | extend ReportingCurrencyScope = 'HubWide'
-| extend TotalSavingsOpportunity = todouble(coalesce(totalSavingsOpportunity, 0.0))
-| extend RawCOINScore = iff(TotalCost == 0.0, 0.0, (1.0 - TotalSavingsOpportunity / TotalCost) * 100.0)
-| extend COINScore = todouble(iff(RawCOINScore < 0.0, 0.0, RawCOINScore))
-| project ReportingCurrencyScope, TotalSavingsOpportunity = todouble(TotalSavingsOpportunity), TotalCost = todouble(TotalCost), COINScore
+| extend TotalCost = iff(HasValidCurrency, TotalCost, real(null))
+| extend TotalSavingsOpportunity = iff(isnotempty(issue), real(null), totalSavingsOpportunity)
+| extend RawCOINScore = iff(isnotempty(issue), real(null), iff(TotalCost == 0.0, 0.0, (1.0 - TotalSavingsOpportunity / TotalCost) * 100.0))
+| extend COINScore = iff(isnull(RawCOINScore), real(null), todouble(iff(RawCOINScore < 0.0, 0.0, RawCOINScore)))
+| project ReportingCurrencyScope, TotalSavingsOpportunity = todouble(TotalSavingsOpportunity), TotalCost = todouble(TotalCost), COINScore, RecommendationIssue = issue

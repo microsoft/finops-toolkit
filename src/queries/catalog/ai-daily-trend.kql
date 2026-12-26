@@ -8,20 +8,33 @@
 //   startDate: Start date for the reporting period (e.g., ago(30d))
 //   endDate: End date for the reporting period (e.g., now())
 // Output:
-//   Each row represents one day with token count, cost, and cost per 1K tokens.
+//   Each row represents one day, billing currency, and UnsupportedUnit (empty for normalized token rows) with
+//   DailyTokens (null for non-token rows), DailyCost, and CostPer1KTokens (null when DailyTokens is null or zero).
 // Usage:
 //   Use this query to monitor AI workload consumption trends and detect daily cost spikes.
-// Last Updated: 2026-05-26
+// Scope Notes:
+//   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
+//   subcategories remain included. Only rows with explicit token ConsumedUnit values contribute to DailyTokens
+//   and CostPer1KTokens; non-token and unrecognized-unit charges are separated by UnsupportedUnit.
+// Last Updated: 2026-12-26
 // ============================================================================
 
 let startDate = ago(30d);
 let endDate = now();
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where x_SkuMeterSubcategory has "OpenAI"
+| extend tmp_ServiceName = tostring(column_ifexists("ServiceName", ""))
+| where tmp_ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"
+| extend TokensPerUnit = case(
+    ConsumedUnit in~ ("Token", "Tokens", "1 Token", "1 Tokens"), 1.0,
+    ConsumedUnit in~ ("1K Tokens", "1000 Tokens", "1,000 Tokens"), 1000.0,
+    ConsumedUnit in~ ("1M Tokens", "1000000 Tokens", "1,000,000 Tokens"), 1000000.0,
+    real(null))
+| extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | summarize
-    DailyTokens = sum(ConsumedQuantity),
+    DailyTokens = sum(toreal(ConsumedQuantity) * TokensPerUnit),
     DailyCost = sum(EffectiveCost)
-    by Day = bin(ChargePeriodStart, 1d), BillingCurrency
-| extend CostPer1KTokens = iff(DailyTokens == 0, 0.0, DailyCost / DailyTokens * 1000)
+    by Day = bin(ChargePeriodStart, 1d), BillingCurrency, UnsupportedUnit
+| extend DailyTokens = iff(isempty(UnsupportedUnit), DailyTokens, real(null))
+| extend CostPer1KTokens = iff(isnotnull(DailyTokens) and DailyTokens != 0.0, toreal(DailyCost) / DailyTokens * 1000.0, real(null))
 | order by Day asc, BillingCurrency asc

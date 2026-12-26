@@ -10,33 +10,39 @@
 //   startDate: datetime (default: startofmonth(ago(30d))) - Start date for the reporting period
 //   endDate: datetime (default: startofmonth(now())) - End date for the reporting period
 // Output:
-//   Each row returns BillingCurrency, TotalStorageCost, TotalGBMonths, and CostPerGBMonth for qualifying storage usage in the reporting window.
+//   Each row returns BillingCurrency, TotalStorageCost (all storage usage), CapacityStorageCost (verified capacity
+//   meters only), OtherStorageCost (operations, transfers, hours, and unrecognized units), TotalGBMonths
+//   (normalized binary GiB-months), and CostPerGBMonth (null when TotalGBMonths is zero).
 // Usage:
 //   Use this query to measure the average amortized storage cost rate per GB-month over a reporting period.
-// Scope Notes: ConsumedQuantity for storage represents GB-months over the billed period (time-weighted average), not point-in-time GB at rest. CostPerGBMonth is a period-average rate.
-// Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned
+// Scope Notes:
+//   ConsumedQuantity for storage capacity meters represents GB-months (time-weighted average), not point-in-time
+//   capacity at rest. CostPerGBMonth is a period-average rate over verified /Month capacity units only; operations,
+//   transfers, hours, and unnormalized block units are separated into OtherStorageCost.
+//   Azure Storage bills capacity using binary (base-2, 1024-based) units even when labeled GB/Month, MB/Month,
+//   TB/Month, or PB/Month, so both binary-labeled (GiB/Month, TiB/Month, etc.) and GB/Month-style labels convert
+//   consistently on the same GiB-month basis.
+//   Reference: https://learn.microsoft.com/azure/storage/blobs/storage-blobs-introduction
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | where ServiceCategory == 'Storage' and ChargeCategory == 'Usage'
-| where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))
-| extend x_NormalizedGB = case(
-    ConsumedUnit endswith 'TB', todouble(ConsumedQuantity) * 1024.0,
-    ConsumedUnit endswith 'PB', todouble(ConsumedQuantity) * 1048576.0,
-    ConsumedUnit endswith 'MB', todouble(ConsumedQuantity) / 1024.0,
-    todouble(ConsumedQuantity)
-)
-| extend ConsumedUnitBucket = case(
-    ConsumedUnit endswith 'TB', 'TB→GB (×1024)',
-    ConsumedUnit endswith 'PB', 'PB→GB (×1048576)',
-    ConsumedUnit endswith 'MB', 'MB→GB (÷1024)',
-    'GB (pass-through)'
-)
+| extend CapacityUnit = extract(@'(?i)^\s*([KMGTP]i?B)(?:\s*[-/]\s*|\s+)months?\s*$', 1, ConsumedUnit)
+| extend GBMonths = todouble(ConsumedQuantity) * case(
+    CapacityUnit in~ ('KB', 'KiB'), 1.0 / 1048576.0,
+    CapacityUnit in~ ('MB', 'MiB'), 1.0 / 1024.0,
+    CapacityUnit in~ ('GB', 'GiB'), 1.0,
+    CapacityUnit in~ ('TB', 'TiB'), 1024.0,
+    CapacityUnit in~ ('PB', 'PiB'), 1048576.0,
+    real(null))
 | summarize
     TotalStorageCost = todouble(sum(EffectiveCost)),
-    TotalGBMonths = todouble(sum(x_NormalizedGB))
+    CapacityStorageCost = coalesce(todouble(sumif(EffectiveCost, isnotnull(GBMonths))), 0.0),
+    OtherStorageCost = coalesce(todouble(sumif(EffectiveCost, isnull(GBMonths))), 0.0),
+    TotalGBMonths = coalesce(todouble(sum(GBMonths)), 0.0)
     by BillingCurrency
-| extend CostPerGBMonth = todouble(iff(TotalGBMonths == 0.0 or isnull(TotalGBMonths), todouble(0), TotalStorageCost / TotalGBMonths))
-| project BillingCurrency, TotalStorageCost, TotalGBMonths, CostPerGBMonth
+| extend CostPerGBMonth = iff(TotalGBMonths > 0.0, CapacityStorageCost / TotalGBMonths, real(null))
+| project BillingCurrency, TotalStorageCost, CapacityStorageCost, OtherStorageCost, TotalGBMonths, CostPerGBMonth

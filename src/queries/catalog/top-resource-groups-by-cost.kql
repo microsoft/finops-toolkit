@@ -9,10 +9,10 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents a resource group with its total effective cost for the period.
+//   Each row represents a BillingCurrency and resource group with its total effective cost (top N per BillingCurrency).
 // Usage:
 //   Use this query to focus optimization and reporting on the highest-cost resource groups.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // ============================================================================
 
 // Top N Resource Groups by Effective Cost (Custom Date Range)
@@ -20,6 +20,13 @@ let N = 5;
 let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
 Costs()
+| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize EffectiveCost = sum(EffectiveCost) by SubAccountName, x_ResourceGroupName
-| top N by EffectiveCost desc
+| where isnotempty(x_ResourceGroupName)
+| extend ResourceGroupId = extract(@"^(/subscriptions/[^/]+/resourcegroups/[^/]+)", 1, strcat("/", trim_start(@"/+", tolower(ResourceId))))
+| where isnotempty(ResourceGroupId)
+| summarize EffectiveCost = sum(EffectiveCost), take_any(SubAccountName, x_ResourceGroupName) by BillingCurrency, ResourceGroupId
+| order by BillingCurrency asc, EffectiveCost desc
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank

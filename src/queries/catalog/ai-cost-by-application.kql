@@ -8,17 +8,25 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents a tagged Azure OpenAI cost grouping with token count and cost metrics.
+//   Each row represents a tagged Azure OpenAI cost grouping with UnsupportedUnit (empty for normalized token rows,
+//   otherwise the non-token or unrecognized unit), normalized TokenCount (null for non-token rows), EffectiveCost,
+//   BilledCost, and CostPer1KTokens (null when TokenCount is null or zero).
 // Usage:
 //   Use this query to allocate Azure OpenAI usage and cost to applications, teams, and environments.
-// Last Updated: 2026-05-26
+// Scope Notes:
+//   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
+//   subcategories (such as "gpt 4o 0513 Input global Tokens") remain included.
+//   Only rows with explicit token ConsumedUnit values contribute to TokenCount and CostPer1KTokens; hourly hosting,
+//   provisioned throughput, image, session, and unrecognized-unit charges are separated by UnsupportedUnit.
+// Last Updated: 2026-12-26
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where x_SkuMeterSubcategory has "OpenAI"
+| extend tmp_ServiceName = tostring(column_ifexists("ServiceName", ""))
+| where tmp_ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"
 | extend Application = tostring(Tags["application"])
 | extend CostCenter = case(
     isnotempty(tostring(Tags["cost-center"])), tostring(Tags["cost-center"]),
@@ -26,10 +34,17 @@ Costs()
     "")
 | extend Environment = tostring(Tags["environment"])
 | extend Team = tostring(Tags["team"])
+| extend TokensPerUnit = case(
+    ConsumedUnit in~ ("Token", "Tokens", "1 Token", "1 Tokens"), 1.0,
+    ConsumedUnit in~ ("1K Tokens", "1000 Tokens", "1,000 Tokens"), 1000.0,
+    ConsumedUnit in~ ("1M Tokens", "1000000 Tokens", "1,000,000 Tokens"), 1000000.0,
+    real(null))
+| extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | summarize
-    TokenCount = sum(ConsumedQuantity),
+    TokenCount = sum(toreal(ConsumedQuantity) * TokensPerUnit),
     EffectiveCost = sum(EffectiveCost),
     BilledCost = sum(BilledCost)
-    by BillingCurrency, Application, CostCenter, Team, Environment, ResourceName, x_SkuMeterSubcategory
-| extend CostPer1KTokens = iff(TokenCount == 0, 0.0, EffectiveCost / TokenCount * 1000)
-| order by EffectiveCost desc
+    by BillingCurrency, Application, CostCenter, Team, Environment, ResourceName, x_SkuMeterSubcategory, UnsupportedUnit
+| extend TokenCount = iff(isempty(UnsupportedUnit), TokenCount, real(null))
+| extend CostPer1KTokens = iff(isnotnull(TokenCount) and TokenCount != 0.0, toreal(EffectiveCost) / TokenCount * 1000.0, real(null))
+| order by BillingCurrency asc, EffectiveCost desc

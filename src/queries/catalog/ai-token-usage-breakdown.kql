@@ -8,28 +8,52 @@
 //   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
-//   Each row represents one model and direction with token count and cost metrics.
+//   Each row represents one BillingCurrency, Model, Direction, and UnsupportedUnit (empty for normalized token
+//   rows) with normalized TokenCount (null for non-token rows), EffectiveCost, BilledCost, ListCost, and
+//   UnitCostPerToken / CostPer1KTokens (null when TokenCount is null or zero).
 // Usage:
 //   Use this query to analyze AI workload unit economics, token direction mix, and model cost efficiency.
-// Last Updated: 2026-05-26
+// Scope Notes:
+//   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
+//   subcategories remain included. Derives Model and Direction from SkuMeter before falling back to non-generic
+//   x_SkuMeterSubcategory and x_SkuDescription because x_SkuDescription maps from Product and can be the shared
+//   string "Azure OpenAI". Only rows with explicit token ConsumedUnit values contribute to TokenCount and unit
+//   token rates; non-token and unrecognized-unit charges are labeled Direction = "Non-token" and separated by
+//   UnsupportedUnit.
+// Last Updated: 2026-12-26
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| where x_SkuMeterSubcategory has "OpenAI"
-| extend Model = x_SkuDescription
+| extend tmp_ServiceName = tostring(column_ifexists("ServiceName", "")),
+         tmp_SkuMeter = tostring(column_ifexists("SkuMeter", ""))
+| where tmp_ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"
+| extend Model = case(
+    isnotempty(tmp_SkuMeter), tmp_SkuMeter,
+    isnotempty(x_SkuMeterSubcategory) and x_SkuMeterSubcategory !~ "Azure OpenAI" and x_SkuMeterSubcategory !~ "OpenAI", x_SkuMeterSubcategory,
+    isnotempty(x_SkuDescription), x_SkuDescription,
+    isnotempty(x_SkuMeterSubcategory), x_SkuMeterSubcategory,
+    "Unknown")
+| extend TokensPerUnit = case(
+    ConsumedUnit in~ ("Token", "Tokens", "1 Token", "1 Tokens"), 1.0,
+    ConsumedUnit in~ ("1K Tokens", "1000 Tokens", "1,000 Tokens"), 1000.0,
+    ConsumedUnit in~ ("1M Tokens", "1000000 Tokens", "1,000,000 Tokens"), 1000000.0,
+    real(null))
+| extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | extend Direction = case(
-    Model has "Input", "Input",
-    Model has "Output", "Output",
+    isnotempty(UnsupportedUnit), "Non-token",
+    Model has "Input" or Model has "Inp", "Input",
+    Model has "Output" or Model has "Outp", "Output",
     "Other")
 | summarize
-    TokenCount = sum(ConsumedQuantity),
+    TokenCount = sum(toreal(ConsumedQuantity) * TokensPerUnit),
     EffectiveCost = sum(EffectiveCost),
     BilledCost = sum(BilledCost),
     ListCost = sum(ListCost)
-    by BillingCurrency, Model, Direction
-| extend UnitCostPerToken = iff(TokenCount == 0, 0.0, EffectiveCost / TokenCount)
-| extend CostPer1KTokens = UnitCostPerToken * 1000
-| order by EffectiveCost desc
+    by BillingCurrency, Model, Direction, UnsupportedUnit
+| extend TokenCount = iff(isempty(UnsupportedUnit), TokenCount, real(null))
+| extend UnitCostPerToken = iff(isnotnull(TokenCount) and TokenCount != 0.0, toreal(EffectiveCost) / TokenCount, real(null))
+| extend CostPer1KTokens = UnitCostPerToken * 1000.0
+| order by BillingCurrency asc, EffectiveCost desc
