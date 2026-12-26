@@ -10,15 +10,15 @@
 //   startDate: datetime = startofmonth(ago(30d))
 //   endDate: datetime = startofmonth(now())
 // Output:
-//   Each row represents one BillingCurrency and TierBucket pair with EffectiveCost, CapacityEffectiveCost,
-//   NonCapacityEffectiveCost, normalized GBMonths (verified /Month capacity meters only), CostPercent, and
+//   Each row represents one BillingCurrency and TierBucket pair with EffectiveCost, CapacityStorageCost,
+//   OtherStorageCost, normalized GBMonths (verified /Month capacity meters only), CostPercent, and
 //   GBPercent (null when total verified capacity GBMonths for the currency is zero).
 // Usage:
 //   Use this query to measure how much storage cost and GB-month usage remains on frequently accessed tiers.
 // Scope Notes:
 //   Tier classification uses x_SkuTier with fallback to x_SkuMeterSubcategory keyword matching.
 //   Only verified /Month capacity units contribute to GBMonths and GBPercent; operations, transfers, hours, and
-//   unnormalized block units are tracked in NonCapacityEffectiveCost without distorting capacity shares.
+//   unnormalized block units are tracked in OtherStorageCost without distorting capacity shares.
 //   Azure Storage bills capacity using binary (base-2, 1024-based) units even when labeled GB/Month, MB/Month,
 //   TB/Month, or PB/Month, so both binary-labeled (GiB/Month, TiB/Month, etc.) and GB/Month-style labels convert
 //   consistently on the same GiB-month basis.
@@ -37,43 +37,35 @@ let bucketedCosts = materialize(
         x_SkuMeterSubcategory has_any ('Hot LRS', 'Hot ZRS', 'Hot GRS', 'Standard', 'Premium', 'Frequent'), 'Frequent',
         x_SkuMeterSubcategory has_any ('Cool', 'Cold', 'Archive'), 'Infrequent',
         'Unclassified')
-    | extend tmp_NormalizedUnit = trim(' ', replace_regex(ConsumedUnit, @'\s*[/\-]\s*', '/'))
-    | extend tmp_IsCapacityMeter = tmp_NormalizedUnit in~ (
-        'KB/Month', 'KiB/Month',
-        'MB/Month', 'MiB/Month',
-        'GB/Month', 'GiB/Month',
-        'TB/Month', 'TiB/Month',
-        'PB/Month', 'PiB/Month'
-    )
-    | extend tmp_CapacityGBMonths = case(
-        tmp_NormalizedUnit in~ ('PB/Month', 'PiB/Month'), todouble(ConsumedQuantity) * 1048576.0,
-        tmp_NormalizedUnit in~ ('TB/Month', 'TiB/Month'), todouble(ConsumedQuantity) * 1024.0,
-        tmp_NormalizedUnit in~ ('GB/Month', 'GiB/Month'), todouble(ConsumedQuantity),
-        tmp_NormalizedUnit in~ ('MB/Month', 'MiB/Month'), todouble(ConsumedQuantity) / 1024.0,
-        tmp_NormalizedUnit in~ ('KB/Month', 'KiB/Month'), todouble(ConsumedQuantity) / 1048576.0,
-        real(null)
-    )
+    | extend CapacityUnit = extract(@'(?i)^\s*([KMGTP]i?B)(?:\s*[-/]\s*|\s+)months?\s*$', 1, ConsumedUnit)
+    | extend GBMonths = todouble(ConsumedQuantity) * case(
+        CapacityUnit in~ ('KB', 'KiB'), 1.0 / 1048576.0,
+        CapacityUnit in~ ('MB', 'MiB'), 1.0 / 1024.0,
+        CapacityUnit in~ ('GB', 'GiB'), 1.0,
+        CapacityUnit in~ ('TB', 'TiB'), 1024.0,
+        CapacityUnit in~ ('PB', 'PiB'), 1048576.0,
+        real(null))
 );
 let totalsByCurrency =
     bucketedCosts
     | summarize
         TotalEffectiveCost = todouble(sum(EffectiveCost)),
-        TotalGBMonths = coalesce(todouble(sumif(tmp_CapacityGBMonths, tmp_IsCapacityMeter)), 0.0)
+        TotalGBMonths = coalesce(todouble(sum(GBMonths)), 0.0)
         by BillingCurrency;
 bucketedCosts
 | summarize
     EffectiveCost = todouble(sum(EffectiveCost)),
-    CapacityEffectiveCost = coalesce(todouble(sumif(EffectiveCost, tmp_IsCapacityMeter)), 0.0),
-    NonCapacityEffectiveCost = coalesce(todouble(sumif(EffectiveCost, not(tmp_IsCapacityMeter))), 0.0),
-    GBMonths = coalesce(todouble(sumif(tmp_CapacityGBMonths, tmp_IsCapacityMeter)), 0.0)
+    CapacityStorageCost = coalesce(todouble(sumif(EffectiveCost, isnotnull(GBMonths))), 0.0),
+    OtherStorageCost = coalesce(todouble(sumif(EffectiveCost, isnull(GBMonths))), 0.0),
+    GBMonths = coalesce(todouble(sum(GBMonths)), 0.0)
     by BillingCurrency, TierBucket
 | lookup kind=inner (totalsByCurrency) on BillingCurrency
 | project
     BillingCurrency,
     TierBucket,
     EffectiveCost,
-    CapacityEffectiveCost,
-    NonCapacityEffectiveCost,
+    CapacityStorageCost,
+    OtherStorageCost,
     GBMonths,
     CostPercent = iff(TotalEffectiveCost == 0.0, real(null), EffectiveCost / TotalEffectiveCost * 100.0),
-    GBPercent = iff(isnull(TotalGBMonths) or TotalGBMonths == 0.0, real(null), GBMonths / TotalGBMonths * 100.0)
+    GBPercent = iff(TotalGBMonths > 0.0, GBMonths / TotalGBMonths * 100.0, real(null))

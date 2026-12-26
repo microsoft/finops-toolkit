@@ -20,24 +20,23 @@
 let N = 5; // Set to desired number of top results per currency
 let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
-let filteredCosts = materialize(
+let CostsByTag = materialize(
     Costs()
+    | where isnotempty(BillingCurrency)
     | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
+    | extend x_Team = tostring(Tags['team'])
+    | extend x_Product = tostring(Tags['product'])
+    | extend x_Application = tostring(Tags['application'])
+    | extend x_Environment = tostring(Tags['environment'])
+    | summarize EffectiveCost = sum(toreal(EffectiveCost))
+        by BillingCurrency, x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment
 );
-let currencyTotals =
-    filteredCosts
-    | summarize CurrencyTotal = sum(toreal(EffectiveCost)) by BillingCurrency;
-filteredCosts
-| extend x_Team = tostring(Tags['team'])
-| extend x_Product = tostring(Tags['product'])
-| extend x_Application = tostring(Tags['application'])
-| extend x_Environment = tostring(Tags['environment'])
-| summarize EffectiveCost = sum(toreal(EffectiveCost))
-    by BillingCurrency, x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment
-| lookup kind=inner (currencyTotals) on BillingCurrency
+let Totals = CostsByTag | summarize CurrencyTotal = sum(EffectiveCost) by BillingCurrency;
+CostsByTag
+| lookup kind=inner (Totals) on BillingCurrency
 | extend PercentOfTotal = iff(CurrencyTotal == 0.0, real(null), 100.0 * EffectiveCost / CurrencyTotal)
 | project BillingCurrency, x_BillingProfileName, x_InvoiceSectionName, x_Team, x_Product, x_Application, x_Environment, EffectiveCost, PercentOfTotal
 | order by BillingCurrency asc, EffectiveCost desc
-| extend tmp_Rank = row_number(1, prev(BillingCurrency) != BillingCurrency)
-| where tmp_Rank <= N
-| project-away tmp_Rank
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank
