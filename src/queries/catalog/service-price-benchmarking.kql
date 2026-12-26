@@ -17,7 +17,7 @@
 //   rather than averaging row-level percentages. Known zero-baseline unused commitment rows
 //   (CommitmentDiscountStatus == 'Unused') are included so unused commitment cost reduces commitment and total
 //   savings accurately.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 
 let startDate = startofmonth(ago(30d)); // Default: last month

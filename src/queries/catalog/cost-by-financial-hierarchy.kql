@@ -13,7 +13,7 @@
 //   percent of that currency's total (top N per BillingCurrency; PercentOfTotal is null when currency total is zero).
 // Usage:
 //   Use this query for detailed cost allocation and reporting across financial and business dimensions.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // ============================================================================
 // Top N cost by Billing Profile, Invoice Section, Team, Product, Application
 // Reports costs using the full financial hierarchy: Billing Profile → Invoice Section → Team → Product → Application

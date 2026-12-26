@@ -2,7 +2,7 @@
 // Returns the top N services per BillingCurrency by total effective cost for the specified date range (default N=10).
 // Parameters: N (default: 10), startDate, endDate
 // Author: FinOps Toolkit Team
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 //
 let N = 10;
 let startDate = startofmonth(ago(30d)); // Default: last month

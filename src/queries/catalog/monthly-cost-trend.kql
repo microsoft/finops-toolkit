@@ -11,7 +11,7 @@
 //   Each row represents a billing currency and month with its total billed and effective cost.
 // Usage:
 //   Use this query to monitor monthly cost trends, compare billed vs. effective cost, and support budgeting/forecasting.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 
 let startDate = startofmonth(ago(365d)); // Default: 12 months

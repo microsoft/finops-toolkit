@@ -12,7 +12,7 @@
 //   The change percentage is empty for the first month of each currency and for months that follow a month with zero cost.
 // Usage:
 //   Use this query to monitor cost volatility, trend direction, and to quickly spot anomalous changes in monthly Azure costs.
-// Last Tested: 2025-05-17
+// Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(ago(390d)); // Default: last 13 months
 let endDate = startofmonth(now());
