@@ -17,6 +17,7 @@
 let startDate = startofmonth(ago(30d)); // Set default as needed
 let endDate = startofmonth(now());
 Costs()
+| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, RegionName
 | order by BillingCurrency asc, EffectiveCost desc

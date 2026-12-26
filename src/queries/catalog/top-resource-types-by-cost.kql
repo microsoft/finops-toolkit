@@ -8,9 +8,11 @@ let N = 10;
 let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
 Costs()
+| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| summarize ResourceCount = count(), EffectiveCost = sum(EffectiveCost) by BillingCurrency, ResourceType
+| summarize ResourceCost = sum(EffectiveCost) by BillingCurrency, ResourceType, ResourceId
+| summarize ResourceCount = countif(isnotempty(ResourceId)), EffectiveCost = sum(ResourceCost) by BillingCurrency, ResourceType
 | order by BillingCurrency asc, EffectiveCost desc
-| extend tmp_Rank = row_number(1, prev(BillingCurrency) != BillingCurrency)
-| where tmp_Rank <= N
-| project-away tmp_Rank
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank

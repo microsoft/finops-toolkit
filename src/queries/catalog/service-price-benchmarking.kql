@@ -23,34 +23,36 @@
 let startDate = startofmonth(ago(30d)); // Default: last month
 let endDate = startofmonth(now());
 Costs()
+| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| extend tmp_IsUnusedCommitment = CommitmentDiscountStatus == 'Unused'
+// Only use comparable rows in each savings amount and its corresponding cost baseline,
+// while retaining known zero-baseline unused commitment rows so unused commitment cost reduces savings.
+| extend IsUnusedCommitment = CommitmentDiscountStatus =~ 'Unused'
 | extend
-    x_CommitmentDiscountSavings = iff(isnotnull(ContractedCost) and (ContractedCost != 0.0 or tmp_IsUnusedCommitment), toreal(ContractedCost - EffectiveCost), real(0)),
-    x_NegotiatedDiscountSavings = iff(isnotnull(ListCost) and (ListCost != 0.0 or tmp_IsUnusedCommitment), toreal(ListCost - ContractedCost), real(0)),
-    x_TotalSavings = iff(isnotnull(ListCost) and (ListCost != 0.0 or tmp_IsUnusedCommitment), toreal(ListCost - EffectiveCost), real(0))
+    CanCompareCommitment = isnotnull(ContractedCost) and isnotnull(EffectiveCost) and (ContractedCost != 0.0 or IsUnusedCommitment),
+    CanCompareNegotiated = isnotnull(ListCost) and isnotnull(ContractedCost) and (ListCost != 0.0 or IsUnusedCommitment),
+    CanCompareTotal = isnotnull(ListCost) and isnotnull(EffectiveCost) and (ListCost != 0.0 or IsUnusedCommitment)
 | summarize
     ListCost = sum(toreal(ListCost)),
     ContractedCost = sum(toreal(ContractedCost)),
     EffectiveCost = sum(toreal(EffectiveCost)),
-    CommitmentSavings = sum(x_CommitmentDiscountSavings),
-    NegotiatedSavings = sum(x_NegotiatedDiscountSavings),
-    TotalSavings = sum(x_TotalSavings)
+    CommitmentSavings = coalesce(sumif(toreal(ContractedCost - EffectiveCost), CanCompareCommitment), 0.0),
+    NegotiatedSavings = coalesce(sumif(toreal(ListCost - ContractedCost), CanCompareNegotiated), 0.0),
+    TotalSavings = coalesce(sumif(toreal(ListCost - EffectiveCost), CanCompareTotal), 0.0),
+    CommitmentBaseline = coalesce(sumif(toreal(ContractedCost), CanCompareCommitment), 0.0),
+    NegotiatedBaseline = coalesce(sumif(toreal(ListCost), CanCompareNegotiated), 0.0),
+    TotalBaseline = coalesce(sumif(toreal(ListCost), CanCompareTotal), 0.0)
     by BillingCurrency, ServiceName
-| extend
-    NegotiatedSavingsPct = iff(ListCost == 0.0, real(null), NegotiatedSavings * 100.0 / ListCost),
-    CommitmentSavingsPct = iff(ContractedCost == 0.0, real(null), CommitmentSavings * 100.0 / ContractedCost),
-    TotalSavingsPct = iff(ListCost == 0.0, real(null), TotalSavings * 100.0 / ListCost)
 | project
     BillingCurrency,
     ServiceName,
-    ListCost = round(ListCost, 0),
-    ContractedCost = round(ContractedCost, 0),
-    EffectiveCost = round(EffectiveCost, 0),
-    NegotiatedSavings = round(NegotiatedSavings, 0),
-    CommitmentSavings = round(CommitmentSavings, 0),
-    TotalSavings = round(TotalSavings, 0),
-    NegotiatedSavingsPct = round(NegotiatedSavingsPct, 0),
-    CommitmentSavingsPct = round(CommitmentSavingsPct, 0),
-    TotalSavingsPct = round(TotalSavingsPct, 0)
+    ListCost,
+    ContractedCost,
+    EffectiveCost,
+    NegotiatedSavings,
+    CommitmentSavings,
+    TotalSavings,
+    NegotiatedSavingsPct = iff(NegotiatedBaseline == 0.0, real(null), 100.0 * NegotiatedSavings / NegotiatedBaseline),
+    CommitmentSavingsPct = iff(CommitmentBaseline == 0.0, real(null), 100.0 * CommitmentSavings / CommitmentBaseline),
+    TotalSavingsPct = iff(TotalBaseline == 0.0, real(null), 100.0 * TotalSavings / TotalBaseline)
 | order by BillingCurrency asc, EffectiveCost desc

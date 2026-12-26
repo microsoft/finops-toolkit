@@ -28,7 +28,7 @@ Costs()
 | where ServiceCategory == 'Compute'
 | summarize
     CommittedComputeContractedCost = coalesce(todouble(sumif(ContractedCost, isnotempty(CommitmentDiscountCategory))), 0.0),
-    TotalComputeContractedCost = todouble(sum(ContractedCost))
+    TotalComputeContractedCost = coalesce(todouble(sum(ContractedCost)), 0.0)
     by BillingCurrency
 | extend CoveragePercent = todouble(iff(TotalComputeContractedCost == 0.0, 0.0, 100.0 * CommittedComputeContractedCost / TotalComputeContractedCost))
 | project BillingCurrency, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent

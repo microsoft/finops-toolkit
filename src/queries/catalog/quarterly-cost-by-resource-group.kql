@@ -22,12 +22,14 @@ let N = 5;
 let startDate = startofmonth(ago(90d)); // Default: last 3 months
 let endDate = startofmonth(now());
 Costs()
+| where isnotempty(BillingCurrency)
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| as filteredCosts
 | extend x_ChargeMonth = startofmonth(ChargePeriodStart)
-| summarize EffectiveCost = sum(EffectiveCost) by BillingCurrency, SubAccountName, x_ResourceGroupName, x_ChargeMonth
-| order by BillingCurrency asc, EffectiveCost desc, x_ChargeMonth desc
-| extend tmp_Rank = row_number(1, prev(BillingCurrency) != BillingCurrency)
-| where tmp_Rank <= N
-| project-away tmp_Rank
-| order by BillingCurrency asc, x_ChargeMonth desc, EffectiveCost desc
+| where isnotempty(x_ResourceGroupName)
+| extend ResourceGroupId = extract(@"^(/subscriptions/[^/]+/resourcegroups/[^/]+)", 1, strcat("/", trim_start(@"/+", tolower(ResourceId))))
+| where isnotempty(ResourceGroupId)
+| summarize EffectiveCost = sum(EffectiveCost), take_any(SubAccountName, x_ResourceGroupName) by BillingCurrency, ResourceGroupId, x_ChargeMonth
+| order by BillingCurrency asc, EffectiveCost desc
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank
