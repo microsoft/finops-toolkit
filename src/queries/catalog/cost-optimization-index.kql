@@ -9,7 +9,7 @@
 // Formula: COIN Score = [1 – (Total Savings Opportunity / Total Cost)] * 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime = startofmonth(ago(30d))
+//   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
 // Output:
 //   ReportingCurrencyScope: string ("HubWide") — single-row scope flag.
@@ -31,7 +31,7 @@
 //   the lookback period does not match the reporting window.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let reportingDays = datetime_diff('day', endDate, startDate);
 let candidates = materialize(
