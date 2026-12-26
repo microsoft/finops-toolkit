@@ -3,7 +3,7 @@ title: FinOps hubs data processing
 description: Learn how FinOps hubs process data, including scope setup, data normalization, and optimization, to enhance cost management and analysis.
 author: flanakin
 ms.author: micflan
-ms.date: 12/14/2026
+ms.date: 12/26/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -189,6 +189,10 @@ Transforms:
   - Only recompute `ContractedCost` when it differs beyond a null-safe tolerance, avoiding no-op rewrites that polluted the `x_SourceValues` audit trail.
   - Enrich dimensions (`PricingUnits`, `Regions`, `ResourceTypes`, `Services`) with `lookup` instead of `join`.
   - Deduplicate the `Services` mapping per resource type to prevent cost row fan-out.
+- v16+:
+  - Use a minimum of 4 core licenses for SQL Server and 8 for Windows Server in `x_SkuLicenseQuantity` ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
+  - Leave `x_SkuLicenseQuantity` and `x_SkuLicenseUnit` empty when `x_SkuLicenseType` is empty.
+  - Set `x_SkuLicenseStatus` to `Not enabled` instead of `Not Enabled`. Costs ingested before upgrading keep the old values until they're reingested.
 
 ### Price data transforms
 

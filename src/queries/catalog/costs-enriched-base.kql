@@ -51,21 +51,23 @@ Costs()
 | extend x_SkuType      = iff(tmp_IsVMUsage, tostring(x_SkuDetails.ServiceType), '')
 | extend tmp_IsSQLAHB = x_SkuDetails.AHB =~ 'true'
 | extend x_ConsumedCoreHours = iff(tmp_IsVMUsage and isnotempty(x_SkuCoreCount), toreal(x_SkuCoreCount * ConsumedQuantity), toreal(''))
-| extend x_SkuLicenseStatus = case(
-    (isnotempty(x_SkuDetails.ImageType) and x_SkuDetails.ImageType has 'Windows Server BYOL') or tmp_IsSQLAHB or (isnotempty(x_SkuMeterSubcategory) and x_SkuMeterSubcategory has 'Azure Hybrid Benefit'), 'Enabled',
-    (isnotempty(x_SkuMeterSubcategory) and x_SkuMeterSubcategory has 'Windows') or not(tmp_IsSQLAHB), 'Not enabled',
+| extend x_SkuLicenseType = case(
+    ChargeCategory != 'Usage', '',
+    x_SkuMeterCategory in ('Virtual Machines', 'Virtual Machine Licenses') and (x_SkuMeterSubcategory has 'Windows' or x_SkuDetails.ImageType has 'Windows Server BYOL'), 'Windows Server',
+    isnotempty(tostring(x_SkuDetails.AHB)) or x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'SQL Server',
     ''
 )
-| extend x_SkuLicenseType = case(
-    x_SkuDetails.ImageType has 'Windows Server BYOL', 'Windows Server',
-    x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'SQL Server',
+| extend x_SkuLicenseStatus = case(
+    isempty(x_SkuLicenseType), '',
+    x_SkuDetails.ImageType has 'Windows Server BYOL' or tmp_IsSQLAHB or x_SkuMeterSubcategory has 'Azure Hybrid Benefit', 'Enabled',
+    x_SkuMeterSubcategory has 'Windows' or x_SkuDetails.AHB =~ 'false', 'Not enabled',
     ''
 )
 | extend x_SkuLicenseQuantity = case(
-    isempty(x_SkuCoreCount), toint(''),
-    x_SkuCoreCount <= 8, 8,
-    x_SkuCoreCount > 8, x_SkuCoreCount,
-    toint('')
+    isempty(x_SkuCoreCount) or isempty(x_SkuLicenseType), int(null),
+    // SQL Server requires at least 4 core licenses per VM; Windows Server requires at least 8
+    x_SkuLicenseType == 'SQL Server', max_of(x_SkuCoreCount, int(4)),
+    max_of(x_SkuCoreCount, int(8))
 )
 | extend x_SkuLicenseUnit = iff(isnotempty(x_SkuLicenseQuantity), 'Cores', '')
 //

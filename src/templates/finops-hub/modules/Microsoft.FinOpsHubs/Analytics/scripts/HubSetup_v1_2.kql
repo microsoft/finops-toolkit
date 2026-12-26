@@ -150,20 +150,22 @@ Costs_v1_2()
         | extend x_ConsumedCoreHours = iff(ConsumedUnit == 'Hours' and isnotempty(x_SkuCoreCount), x_SkuCoreCount * ConsumedQuantity, real(null))
         | extend tmp_SqlAhb = tolower(x_SkuDetails.AHB)
         | extend x_SkuLicenseType = case(
-            x_SkuDetails.ImageType has 'Windows Server BYOL', 'Windows Server',
-            x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'SQL Server',
+            ChargeCategory != 'Usage', '',
+            x_SkuMeterCategory in ('Virtual Machines', 'Virtual Machine Licenses') and (x_SkuMeterSubcategory has 'Windows' or x_SkuDetails.ImageType has 'Windows Server BYOL'), 'Windows Server',
+            isnotempty(tmp_SqlAhb) or x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'SQL Server',
             ''
         )
         | extend x_SkuLicenseStatus = case(
-            isnotempty(x_SkuLicenseType) or tmp_SqlAhb == 'true' or (x_SkuMeterSubcategory has 'Azure Hybrid Benefit'), 'Enabled',
+            isempty(x_SkuLicenseType), '',
+            x_SkuDetails.ImageType has 'Windows Server BYOL' or tmp_SqlAhb == 'true' or x_SkuMeterSubcategory has 'Azure Hybrid Benefit', 'Enabled',
             (x_SkuMeterSubcategory has 'Windows') or tmp_SqlAhb == 'false', 'Not enabled',
             ''
         )
         | extend x_SkuLicenseQuantity = case(
-            isempty(x_SkuCoreCount), int(null),
-            x_SkuCoreCount <= 8, int(8),
-            x_SkuCoreCount > 8, x_SkuCoreCount,
-            int(null)
+            isempty(x_SkuCoreCount) or isempty(x_SkuLicenseType), int(null),
+            // SQL Server requires at least 4 core licenses per VM; Windows Server requires at least 8
+            x_SkuLicenseType == 'SQL Server', max_of(x_SkuCoreCount, int(4)),
+            max_of(x_SkuCoreCount, int(8))
         )
         | extend x_SkuLicenseUnit = iff(isnotempty(x_SkuLicenseQuantity), 'Cores', '')
         | extend x_CommitmentDiscountSavings = iff(ContractedCost < EffectiveCost,  real(0), ContractedCost - EffectiveCost)

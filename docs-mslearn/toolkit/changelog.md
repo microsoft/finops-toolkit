@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/14/2026
+ms.date: 12/26/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -113,6 +113,11 @@ _Released November 2026_
   - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
+  - Fixed Azure Hybrid Benefit license columns ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
+    - SQL Server now uses a minimum of 4 core licenses instead of the Windows Server minimum of 8.
+    - `x_SkuLicenseQuantity` and `x_SkuLicenseUnit` are now empty when `x_SkuLicenseType` is empty, and FOCUS 1.0 data uses the same license type and status rules as FOCUS 1.2 data.
+    - `x_SkuLicenseStatus` is now always `Not enabled` instead of `Not Enabled` for some rows. The Data Explorer dashboard accepts both, so eligible resources from FOCUS 1.0 data are no longer left out. Update custom queries that use a case-sensitive filter.
+    - Data that was already ingested as FOCUS 1.2 keeps the old values until it's reingested.
 
 ### [Power BI reports](power-bi/reports.md) v16
 
@@ -125,6 +130,7 @@ _**Breaking change**_
 - **Fixed**
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
+  - Fixed the Azure Hybrid Benefit columns in storage reports to use the same rules as FinOps hubs: SQL Server has a minimum of 4 core licenses, and `x_SkuLicenseQuantity` and `x_SkuLicenseStatus` are empty instead of `8` and `Not supported` when a resource isn't eligible ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 

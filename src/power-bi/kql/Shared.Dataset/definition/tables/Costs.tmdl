@@ -1897,6 +1897,8 @@ table Costs
 				    // SKU details
 				    | extend x_SkuUsageType = tostring(coalesce(SkuPriceDetails.x_UsageType, x_SkuDetails.UsageType))
 				    | extend x_SkuLicenseUnusedQuantity = x_SkuLicenseQuantity - x_SkuCoreCount
+				    // Older rows use 'Not Enabled' and report filters are case-sensitive in DirectQuery
+				    | extend x_SkuLicenseStatus = iff(x_SkuLicenseStatus =~ 'Not enabled', 'Not enabled', x_SkuLicenseStatus)
 				    //
 				    // Commitment discounts
 				    | extend x_CommitmentDiscountKey = iff(isempty(x_SkuInstanceType), '', strcat(x_SkuInstanceType, x_SkuMeterId))
