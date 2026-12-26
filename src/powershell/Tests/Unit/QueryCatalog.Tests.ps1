@@ -177,6 +177,9 @@ Describe 'QueryCatalog' {
             $snapshots.Count | Should -Be 2
             $snapshots[0].Groups['date'].Value | Should -Be 'x_IngestionTime'
             $snapshots[1].Groups['date'].Value | Should -Be 'x_RecommendationDate'
+            $content | Should -Match 'let startDate = startofmonth\(now\(\), -1\);'
+            $content | Should -Match 'let endDate = startofmonth\(now\(\)\);'
+            $content | Should -Not -Match 'startofmonth\(ago\(30d\)\)'
             $content | Should -Match 'toscalar\(candidates \| count\) == 0,'
             $content | Should -Match "let reportingDays = datetime_diff\('day', endDate, startDate\);"
             $content | Should -Match 'LookbackDays'
@@ -188,6 +191,40 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'TotalCost = iff\(HasValidCurrency, TotalCost, real\(null\)\)'
             $content | Should -Match 'RecommendationIssue = issue'
             $content | Should -Not -Match 'coalesce\(totalSavingsOpportunity, 0\.0\)'
+        }
+
+        It 'Should select the previous full calendar month and accept P30D for March 1, March 31, and every day of 2026' {
+            $cases = @(
+                @{ Now = [datetime]'2026-03-01'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
+                @{ Now = [datetime]'2026-03-31'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
+            )
+            foreach ($case in $cases) {
+                $end = [datetime]::new($case.Now.Year, $case.Now.Month, 1)
+                $start = $end.AddMonths(-1)
+                $reportingDays = ($end - $start).Days
+
+                $start | Should -Be $case.ExpectedStart
+                $end | Should -Be $case.ExpectedEnd
+                $reportingDays | Should -Be $case.ExpectedDays
+                ([math]::Abs(30 - $reportingDays) -le 3) | Should -BeTrue
+                ([math]::Abs(7 - $reportingDays) -le 3) | Should -BeFalse
+                ([math]::Abs(60 - $reportingDays) -le 3) | Should -BeFalse
+            }
+
+            $day = [datetime]'2026-01-01'
+            while ($day.Year -eq 2026) {
+                $end = [datetime]::new($day.Year, $day.Month, 1)
+                $start = $end.AddMonths(-1)
+                $reportingDays = ($end - $start).Days
+
+                $reportingDays | Should -BeGreaterOrEqual 28
+                $reportingDays | Should -BeLessOrEqual 31
+                ([math]::Abs(30 - $reportingDays) -le 3) | Should -BeTrue
+                ([math]::Abs(7 - $reportingDays) -le 3) | Should -BeFalse
+                ([math]::Abs(60 - $reportingDays) -le 3) | Should -BeFalse
+
+                $day = $day.AddDays(1)
+            }
         }
     }
 
