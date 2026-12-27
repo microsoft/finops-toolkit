@@ -53,6 +53,13 @@ Describe 'SRE Agent KQL enrichment' {
         $query | Should -Match '\| extend x_LookbackPeriodDuration = tostring\(x_RecommendationDetails.LookbackPeriodDuration\)'
     }
 
+    It 'Does not report unverified recommendation freshness as healthy or mask zero rows' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'data-freshness-check' }).spec.query
+        $diagnostic = [regex]::Match($query, '(?m)^\| extend diagnostic_code = case\(.+').Value
+        $diagnostic.StartsWith('| extend diagnostic_code = case(not(has_data),') | Should -BeTrue
+        $diagnostic | Should -Match "dataset == 'Recommendations', 'RECOMMENDATIONS_FRESHNESS_UNKNOWN'"
+    }
+
     It 'Identifies the subscription and recommendation variants in reservation results' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
         $projection = [regex]::Match($query, '(?s)\| project\n(?<columns>.*?)\n\| top').Groups['columns'].Value

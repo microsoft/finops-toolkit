@@ -52,6 +52,34 @@ $expression
         $rows[2] | Should -BeExactly @('/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Shared name (bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb)')
     }
 
+    It 'Keeps recommendation freshness unverified: <Case>' -ForEach @(
+        @{ Case = 'recent'; Date = 'now()'; Include = 'true'; Count = 1; Diagnostic = 'RECOMMENDATIONS_FRESHNESS_UNKNOWN' }
+        @{ Case = 'old'; Date = 'ago(30d)'; Include = 'true'; Count = 1; Diagnostic = 'RECOMMENDATIONS_FRESHNESS_UNKNOWN' }
+        @{ Case = 'empty'; Date = 'now()'; Include = 'false'; Count = 0; Diagnostic = 'RECOMMENDATIONS_ZERO_ROWS' }
+    ) {
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'data-freshness-check' }).spec.query
+        $fixture = @"
+let Costs = () { print BillingAccountId = "billing", SubAccountId = "/subscriptions/test", ChargePeriodStart = now() };
+let Prices = () { print x_EffectivePeriodStart = now() };
+let Recommendations = () { print x_RecommendationDate = $Date | where $Include };
+let Transactions = () { print ChargePeriodStart = now(), x_IngestionTime = now() };
+"@
+        $csl = @"
+$fixture
+$query
+| where function_name == 'Recommendations()'
+| project row_count, has_data, diagnostic_code
+"@
+        $body = Join-Path $TestDrive 'recommendation-freshness-query.json'
+        @{ db = 'Hub'; csl = $csl } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 1
+        $rows[0] | Should -BeExactly @($Count, ($Count -gt 0), $Diagnostic)
+    }
+
     It 'Normalizes token units and separates other charges in <Name>' -ForEach @(
         @{ Name = 'ai-cost-by-application'; Tokens = 'TokenCount'; Cost = 'EffectiveCost' }
         @{ Name = 'ai-daily-trend'; Tokens = 'DailyTokens'; Cost = 'DailyCost' }

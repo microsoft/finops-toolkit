@@ -292,6 +292,106 @@ assert all(call.kwargs["json"]["options"]["resultFormat"] == "objectArray" for c
     }
 }
 
+Describe 'SRE Agent database quota zone evidence' {
+    It 'Preserves verified and unknown AZ access: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'request-error', 'http-error', 'invalid-json', 'absent-region', 'zones-supported', 'zones-unsupported', 'blocked') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+profile, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "db-service-quotas")
+
+message = "Subscription location read failed"
+def get(url, **kwargs):
+    path = urlsplit(url).path
+    status = 200
+    if path == "/subscriptions/test/locations":
+        if case in ("request-error", "blocked"):
+            raise RuntimeError(message)
+        if case == "http-error":
+            status = 403
+        if case == "invalid-json":
+            return Mock(status_code=200, **{"json.side_effect": ValueError(message)})
+        payload = {"value": [{
+            "name": "westus" if case == "absent-region" else "eastus",
+            "availabilityZoneMappings": [] if case == "zones-unsupported" else [{"logicalZone": "1", "physicalZone": "eastus-az1"}],
+        }]}
+    elif "/Microsoft.Sql/" in path and path.endswith("/capabilities"):
+        payload = {"properties": {
+            "status": "Unavailable" if case == "blocked" else "Available",
+            "supportedManagedInstanceVersions": [{"supportedEditions": [{"supportedFamilies": [{"name": "Gen5", "zoneRedundant": True}]}]}],
+        }}
+    elif "/Microsoft.DBforPostgreSQL/" in path and path.endswith("/capabilities"):
+        payload = {"value": [{"name": "FlexibleServerCapabilities", "properties": {
+            "restricted": "Enabled" if case == "blocked" else "Disabled",
+            "zoneRedundantHaSupported": "Enabled",
+        }}]}
+    elif "/Microsoft.DBforMySQL/" in path and path.endswith("/capabilities"):
+        payload = {"value": [] if case == "blocked" else [{"properties": {"supportedHAMode": ["ZoneRedundant"]}}]}
+    elif path.endswith("/usages"):
+        payload = {"value": []}
+    else:
+        raise AssertionError(f"Unexpected endpoint: {path}")
+    return Mock(status_code=status, text=message if status == 403 else "", reason="Forbidden" if status == 403 else "OK",
+                **{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+expected = True if case == "zones-supported" else "AZNotSupported" if case == "zones-unsupported" else False if case == "blocked" else None
+error_kind = {"request-error": "request_failed", "blocked": "request_failed", "http-error": "http_error", "invalid-json": "json_parse_failed"}.get(case)
+for details in ([False, True] if profile == "native" else [True]):
+    http.reset_mock()
+    result = scope["main"](subscription_id="test", location="eastus", services="SQLMI,POSTGRESQL,MYSQL", include_capabilities=details)
+    if isinstance(result, str):
+        result = json.loads(result)
+    assert "error" not in result, result
+    assert http.get.call_count == 6, http.get.call_args_list
+    access = result["region_access"]
+    if profile == "hub":
+        assert len(access) == 3, access
+        rows = {row["service"]: row for row in access}
+        az_key, region_key = "access_allowed_for_az", "access_allowed_for_region"
+    else:
+        rows = access
+        az_key, region_key = "az_allowed", "region_allowed"
+    assert set(rows) == {"SQL MI", "PostgreSQL Flex", "MySQL Flex"}, rows
+    for row in rows.values():
+        assert az_key in row and row[az_key] == expected, row
+        assert row[region_key] is (case != "blocked"), row
+        if profile == "hub":
+            assert row["supports_availability_zone"] is (True if case == "zones-supported" else False if case == "zones-unsupported" else None), row
+        if expected is None and (details or profile == "hub"):
+            assert "availability-zone evidence is unavailable" in row["notes"], row
+    errors = result["errors"]
+    assert len(errors) == (1 if error_kind else 0), errors
+    if error_kind:
+        error = errors[0]
+        assert error["kind"] == error_kind and error["service"] == "Azure Resource Manager", error
+        assert error["message"] == message, error
+        if case == "http-error":
+            assert error["status_code"] == 403, error
+        if profile == "hub":
+            assert urlsplit(error["source_endpoint"]).path == "/subscriptions/test/locations", error
+    assert result["quotas"] == [], result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent Native zone comparison evidence' {
     It 'Requires complete matching peer evidence: <Case>' -ForEach @(
         @{ Case = 'complete' }
