@@ -292,6 +292,76 @@ assert all(call.kwargs["json"]["options"]["resultFormat"] == "objectArray" for c
     }
 }
 
+Describe 'SRE Agent database quota warning boundary' {
+    It 'Counts warning quotas consistently with the inclusive audit threshold: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'below', 'exact', 'above', 'critical', 'missing-usage', 'zero-limit') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+profile, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "db-service-quotas")
+current, limit, percentage, at_risk, critical = {
+    "below": (7999, 10000, 79.99, False, False),
+    "exact": (8000, 10000, 80.0, True, False),
+    "above": (8001, 10000, 80.01, True, False),
+    "critical": (9600, 10000, 96.0, True, True),
+    "missing-usage": (None, 10000, None, False, False),
+    "zero-limit": (0, 0, None, False, False),
+}[case]
+
+def get(url, **kwargs):
+    path = urlsplit(url).path
+    if path == "/subscriptions/test/locations":
+        payload = {"value": [{"name": "eastus", "availabilityZoneMappings": []}]}
+    elif path.endswith("/capabilities"):
+        payload = {"properties": {"status": "Available"}}
+    elif path.endswith("/usages"):
+        payload = {"value": [{"name": "ManagedInstanceVCoreQuota", "properties": {
+            "currentValue": current, "limit": limit, "unit": "Count",
+        }}]}
+    else:
+        raise AssertionError(f"Unexpected endpoint: {path}")
+    return Mock(status_code=200, **{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+result = scope["main"](subscription_id="test", location="eastus", services="SQLMI", include_zero_usage=True)
+if isinstance(result, str):
+    result = json.loads(result)
+assert "error" not in result and not result["errors"], result
+assert http.get.call_count == 3, http.get.call_args_list
+assert len(result["quotas"]) == 1, result
+quota = result["quotas"][0]
+assert quota["current_value"] == current and quota["limit"] == limit, quota
+assert quota["utilization_pct"] == percentage, quota
+if profile == "hub":
+    assert quota["at_risk_80"] is at_risk and quota["at_risk_95"] is critical, quota
+    assert result["at_risk_count"] == int(at_risk), result
+    assert result["warning_count"] == int(at_risk and not critical), result
+    assert result["critical_count"] == int(critical), result
+else:
+    assert result["summary"]["total_checked"] == 1, result
+    assert result["summary"]["warning_count_ge_80pct"] == int(at_risk), result
+    assert result["summary"]["critical_count_ge_95pct"] == int(critical), result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent database quota zone evidence' {
     It 'Preserves verified and unknown AZ access: <Profile> <Case>' -ForEach @(
         foreach ($recipeProfile in 'hub', 'native') {

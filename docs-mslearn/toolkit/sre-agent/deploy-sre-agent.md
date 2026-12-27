@@ -3,7 +3,7 @@ title: Deploy Azure SRE Agent for FinOps
 description: Deploy Azure SRE Agent with Microsoft Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/16/2026
+ms.date: 12/27/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -104,7 +104,7 @@ After deployment finishes, grant only the roles needed for the tools and schedul
 To compare availability zone mappings across subscriptions with `zone-mapping`:
 
 1. [Register the `Microsoft.Resources/AvailabilityZonePeering` feature](/azure/azure-resource-manager/management/preview-features) on the reference subscription, not on the peer subscriptions listed in the request.
-2. On the reference subscription, assign the agent's user-assigned managed identity a [custom role](/azure/role-based-access-control/custom-roles) that grants `Microsoft.Resources/checkZonePeers/action`. **Reader** alone doesn't grant this action.
+2. On the reference subscription, assign the agent's user-assigned managed identity a [custom role](/azure/role-based-access-control/custom-roles) that grants `Microsoft.Resources/checkZonePeers/action`. Also grant `Microsoft.Resources/subscriptions/locations/read`, either in that custom role or through **Reader**. Both profiles read the reference zones to check that peer mappings are complete. **Reader** alone doesn't grant the comparison action.
 
 To assign roles after deployment, make sure you have the required assignment permissions at each target scope and follow the Azure guidance:
 
