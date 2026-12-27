@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/26/2026
+ms.date: 12/27/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -117,7 +117,7 @@ _Released November 2026_
   - Fixed `ListCost`/`ContractedCost` never being repaired for rows without a Microsoft meter or offer ID (for example, third-party Marketplace/ISV purchases), which left `ListCost` at 0 despite a real `EffectiveCost` and corrupted Effective Savings Rate reporting; also cleared the `MissingListCost` data-quality flag once a row is successfully repaired instead of leaving it flagged as broken ([#2214](https://github.com/microsoft/finops-toolkit/issues/2214), [#2235](https://github.com/microsoft/finops-toolkit/issues/2235)).
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
-  - Fixed Azure Hybrid Benefit license columns ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
+  - Fixed Azure Hybrid Benefit license quantity and status for SQL Server and FOCUS 1.0 data in FinOps hubs ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
     - SQL Server now uses a minimum of 4 core licenses instead of the Windows Server minimum of 8.
     - `x_SkuLicenseQuantity` and `x_SkuLicenseUnit` are now empty when `x_SkuLicenseType` is empty, and FOCUS 1.0 data uses the same license type and status rules as FOCUS 1.2 data.
     - `x_SkuLicenseStatus` is now always `Not enabled` instead of `Not Enabled` for some rows. The Data Explorer dashboard accepts both, so eligible resources from FOCUS 1.0 data are no longer left out. Update custom queries that use a case-sensitive filter.
