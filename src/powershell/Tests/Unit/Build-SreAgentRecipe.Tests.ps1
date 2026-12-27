@@ -292,6 +292,158 @@ assert all(call.kwargs["json"]["options"]["resultFormat"] == "objectArray" for c
     }
 }
 
+Describe 'SRE Agent non-compute quota scopes' {
+    It 'Preserves regional counts and subscription-wide controls: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'multi-region', 'selected-region', 'named-region', 'zero-region', 'warning', 'table', 'missing-region', 'graph-failed', 'locations-failed', 'empty') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, re, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+profile, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "non-compute-quotas")
+regions = ["eastus", "westus", "northeurope"]
+sql, bus = "microsoft.sql/servers", "microsoft.servicebus/namespaces"
+app, vault = "microsoft.web/serverfarms", "microsoft.keyvault/vaults"
+inventory = [
+    {"type": kind, "location": region, "current_count": count}
+    for region in regions
+    for kind, count in ((sql, 150), (bus, 600), (app, 200), (vault, 1000))
+]
+if case in ("warning", "named-region"):
+    for row in inventory:
+        if row["location"] == "eastus" and row["type"] in (sql, bus):
+            row["current_count"] = 200 if row["type"] == sql else 800
+if case == "missing-region":
+    inventory[0]["location"] = ""
+
+def get(url, **kwargs):
+    path = urlsplit(url).path
+    if path == "/subscriptions/test/locations":
+        if case == "locations-failed":
+            raise RuntimeError("Location enumeration unavailable")
+        payload = {"value": [] if case == "empty" else [{"name": region} for region in regions]}
+    elif "/Microsoft.Storage/locations/" in path:
+        if case == "named-region":
+            assert "/locations/eastus/usages" in path, path
+        payload = {"value": [{"name": {"value": "StorageAccounts"}, "currentValue": 2, "limit": 250}]}
+    elif "/Microsoft.Network/locations/" in path:
+        if case == "named-region":
+            assert "/locations/eastus/usages" in path, path
+        payload = {"value": [{"name": {"value": "NetworkWatchers"}, "currentValue": 1, "limit": 1}]}
+    else:
+        raise AssertionError(f"Unexpected endpoint: {path}")
+    return Mock(**{"json.return_value": payload})
+
+def graph(url, *, json, **kwargs):
+    assert urlsplit(url).path == "/providers/Microsoft.ResourceGraph/resources"
+    assert json["subscriptions"] == ["test"]
+    if case == "graph-failed":
+        raise RuntimeError("Resource Graph unavailable")
+    rows = [] if case == "empty" else inventory
+    if not re.search(r"\bsummarize\b[^\n]*\bby\b[^\n]*\blocation\b", json["query"], re.I):
+        totals = {}
+        for row in rows:
+            totals[row["type"]] = totals.get(row["type"], 0) + row["current_count"]
+        rows = [{"type": kind, "current_count": count} for kind, count in totals.items()]
+    # Offset pages re-run ARG, whose aggregate rows have no guaranteed order.
+    if http.post.call_count % 2 == 0:
+        rows = rows[::-1]
+    data = rows
+    if case == "table":
+        columns = ["type", "location", "current_count"]
+        data = {"columns": [{"name": name} for name in columns],
+                "rows": [[row.get(name) for name in columns] for row in rows]}
+    return Mock(**{"json.return_value": {"data": data}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+http.post.side_effect = graph
+scope = {}
+exec(code, scope)
+args = {"subscription_id": "test", "include_zero_usage": True}
+if case in ("selected-region", "zero-region"):
+    args["location"] = "WestUS" if case == "selected-region" else "centralus"
+elif case == "named-region":
+    args["location"] = "East US"
+
+quotas, pages = [], []
+while True:
+    result = scope["main"](**args)
+    if isinstance(result, str):
+        assert len(result) < 880, result
+        result = json.loads(result)
+    assert "error" not in result, result
+    pages.append(result)
+    if profile == "hub":
+        quotas = result["quotas"]
+    else:
+        for row in result["quotas"]:
+            provider = result["summary"]["providers_checked"][row[0]]
+            quotas.append({"service_name": provider, "current": row[2], "limit": row[3],
+                           "location": row[6] if len(row) > 6 else "subscription",
+                           "flag": row[5] if len(row) > 5 else None})
+    if "next_offset" not in result:
+        break
+    assert result["next_offset"] > args.get("offset", -1) and len(pages) < 30, result
+    args["offset"] = result["next_offset"]
+
+expected_regions = ["westus"] if case == "selected-region" else ["eastus"] if case == "named-region" else ["centralus"] if case == "zero-region" else ["unknown"] if case == "empty" else sorted(regions)
+fallback = {name: [q for q in quotas if q["service_name"] == name]
+            for name in ("SQL servers", "Service Bus namespaces", "App Service plans", "Key Vault vaults")}
+for name, kind, limit, count in (("SQL servers", sql, 250, 150), ("Service Bus namespaces", bus, 1000, 600)):
+    rows = fallback[name]
+    assert [q["location"] for q in rows] == expected_regions, (name, rows)
+    for quota in rows:
+        expected = None if case in ("graph-failed", "empty") or (case == "missing-region" and kind == sql) else 0 if case == "zero-region" else count
+        if case in ("warning", "named-region") and quota["location"] == "eastus":
+            expected = 200 if kind == sql else 800
+        assert quota["current"] == expected and quota["limit"] == limit, quota
+        if profile == "hub":
+            assert quota["scope"] == "regional", quota
+            assert quota["utilization_pct"] == (None if expected is None else expected / limit * 100), quota
+            assert "estimated regional limit" in quota["quota_name"], quota
+        elif expected is None:
+            assert quota["flag"] == "unknown_read_error", quota
+for name, total in (("App Service plans", 600), ("Key Vault vaults", 3000)):
+    rows = fallback[name]
+    assert len(rows) == 1 and rows[0]["location"] == "subscription", rows
+    assert rows[0]["current"] == (None if case == "graph-failed" else 0 if case == "empty" else total), rows
+if case not in ("locations-failed", "empty"):
+    for service, current in (("Storage", 2), ("Network", 1)):
+        rows = [q for q in quotas if q["service_name"] == service]
+        assert len(rows) == len(expected_regions) and all(q["current"] == current for q in rows), rows
+if case == "missing-region":
+    errors = [error for page in pages for error in page.get("errors", [])]
+    assert errors, pages
+    assert all(error["service_name"] == "SQL servers" for error in errors), errors
+expected_risk = 2 if case in ("warning", "named-region") else 0
+if profile == "hub":
+    assert result["at_risk_count"] == expected_risk, result
+    assert result["suppressed_count"] == (0 if case in ("locations-failed", "empty") else len(expected_regions)), result
+    if case in ("missing-region", "graph-failed", "locations-failed", "empty"):
+        assert result["errors"], result
+else:
+    assert result["summary"]["warning_count_ge_80pct"] == expected_risk, result
+    assert result["summary"]["critical_count_ge_95pct"] == 0, result
+    assert result["summary"]["total_checked"] == len(quotas), (result, quotas)
+    if case in ("multi-region", "table"):
+        assert len(pages) > 1, pages
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent database quota warning boundary' {
     It 'Counts warning quotas consistently with the inclusive audit threshold: <Profile> <Case>' -ForEach @(
         foreach ($recipeProfile in 'hub', 'native') {

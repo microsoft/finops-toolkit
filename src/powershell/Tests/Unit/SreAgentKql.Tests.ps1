@@ -62,10 +62,23 @@ Describe 'SRE Agent KQL enrichment' {
 
     It 'Identifies the subscription and recommendation variants in reservation results' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
-        $projection = [regex]::Match($query, '(?s)\| project\n(?<columns>.*?)\n\| top').Groups['columns'].Value
+        $projection = [regex]::Match($query, '(?s)\| project\n(?<columns>.*?)(?:\n\||\z)').Groups['columns'].Value
         $projection | Should -Match '(?m)^\s*SubAccountId = tostring\(SubAccountId\)'
         $projection | Should -Match '(?m)^\s*x_CommitmentDiscountScope = '
         $projection | Should -Match '(?m)^\s*x_LookbackPeriodLabel = .*x_LookbackPeriodDuration'
+    }
+
+    It 'Selects bounded reservation snapshots without ranking unverified monetary amounts' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
+        $query | Should -Match "CurrencyIssue = 'Recommendation currency is unavailable; results are the latest 10 snapshots, not ranked by savings'"
+        $query | Should -Not -Match '(?im)^\|\s*(top|order by|sort by).*(Savings|Cost)'
+        $selection = [regex]::Match($query, '(?m)^\| order by (?<keys>[^\r\n]+)').Groups['keys'].Value
+        $selection | Should -Match '^x_RecommendationDate desc, SubAccountId asc'
+        foreach ($key in 'x_CommitmentDiscountScope', 'x_LookbackPeriodDuration', 'x_CommitmentDiscountNormalizedSize', 'x_SkuMeterId', 'x_SkuTerm', 'RegionId', 'x_CommitmentDiscountNormalizedGroup') {
+            $selection | Should -Match "\b$key\b" -Because 'the cutoff must be deterministic for same-date variants'
+        }
+        $query.IndexOf('| take 10') | Should -BeGreaterThan $query.IndexOf('| order by')
+        $query.IndexOf('| project') | Should -BeGreaterThan $query.IndexOf('| take 10')
     }
 
     It 'Counts each nonempty resource ID once and retains all charges' {

@@ -202,6 +202,38 @@ $query
         $rows[3] | Should -BeExactly @('/subscriptions/b', 'Subscription', '30 days', 60)
     }
 
+    It 'Selects the latest reservation snapshots deterministically without comparing unverified currencies' {
+        $fixture = @'
+let Recommendations = () {
+    range i from 0 to 12 step 1
+    | extend SubAccountId = iff(i == 0, "/subscriptions/a", "/subscriptions/b"),
+        x_RecommendationDate = iff(i == 0, datetime(2026-01-03), datetime(2026-01-02)),
+        Savings = iff(i == 0, 1.0, 10000.0 + i),
+        Size = strcat("size", iff(i < 10, "0", ""), tostring(i))
+    | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
+        x_EffectiveCostBefore = 20000.0, x_EffectiveCostAfter = 20000.0 - Savings,
+        x_RecommendationDetails = bag_pack(
+            "RegionId", "eastus", "RegionName", "East US", "CommitmentDiscountScope", "Single",
+            "LookbackPeriodDuration", "P30D", "CommitmentDiscountNormalizedSize", Size,
+            "CommitmentDiscountNormalizedGroup", "Dv5", "SkuMeterId", "same-meter", "SkuTerm", 12)
+};
+'@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
+        $body = Join-Path $TestDrive 'reservation-currency-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query`n| project SubAccountId, x_CommitmentDiscountNormalizedSize, x_CommitmentDiscountSavings, CurrencyIssue" } |
+            ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 10
+        $issue = 'Recommendation currency is unavailable; results are the latest 10 snapshots, not ranked by savings'
+        $rows[0] | Should -BeExactly @('/subscriptions/a', 'size00', 1, $issue)
+        foreach ($index in 1..9) {
+            $rows[$index] | Should -BeExactly @('/subscriptions/b', ('size{0:D2}' -f $index), (10000 + $index), $issue)
+        }
+    }
+
     It 'Selects the latest COIN snapshots without treating savings as reporting-period amounts' {
         $fixture = @'
 let Recommendations = () {
