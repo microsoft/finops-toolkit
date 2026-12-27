@@ -285,15 +285,72 @@ $extraRows
         }
     }
 
+    It 'Preserves known core hours without overstating incomplete commitment coverage: <Case>' -ForEach @(
+        @{ Case = 'missing-cores'; Details = '{}'; Quantity = '5.0'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'missing-quantity'; Details = '{"VCPUs":2}'; Quantity = 'real(null)'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'mixed-missing'; Details = '{"VCPUs":2}'; Quantity = '5.0'; OnDemand = 10; Incomplete = $true }
+        @{ Case = 'valid-vcpus'; Details = '{"VCPUs":2}'; Quantity = '5.0'; OnDemand = 10; Incomplete = $false }
+        @{ Case = 'valid-vcores'; Details = '{"vCores":2}'; Quantity = '5.0'; OnDemand = 10; Incomplete = $false }
+        @{ Case = 'zero-quantity'; Details = '{"VCPUs":2}'; Quantity = '0.0'; OnDemand = 0; Incomplete = $false }
+        @{ Case = 'all-missing'; Details = '{}'; Quantity = '5.0'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'non-core-charge'; Details = '{"VCPUs":2}'; Quantity = '5.0'; OnDemand = 10; Incomplete = $false }
+        @{ Case = 'sql-missing-quantity'; Details = '{"vCores":2}'; Quantity = 'real(null)'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'sql-invalid-cores'; Details = '{"vCores":"unknown"}'; Quantity = '5.0'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'sql-null-cores'; Details = '{"vCores":null}'; Quantity = '5.0'; OnDemand = 0; Incomplete = $true }
+        @{ Case = 'all-zero'; Details = '{"VCPUs":2}'; Quantity = '0.0'; OnDemand = 0; Incomplete = $false }
+    ) {
+        $reservedDetails = if ($Case -eq 'all-missing') { '{}' } else { '{"VCPUs":4}' }
+        $reservedHours = if ($Case -in 'all-missing', 'all-zero') { 0 } else { 20 }
+        $reservedQuantity = if ($Case -eq 'all-zero') { '0.0' } else { '5.0' }
+        $meter = if ($Case -like 'sql-*') { 'SQL Database' } else { 'Virtual Machines' }
+        $extra = switch ($Case) {
+            'mixed-missing' { '"", "{}", 5.0, "Virtual Machines",' }
+            'non-core-charge' { '"", "{}", 100.0, "Storage",' }
+            default { '' }
+        }
+        $fixture = @"
+let Costs = () {
+    datatable(CommitmentDiscountType:string, Details:string, ConsumedQuantity:real, x_SkuMeterCategory:string) [
+        "Reservation", '$reservedDetails', $reservedQuantity, "Virtual Machines",
+        "", '$Details', $Quantity, "$meter",
+        $extra
+    ]
+    | extend x_SkuDetails = parse_json(Details), ChargePeriodStart = datetime(2026-01-10), ChargeCategory = "Usage"
+};
+"@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'commitment-discount-utilization' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'commitment-coverage-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $frame = ($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult'
+        @($frame.Columns.ColumnName) | Should -BeExactly @('CommitmentDiscountType', 'TotalConsumedCoreHours', 'PercentOfTotal')
+        $frame.Rows.Count | Should -Be 2
+        @($frame.Rows | ForEach-Object { $_[0] } | Sort-Object) | Should -BeExactly @('On Demand', 'Reservation')
+        foreach ($row in $frame.Rows) {
+            $hours = if ($row[0] -eq 'Reservation') { $reservedHours } else { $OnDemand }
+            $row[1] | Should -Be $hours
+            if ($Incomplete -or $Case -eq 'all-zero') {
+                $row[2] | Should -BeNullOrEmpty
+            } else {
+                $row[2] | Should -Not -BeNullOrEmpty
+                [Math]::Abs($row[2] - 100 * $hours / ($reservedHours + $OnDemand)) | Should -BeLessThan 1e-10
+            }
+        }
+    }
+
     It 'Keeps distinct reservation opportunities and selects the latest matching snapshot' {
         $fixture = @'
 let Recommendations = () {
-    datatable(SubAccountId:string, Scope:string, Lookback:string, x_RecommendationDate:datetime, Savings:real) [
-        "/subscriptions/a", "Single", "P30D", datetime(2026-01-01), 90,
-        "/subscriptions/a", "Single", "P30D", datetime(2026-01-02), 50,
-        "/subscriptions/b", "Single", "P30D", datetime(2026-01-02), 60,
-        "/subscriptions/a", "Shared", "P30D", datetime(2026-01-02), 70,
-        "/subscriptions/a", "Single", "P7D", datetime(2026-01-02), 80
+    datatable(SubAccountId:string, Scope:string, Lookback:string, x_RecommendationDate:datetime, x_IngestionTime:datetime, Savings:real) [
+        "/subscriptions/a", "Single", "P30D", datetime(2026-01-01), datetime(2026-01-06), 90,
+        "/subscriptions/a", "Single", "P30D", datetime(2026-01-02), datetime(2026-01-03), 99,
+        "/subscriptions/a", "Single", "P30D", datetime(2026-01-02), datetime(2026-01-04), 50,
+        "/subscriptions/b", "Single", "P30D", datetime(2026-01-02), datetime(2026-01-04), 60,
+        "/subscriptions/a", "Shared", "P30D", datetime(2026-01-02), datetime(2026-01-04), 70,
+        "/subscriptions/a", "Single", "P7D", datetime(2026-01-02), datetime(2026-01-04), 80
     ]
     | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",
         x_EffectiveCostBefore = 100.0, x_EffectiveCostAfter = 100.0 - Savings,
@@ -329,6 +386,7 @@ let Recommendations = () {
     range i from 0 to 12 step 1
     | extend SubAccountId = iff(i == 0, "/subscriptions/a", "/subscriptions/b"),
         x_RecommendationDate = iff(i == 0, datetime(2026-01-03), datetime(2026-01-02)),
+        x_IngestionTime = datetime(2026-01-04),
         Savings = iff(i == 0, 1.0, 10000.0 + i),
         Size = strcat("size", iff(i < 10, "0", ""), tostring(i))
     | extend x_SourceProvider = "Microsoft", x_SourceType = "ReservationRecommendations",

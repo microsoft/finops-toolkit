@@ -1312,6 +1312,19 @@ assert second["groups"][0]["name"] == "second" and "detail_error" not in second[
     }
 }
 
+Describe 'SRE Agent Native delivery policy' {
+    It 'Uses configured delivery through the schedule owner without requiring unavailable tools' {
+        $recipe = Get-Content "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" -Raw | ConvertFrom-Json -Depth 100
+        $instructions = $recipe.customInstructions
+        $instructions | Should -Not -Match 'cost-management-teams_teams_'
+        $instructions | Should -Match 'schedule owner makes one final delivery attempt'
+        $instructions | Should -Match 'If Teams is not configured or available, return the completed report in the run output'
+        $instructions | Should -Match 'Do not prompt for a channel during a scheduled run'
+        $instructions | Should -Match 'If a configured delivery attempt fails, mark the task/run failed'
+        $instructions | Should -Match 'Do not silently fall back'
+    }
+}
+
 Describe 'SRE Agent capacity utilization evidence' {
     It 'Reports complete utilization or an explicit group error: <Case>' -ForEach @(
         @{ Case = 'missing-view' }
@@ -1324,11 +1337,16 @@ Describe 'SRE Agent capacity utilization evidence' {
         @{ Case = 'missing-allocated' }
         @{ Case = 'null-allocated' }
         @{ Case = 'invalid-vm' }
+        @{ Case = 'blank-vm' }
+        @{ Case = 'malformed-vm' }
         @{ Case = 'mixed-reservations' }
+        @{ Case = 'mixed-malformed' }
         @{ Case = 'empty-group' }
         @{ Case = 'empty' }
         @{ Case = 'idle' }
         @{ Case = 'allocated' }
+        @{ Case = 'scale-set' }
+        @{ Case = 'mixed-case' }
     ) {
         $python = if ($IsWindows) { 'python' } else { 'python3' }
         $fixture = @'
@@ -1341,7 +1359,10 @@ code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] ==
 case = sys.argv[2]
 prefix = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/capacityReservationGroups/"
 groups = [{"name": name, "id": prefix + name} for name in ("first", "second")]
-valid = {"name": "r1", "utilizationInfo": {"currentCapacity": 8, "virtualMachinesAllocated": [{"id": "/vm/a"}, {"id": "/vm/b"}]}}
+vm_prefix = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/"
+valid = {"name": "r1", "utilizationInfo": {"currentCapacity": 8, "virtualMachinesAllocated": [
+    {"id": vm_prefix + "virtualMachines/a"}, {"id": vm_prefix + "virtualMachines/b"}
+]}}
 detail = {"properties": {"instanceView": {"capacityReservations": [copy.deepcopy(valid)]}}}
 reservations = detail["properties"]["instanceView"]["capacityReservations"]
 utilization = reservations[0]["utilizationInfo"]
@@ -1355,10 +1376,21 @@ elif case == "negative-capacity": utilization["currentCapacity"] = -1
 elif case == "missing-allocated": utilization.pop("virtualMachinesAllocated")
 elif case == "null-allocated": utilization["virtualMachinesAllocated"] = None
 elif case == "invalid-vm": utilization["virtualMachinesAllocated"] = [{}]
+elif case == "blank-vm": utilization["virtualMachinesAllocated"] = [{"id": " "}]
+elif case == "malformed-vm": utilization["virtualMachinesAllocated"] = [{"id": "not-an-arm-resource-id"}]
 elif case == "mixed-reservations": reservations.append({"name": "r2", "utilizationInfo": {"currentCapacity": 8}})
+elif case == "mixed-malformed": reservations.append({"name": "r2", "utilizationInfo": {
+    "currentCapacity": 8, "virtualMachinesAllocated": [{"id": "not-an-arm-resource-id"}]
+}})
 elif case == "empty-group": reservations.clear()
 elif case == "empty": utilization.update(currentCapacity=0, virtualMachinesAllocated=[])
 elif case == "idle": utilization["virtualMachinesAllocated"] = []
+elif case == "scale-set": utilization["virtualMachinesAllocated"] = [
+    {"id": vm_prefix + "virtualMachineScaleSets/vmss/virtualMachines/0"}
+]
+elif case == "mixed-case": utilization["virtualMachinesAllocated"] = [
+    {"id": (vm_prefix + "virtualMachines/a").upper()}
+]
 
 def get(url, **kwargs):
     if "/capacityReservationGroups?" in url:
@@ -1381,9 +1413,10 @@ result = scope["main"](subscription_id="sub")
 assert "error" not in result, result
 items = result["capacity_reservation_groups"]
 assert items[-1]["name"] == "second", result
-if case in ("empty-group", "empty", "idle", "allocated"):
+if case in ("empty-group", "empty", "idle", "allocated", "scale-set", "mixed-case"):
     assert len(items) == 2 and not result.get("errors"), result
-    expected = {"empty-group": (0, 0, 0), "empty": (0, 0, 0), "idle": (8, 0, 8), "allocated": (8, 2, 6)}[case]
+    expected = {"empty-group": (0, 0, 0), "empty": (0, 0, 0), "idle": (8, 0, 8),
+                "allocated": (8, 2, 6), "scale-set": (8, 1, 7), "mixed-case": (8, 1, 7)}[case]
     assert tuple(items[0][key] for key in ("reserved_count", "allocated_count", "waste_count")) == expected, result
 else:
     assert len(items) == 1, result
