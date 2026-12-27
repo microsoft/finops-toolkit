@@ -610,7 +610,8 @@ Describe 'SRE Agent database quota usage evidence' {
         foreach ($recipeProfile in 'hub', 'native') {
             foreach ($service in 'SQLMI', 'POSTGRESQL') {
                 $cases = if ($recipeProfile -eq 'native') {
-                    'missing', 'null', 'invalid', 'boolean', 'nonfinite', 'overflow', 'zero', 'active'
+                    'missing', 'null', 'invalid', 'boolean', 'nonfinite', 'overflow', 'zero', 'active',
+                    'string-zero', 'string-active', 'string-decimal'
                 } else { 'null', 'zero', 'active' }
                 foreach ($case in $cases) {
                     @{ Profile = $recipeProfile; Service = $service; Case = $case }
@@ -628,10 +629,11 @@ from urllib.parse import urlsplit
 profile, service, case = sys.argv[2:5]
 with open(sys.argv[1], encoding="utf-8") as recipe:
     code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "db-service-quotas")
-unknown = case not in ("zero", "active")
+unknown = case not in ("zero", "active", "string-zero", "string-active", "string-decimal")
 values = {"null": None, "invalid": "unavailable", "boolean": False, "nonfinite": "NaN",
-          "overflow": 10**400, "zero": 0, "active": 85}
-expected = None if unknown else values[case]
+          "overflow": 10**400, "zero": 0, "active": 85,
+          "string-zero": "0", "string-active": "85", "string-decimal": "85.5"}
+expected = None if unknown else float(values[case])
 prefix = "ManagedInstanceVCoreQuota" if service == "SQLMI" else "vCores"
 targets = [prefix + str(i) for i in range(12 if case == "pressure" else 1)]
 
@@ -691,6 +693,7 @@ for include_zero in ([False, True] if profile == "native" else [True]):
     assert by_name[prefix + "Healthy"]["utilization_pct"] == 85, quotas
     if profile == "hub" or include_zero:
         assert by_name[prefix + "Unused"]["current_value"] == 0, quotas
+        assert type(by_name[prefix + "Unused"]["current_value"]) is float, quotas
     else:
         assert prefix + "Unused" not in by_name, quotas
     for name in targets:
@@ -700,12 +703,16 @@ for include_zero in ([False, True] if profile == "native" else [True]):
         row = by_name[name]
         assert row["current_value"] == expected, row
         assert row["utilization_pct"] == (None if unknown else expected), row
+        if not unknown:
+            assert isinstance(row["current_value"], (int, float)), row
+            if case in ("zero", "active"):
+                assert isinstance(row["current_value"], int), row
         if unknown and profile == "native":
             assert row["flag"] == "unknown_read_error", row
     if profile == "native":
         assert result["summary"]["total_checked"] == len(targets) + 2, result
-        assert result["summary"]["zero_usage_count"] == 1 + int(case == "zero"), result
-        assert result["summary"]["warning_count_ge_80pct"] == 1 + int(case == "active"), result
+        assert result["summary"]["zero_usage_count"] == 1 + int(case in ("zero", "string-zero")), result
+        assert result["summary"]["warning_count_ge_80pct"] == 1 + int(case in ("active", "string-active", "string-decimal")), result
         assert result["summary"]["critical_count_ge_95pct"] == 0, result
         if case == "pressure" and not include_zero:
             assert len(pages) > 1, pages
@@ -714,6 +721,123 @@ for include_zero in ([False, True] if profile == "native" else [True]):
     assert http.get.call_count % 3 == 0, http.get.call_args_list
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Service $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent Compute SKU restriction regions' {
+    It 'Scopes restriction details and counts to the requested region: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'foreign-zone', 'foreign-location-values', 'foreign-location-info',
+                'target-zone', 'target-location', 'multi-region', 'unscoped-zone', 'untyped', 'mixed') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+profile, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "sku-availability")
+foreign = {"type": "Zone", "values": ["1"], "reasonCode": "QuotaId",
+           "restrictionInfo": {"locations": ["westus"], "zones": ["1"]}}
+target = {"type": "Zone", "values": ["1"], "reasonCode": "NotAvailableForSubscription",
+          "restrictionInfo": {"locations": ["EASTUS"], "zones": ["1"]}}
+cases = {
+    "foreign-zone": ([foreign], []),
+    "foreign-location-values": ([{"type": "Location", "values": ["westus"], "reasonCode": "QuotaId"}], []),
+    "foreign-location-info": ([{"type": "Location", "reason_code": "QuotaId",
+                               "restriction_info": {"locations": ["westus"]}}], []),
+    "target-zone": ([target], [target]),
+    "target-location": ([{"type": "Location", "values": ["EASTUS"], "reasonCode": "QuotaId"}],
+                        [{"type": "Location", "values": ["EASTUS"], "reasonCode": "QuotaId"}]),
+    "multi-region": ([{**target, "restrictionInfo": {"locations": ["westus", "EASTUS"], "zones": ["1"]}}],
+                     [{**target, "restrictionInfo": {"locations": ["westus", "EASTUS"], "zones": ["1"]}}]),
+    "unscoped-zone": ([{"type": "Zone", "values": ["1"], "reasonCode": "QuotaId",
+                        "restrictionInfo": {"zones": ["1"]}}],
+                      [{"type": "Zone", "values": ["1"], "reasonCode": "QuotaId",
+                        "restrictionInfo": {"zones": ["1"]}}]),
+    "untyped": ([{"values": ["1"], "reasonCode": "QuotaId"}],
+                [{"values": ["1"], "reasonCode": "QuotaId"}]),
+    "mixed": ([foreign, target], [target]),
+}
+restrictions, expected = cases[case]
+names = [f"Standard_D{i + 2}_v5" for i in range(9 if case == "mixed" else 1)]
+skus = [{"name": name, "capabilities": [{"name": "vCPUs", "value": "2"}],
+         "locationInfo": [{"location": "westus", "zones": ["2"]}, {"location": "eastus", "zones": ["1", "3"]}],
+         "restrictions": restrictions} for name in names]
+endpoint = "https://management.azure.com/subscriptions/test/providers/Microsoft.Compute/skus"
+next_link = endpoint + "?api-version=2021-07-01&$skiptoken=page2"
+
+def get(url, **kwargs):
+    if url == endpoint:
+        assert kwargs["params"] == {"api-version": "2021-07-01", "$filter": "location eq 'EaStUs'"}, kwargs
+        payload = {"value": skus[:1], "nextLink": next_link}
+    elif url == next_link:
+        assert kwargs["params"] is None, kwargs
+        payload = {"value": skus[1:]}
+    else:
+        raise AssertionError(f"Unexpected endpoint: {url}")
+    return Mock(**{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+args = {"subscription_id": "test", "location": "EaStUs"}
+rows, pages = [], []
+while True:
+    before = http.get.call_count
+    result = scope["main"](**args)
+    if isinstance(result, str):
+        assert len(result) < 900, result
+        result = json.loads(result)
+    assert "error" not in result, result
+    assert http.get.call_count == before + 2, http.get.call_args_list
+    pages.append(result)
+    if profile == "native":
+        assert result["summary"] == {"total_matching_skus": len(names),
+                                      "unrestricted_count": 0 if expected else len(names),
+                                      "restricted_count": len(names) if expected else 0}, result
+        assert not result["unrestricted_skus" if expected else "restricted_skus"], result
+        rows += result["restricted_skus" if expected else "unrestricted_skus"]
+        offset = result["pagination"]["next_offset"]
+        if offset is not None:
+            assert offset > args.get("offset", 0) and len(pages) < 20, result
+            args["offset"] = offset
+            continue
+    else:
+        rows += result["skus"]
+        assert result["restriction_summary"] == {
+            "total_skus": len(names), "restricted_skus": len(names) if expected else 0,
+            "restriction_count": len(expected) * len(names),
+            "reason_codes": {expected[0]["reasonCode"]: len(names)} if expected else {},
+        }, result
+    break
+assert [row["sku" if profile == "native" else "name"] for row in rows] == names, rows
+if profile == "native" and case == "mixed":
+    assert len(pages) > 1, pages
+for row in rows:
+    assert row["zones" if profile == "native" else "zones_available"] == ("1,3" if profile == "native" else ["1", "3"]), row
+    if profile == "native":
+        assert row["restricted"] == bool(expected), row
+    actual = row.get("restrictions", [])
+    assert len(actual) == len(expected), row
+    for item, original in zip(actual, expected):
+        assert item["type"] == original.get("type"), item
+        assert item["values"] == original.get("values", []), item
+        assert item["reason_code"] == original["reasonCode"], item
+        info = original.get("restrictionInfo")
+        if info:
+            assert item["restriction_info"] == {"locations": info.get("locations", []),
+                                               "zones": info.get("zones", [])}, item
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }
