@@ -3,7 +3,7 @@ title: FinOps hub template
 description: Learn about what's included in the FinOps hub template including parameters, resources, and outputs.
 author: flanakin
 ms.author: micflan
-ms.date: 12/02/2026
+ms.date: 12/22/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -99,6 +99,11 @@ Here are the parameters you can use to customize the deployment:
 | **dataExplorerFinalRetentionInMonths** | Int    | Optional. Number of months of data to retain in the Data Explorer \*_final_v\* tables. If not specified, a redeploy keeps the current value in **config/settings.json**.                                                                                                                                                               | 13 (new hubs)      |
 | **remoteHubStorageUri**                | String | Optional. Data Lake storage endpoint from the remote (primary) hub storage account. Used for cross-tenant cost data collection where this hub sends processed data to a central hub. Example: `https://primaryhub.dfs.core.windows.net/` |                    |
 | **remoteHubStorageKey**                | String | Optional. Storage account access key for the remote (primary) hub. Used with remoteHubStorageUri for cross-tenant scenarios. Must be kept secure as it provides full storage access.                                          |                    |
+| **awsAccountId** | String | Optional. AWS account ID that owns the AWS FOCUS data export to ingest from Amazon S3. Required to ingest AWS costs. | |
+| **awsS3BucketName** | String | Optional. Name of the Amazon S3 bucket with the AWS FOCUS data export. Required to ingest AWS costs. | |
+| **awsS3ExportPath** | String | Optional. Path of the AWS FOCUS data export in the S3 bucket, including the export name and without leading or trailing slashes. Example: `focus/my-export`. Required to ingest AWS costs. | |
+| **awsS3AccessKeyId** | String | Optional. Access key ID for an AWS IAM user with read access to the S3 bucket. Required to ingest AWS costs. | |
+| **awsS3SecretAccessKey** | String | Optional. Secret access key for the AWS IAM user. Stored in Key Vault. AWS costs are only ingested when this is specified. | |
 | **enableManagedExports**               | Bool   | Optional. Enable managed exports where your FinOps hub instance will create and run Cost Management exports on your behalf. Not supported for Microsoft Customer Agreement (MCA) billing profiles. Requires the ability to grant the Role Based Access Control Administrator role to FinOps hubs, which is required to create Cost Management exports.                                                                                                                                                                      | True               |
 | **enableRecommendations**              | Bool   | Optional. Enable recommendations ingested from Azure Resource Graph based on configurable queries. The Data Factory managed identity requires Reader role on management groups or subscriptions to execute Resource Graph queries.                                                                                                                                                                                                                                                                        | False              |
 | **enableAHBRecommendations**           | Bool   | Optional. Enable Azure Hybrid Benefit recommendations that flag VMs and SQL VMs without Azure Hybrid Benefit enabled. May generate noise if your organization does not have on-premises licenses. Requires enableRecommendations.                                                                                                                                                                                                                                                                         | False              |

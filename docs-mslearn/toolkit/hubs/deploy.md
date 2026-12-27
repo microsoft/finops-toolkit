@@ -3,7 +3,7 @@ title: How to create and update FinOps hubs
 description: This tutorial helps you create a new or update an existing FinOps hubs instance in Azure or Microsoft Fabric.
 author: flanakin
 ms.author: micflan
-ms.date: 12/11/2026
+ms.date: 12/22/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -389,6 +389,29 @@ For other parameters, see [New-FinOpsCostExport](../powershell/cost/New-FinOpsCo
 ### Managed exports
 
 Managed exports allow FinOps hubs to set up and maintain Cost Management exports for you. To enable managed exports, you must grant Azure Data Factory access to read data across each scope you want to monitor. For detailed instructions, see [Configure managed exports](configure-scopes.md#configure-managed-exports).
+
+### Ingest AWS costs from Amazon S3
+
+FinOps hubs can copy an Amazon Web Services (AWS) FOCUS data export from an S3 bucket every day. To set it up:
+
+1. In the AWS management account, create a data export with these settings:
+   - Table: **FOCUS 1.2 with AWS columns**
+   - Format: **Parquet**
+   - File versioning: **Overwrite existing data export file**
+2. Create an IAM user with `s3:ListBucket` on the bucket and `s3:GetObject` on the export files. Create an access key for the user.
+3. Deploy the FinOps hub template with these parameters:
+   - `awsAccountId` – AWS account ID that owns the export.
+   - `awsS3BucketName` – Name of the S3 bucket.
+   - `awsS3ExportPath` – Folder that contains the **data** and **metadata** folders. For example, `focus/my-export`.
+   - `awsS3AccessKeyId` and `awsS3SecretAccessKey` – Access key for the IAM user. The secret is stored in Key Vault.
+
+The `aws_ExecuteETL` pipeline runs every day at 08:00 UTC for the current and previous month. To load more history, ask AWS Support to backfill the export, then run the pipeline once with `monthsBack` set to the number of previous months to load.
+
+Limitations:
+
+- One export is supported per hub.
+- AWS costs can't be sent to a remote hub.
+- Data Explorer may not load the AWS `Tags` column. For details, see [discussion #2053](https://github.com/microsoft/finops-toolkit/discussions/2053).
 
 ### Ingest from other data sources
 
