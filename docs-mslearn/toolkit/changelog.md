@@ -64,7 +64,8 @@ _Released November 2026_
   - Added Azure Data Explorer disk and double encryption options for FinOps hub deployments ([#2196](https://github.com/microsoft/finops-toolkit/issues/2196)).
   - Added an opt-in `enableKeyVaultRbacAuthorization` parameter to switch the remote hub Key Vault from access policies to Azure RBAC, satisfying Cloud Adoption Framework / Enterprise-Scale landing zone guardrails that require RBAC-authorized key vaults; the Data Factory managed identity is granted an equivalent Key Vault Secrets User role assignment so secret access keeps working when enabled ([#1067](https://github.com/microsoft/finops-toolkit/issues/1067)).
   - Added an opt-in `disableStorageSharedKeyAccess` parameter to disable Shared Key (storage account key) authentication on hub storage accounts. Power BI storage reports must then sign in with Microsoft Entra ID; SAS tokens and account keys stop working ([#2312](https://github.com/microsoft/finops-toolkit/issues/2312)).
-    - Data Factory authenticates with managed identity and RBAC, so data ingestion isn't affected.
+    - Data Factory authenticates with managed identity and RBAC, so data processing in the hub isn't affected.
+    - Cost Management exports that write to the hub must use a managed identity. Exports without one fail with [AccessToStorageAccountDenied](help/errors.md#accesstostorageaccountdenied). To switch an existing export, use [Enable-FinOpsCostExportIdentity](powershell/cost/enable-finopscostexportidentity.md).
     - Defaults to false to avoid changing the authentication model on existing deployments.
   - Added optional guidance to scope FinOps hub data by team with row-level security, so each team sees only its own scopes in KQL queries, dashboards, and AI agents ([#2374](https://github.com/microsoft/finops-toolkit/pull/2374)).
   - Added the [instance size flexibility](open-data.md#instance-size-flexibility) open data to the Data Explorer database. The hub initialization pipeline loads it into a new `InstanceSizeFlexibility` table, and the `InstanceSizeFlexibility()` function exposes it in the Hub database.
@@ -87,7 +88,7 @@ _Released November 2026_
   - Fixed incorrect commitment discount eligibility (`x_CommitmentDiscountSpendEligibility`, `x_CommitmentDiscountUsageEligibility`) when a pricesheet export has multiple files ([#1625](https://github.com/microsoft/finops-toolkit/issues/1625)).
     - Eligibility now comes from the [Commitment discount eligibility](open-data.md#commitment-discount-eligibility) open data in a new `CommitmentDiscountEligibility` table.
     - If a meter is missing from the open data, the transform uses the pricesheet-derived value.
-    - Fabric users who rerun the versioned script on an existing eventhouse must first run `IngestionSetup_HubInfra.kql` to create the new table.
+    - Fabric users must rerun the `finops-hub-fabric-setup-Ingestion.kql` script on an existing eventhouse to create the new table.
   - Fixed high memory use in the price transform, which made large price sheet files fail to ingest on small Data Explorer clusters and Fabric eventhouses with "Engine under memory pressure" ([#2475](https://github.com/microsoft/finops-toolkit/issues/2475)).
     - The price transform no longer joins the commitment discount eligibility and pricing units open data to every price row.
     - Measured on a 6 GB eventhouse node: a file with 487,000 price rows now ingests and failed before, and a file with 185,000 rows needs about 30% less memory.
@@ -107,6 +108,9 @@ _Released November 2026_
     - Billing account ID, billing account type, and pricing currency now use the short billing profile ID too.
   - Fixed reservation details exports being skipped with no error when the export manifest has a null `dataRowCount` ([#2173](https://github.com/microsoft/finops-toolkit/issues/2173)).
     - Runs of `msexports_ExecuteETL` reported success while `CommitmentDiscountUsage` stopped updating. Exports with a `dataRowCount` of 0 are still skipped.
+    - When the manifest has no row count and the export has one file, the pipeline reads the first row of that file. An export without data rows is skipped, like an export with a `dataRowCount` of 0 ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
+  - Fixed a failed Data Explorer ingestion removing the data that was ingested before for the same month and scope. The post-ingestion cleanup now runs only after the ingestion succeeds ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
+  - Fixed failed Data Explorer ingestion runs ending with "Failed to interpret Ingestion Failed Error fail message or error code". The run now ends with the [DataExplorerIngestionFailed](help/errors.md#dataexploreringestionfailed) error and the error of the failed activity ([#2500](https://github.com/microsoft/finops-toolkit/issues/2500)).
   - Fixed FinOps hub deployments failing when Data Factory has leftover triggers from older versions (for example, v0.7) with an invalid time zone. Deployment now only starts the triggers the hub creates ([#1995](https://github.com/microsoft/finops-toolkit/issues/1995)).
   - Fixed reservation recommendations missing `x_RecommendationDate` and `x_RecommendationDetails` after ingestion.
   - Fixed the `monthly-cost-change-percentage` query returning `inf` when the prior month's cost was zero, which can happen when a month is fully covered by commitment discounts. The change percentage is now empty when there's no prior month or the prior month's cost was zero ([#2323](https://github.com/microsoft/finops-toolkit/issues/2323)).
