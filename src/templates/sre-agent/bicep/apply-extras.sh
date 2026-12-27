@@ -275,7 +275,7 @@ canonical_hub_uri() {
   local uri="$1" authority host port path path_lower
   local guid='[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
   if [[ "$uri" =~ ^https://api\.fabric\.microsoft\.com/v1/mcp/dataPlane/workspaces/$guid/items/$guid/kqlEndpoint$ ]]; then
-    printf '%s' "$uri"
+    printf '%s' "$uri" | jq -Rr 'split("/") | .[7, 9] |= ascii_downcase | join("/")'
     return
   fi
   [[ "$uri" =~ ^[Hh][Tt][Tt][Pp][Ss]://([^/?#]+)(/[^?#]*)$ ]] || return 1

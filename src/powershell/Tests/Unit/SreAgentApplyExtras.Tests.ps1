@@ -106,6 +106,7 @@ case "$method $url" in
     printf '%s' "$body" > "$STUB_DIR/puts/$n.json"
     printf '%s' "$url" > "$STUB_DIR/puts/$n.url"
     printf '%s' "$headers" > "$STUB_DIR/puts/$n.headers" ;;
+  'POST '*/AgentMemory/upload\?triggerIndexing=true) ;;
   *)
     echo "Unexpected curl call: $method $url" >> "$STUB_DIR/unexpected"
     exit 97 ;;
@@ -270,6 +271,69 @@ printf '%b' "${wfmt//%\{http_code\}/$code}"
             }
             $result.ExitCode | Should -Be 1 -Because $result.Output
             $result.Output | Should -Match 'Deploy a new agent to change Hub backends'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Accepts Fabric UUID case differences from <Source> during <Phase>: <Case>' -ForEach @(
+            foreach ($phase in 'apply', 'validation') {
+                @{ Phase = $phase; Source = 'tag'; Case = 'workspace' }
+                @{ Phase = $phase; Source = 'connector'; Case = 'item' }
+                @{ Phase = $phase; Source = 'tag'; Case = 'requested IDs' }
+            }
+        ) {
+            $workspace = '11112222-bbbb-3333-cccc-4444dddd5555'
+            $item = 'b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2'
+            $uri = "https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/$workspace/items/$item/kqlEndpoint"
+            $installed = switch ($Case) {
+                'workspace' { $uri.Replace($workspace, $workspace.ToUpperInvariant()) }
+                'item' { $uri.Replace($item, $item.ToUpperInvariant()) }
+                default { $uri }
+            }
+            $requested = if ($Case -eq 'requested IDs') {
+                $uri.Replace($workspace, $workspace.ToUpperInvariant()).Replace($item, $item.ToUpperInvariant())
+            } else { $uri }
+            $tags = @{ 'finops-toolkit-cost-source' = 'Hub' }
+            $connectors = @()
+            if ($Source -eq 'tag') {
+                $tags['finops-toolkit-hub-cluster'] = $installed
+            } else {
+                $connectors = @(@{ name = 'finops-hub-fabric'; properties = @{ dataSource = $installed } })
+            }
+            $result = Invoke-Apply -Tags $tags -Connectors $connectors -Packaged:($Phase -eq 'validation') -Environment @{
+                costSourceMode = 'Hub'; finopsHubClusterUri = $requested
+                validateProfileOnly = ($Phase -eq 'validation').ToString().ToLowerInvariant()
+            } -Extras @{
+                tools = @(); toolOverrides = @(); subagents = @(); scheduledTasks = @()
+                toolPermissions = @{ allow = @() }
+            }
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            if ($Phase -eq 'validation') {
+                $result.Output | Should -Match 'Profile validation complete'
+                Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+            }
+        }
+
+        It 'Rejects a genuinely different Fabric <_> before any writes' -ForEach @('workspace', 'item') {
+            $uri = 'https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/11112222-bbbb-3333-cccc-4444dddd5555/items/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/kqlEndpoint'
+            $requested = if ($_ -eq 'workspace') { $uri.Replace('11112222', '99992222') } else { $uri.Replace('b1b1b1b1', 'c1c1c1c1') }
+            $result = Invoke-Apply -Tags @{
+                'finops-toolkit-cost-source' = 'Hub'; 'finops-toolkit-hub-cluster' = $uri
+            } -Environment @{ costSourceMode = 'Hub'; finopsHubClusterUri = $requested } -Extras @{
+                tools = @(); toolOverrides = @(); subagents = @(); scheduledTasks = @()
+                toolPermissions = @{ allow = @() }
+            }
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'different FinOps hub cluster'
+            Test-Path "$($result.Dir)/mutations" | Should -BeFalse
+        }
+
+        It 'Rejects altered Fabric path casing in <_> before any writes' -ForEach @('dataPlane', 'kqlEndpoint') {
+            $uri = 'https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/11112222-bbbb-3333-cccc-4444dddd5555/items/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/kqlEndpoint'
+            $result = Invoke-Apply -Environment @{
+                costSourceMode = 'Hub'; finopsHubClusterUri = $uri.Replace($_, $_.ToLowerInvariant())
+            }
+            $result.ExitCode | Should -Be 1 -Because $result.Output
+            $result.Output | Should -Match 'Invalid FinOps hub database URI'
             Test-Path "$($result.Dir)/mutations" | Should -BeFalse
         }
 
@@ -529,8 +593,15 @@ source "$installer" sub rg test extras.json
         $result.Log | Should -Match 'FAILED'
     }
 
-    It 'Installs only the Fabric MCP connector for a Fabric hub and uploads the query catalog' {
-        $result = Invoke-Profile -Uri $fabric -Scenario fresh
+    It 'Installs only the Fabric MCP connector and uploads the query catalog with <Case> UUIDs' -ForEach @(
+        @{ Case = 'lowercase'; Uppercase = $false }
+        @{ Case = 'uppercase'; Uppercase = $true }
+    ) {
+        $uri = if ($Uppercase) {
+            $fabric.Replace('11112222-bbbb-3333-cccc-4444dddd5555', '11112222-BBBB-3333-CCCC-4444DDDD5555').
+                Replace('b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2', 'B1B1B1B1-CCCC-DDDD-EEEE-F2F2F2F2F2F2')
+        } else { $fabric }
+        $result = Invoke-Profile -Uri $uri -Scenario fresh
         $result.Code | Should -Be 0 -Because $result.Log
         $writes = Get-Content "$($result.Dir)/writes" -Raw
         $writes | Should -Match 'POST .*/AgentMemory/upload'
@@ -538,7 +609,8 @@ source "$installer" sub rg test extras.json
         $writes | Should -Not -Match 'finops-hub-kusto|/tools/data-freshness-check'
         $connector = (Get-Content "$($result.Dir)/connector.json" -Raw | ConvertFrom-Json).properties
         $connector.dataConnectorType | Should -BeExactly 'Mcp'
-        $connector.extendedProperties.endpoint | Should -BeExactly $fabric
+        $connector.dataSource | Should -BeExactly $uri
+        $connector.extendedProperties.endpoint | Should -BeExactly $uri
         (Get-Content "$($result.Dir)/policy.json" -Raw | ConvertFrom-Json).permissions.allow | Should -Not -Contain 'KustoClient'
     }
 
