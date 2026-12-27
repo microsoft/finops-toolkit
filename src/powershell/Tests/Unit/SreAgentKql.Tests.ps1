@@ -107,7 +107,17 @@ Describe 'SRE Agent KQL enrichment' {
         $query.IndexOf($guard) | Should -BeLessThan $query.IndexOf('let totalSavingsOpportunity')
         $query | Should -Match 'Reservation savings are not normalized to the reporting period; COIN is unavailable\.'
         $query | Should -Match 'TotalSavingsOpportunity = iff\(isnotempty\(recommendationIssue\), real\(null\),'
-        $query | Should -Match 'RawCOINScore = iff\(isnotempty\(recommendationIssue\), real\(null\),'
+        $query | Should -Match 'RawCOINScore = iff\(isnotempty\(recommendationIssue\) or isnotempty\(CurrencyIssue\), real\(null\),'
+    }
+
+    It 'Does not report a hub-wide COIN total across unknown or mixed billing currencies' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query | Should -Match 'Currencies = make_set\(BillingCurrency, 2\)'
+        $query | Should -Match 'MissingCurrencyCount = countif\(isempty\(BillingCurrency\)\)'
+        $query | Should -Match 'array_length\(Currencies\) > 1'
+        $query | Should -Match 'TotalCost = iff\(isnotempty\(CurrencyIssue\), real\(null\), TotalCost\)'
+        $query | Should -Match 'isnotempty\(CurrencyIssue\).*real\(null\)'
+        $query | Should -Match 'BillingCurrency, CurrencyIssue$'
     }
 
     It 'Ranks resource groups by full ARM ID in <Name>' -ForEach @(

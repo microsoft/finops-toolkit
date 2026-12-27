@@ -91,6 +91,8 @@ New scheduled automations, including `HubsHealthCheck`, are paused by default. E
 
 To upgrade from `Native` to `Hub`, run the Azure Data Explorer or Fabric example with the same agent name, resource group, and region. To switch back to `Native` or change clusters or eventhouses, deploy a new agent. The deployment doesn't remove existing database grants.
 
+Before updating the agent, the template reads and preserves the installer's profile, cluster, and pending-health tags. The `tags` and `tagsByResource` inputs can't override these state tags. A missing agent starts with no installer state; other read failures stop deployment.
+
 An upgrade replaces the Native recipe's instructions, prompts, schedule definitions, subagents, and tools with the Hub versions. Redeployment reapplies the selected recipe. Use separate names for your own MCP servers, skills, tools, and schedules. The recipe leaves those additions alone.
 
 You control permissions, connector security settings, and which schedules run. Existing schedules keep their active or paused state.
@@ -110,7 +112,7 @@ The template doesn't grant subscription or billing-scope access. Before enabling
 To compare availability zone mappings across subscriptions with `zone-mapping`:
 
 1. [Register the `Microsoft.Resources/AvailabilityZonePeering` feature](https://learn.microsoft.com/azure/azure-resource-manager/management/preview-features) on the reference subscription, not on the peer subscriptions listed in the request.
-2. On the reference subscription, assign the agent's user-assigned managed identity a [custom role](https://learn.microsoft.com/azure/role-based-access-control/custom-roles) that grants `Microsoft.Resources/checkZonePeers/action`. **Reader** alone doesn't grant this action.
+2. On the reference subscription, assign the agent's user-assigned managed identity a [custom role](https://learn.microsoft.com/azure/role-based-access-control/custom-roles) that grants `Microsoft.Resources/checkZonePeers/action`. Also grant `Microsoft.Resources/subscriptions/locations/read`, either in that custom role or through **Reader**. Both profiles read the reference zones to check that peer mappings are complete. **Reader** alone doesn't grant the comparison action.
 
 To assign roles after deployment, make sure you have the required assignment permissions at each target scope:
 
@@ -163,6 +165,7 @@ Rerunning the template recreates the apply identity and role assignments automat
 | `main.bicep` | Resource group deployment entry point |
 | `recipe-release.json` | Build-generated archive URI and SHA-256 embedded in the deployment template |
 | `bicep/agent-apply.bicep` | Deployment-script identity, RBAC, and script resource |
+| `bicep/agent-state.bicep` | Reads installer-owned state tags before the core deployment |
 | `bicep/apply-recipe.sh` | Verifies and extracts the archive, then selects the profile |
 | `createUiDefinition.json` | Azure portal deployment form |
 
@@ -174,7 +177,7 @@ Run the offline tests from the repository root with Pester 6, Bash, jq, and Pyth
 Invoke-Pester -Path ./src/powershell/Tests/Unit/*SreAgent*.Tests.ps1
 ```
 
-The Linux workflow also runs the shared KQL checks. It requires the Bicep CLI and ShellCheck; local runs skip those checks if the tools aren't installed. Template compilation uses a temporary directory and doesn't change `release/sre-agent`. The additional minimal-recipe installer tests run on Linux and macOS.
+The Linux workflow also runs the shared KQL checks. It requires Bicep 0.48.1 or later and ShellCheck; local runs skip those checks if the tools aren't installed. Template compilation uses a temporary directory and doesn't change `release/sre-agent`. The additional minimal-recipe installer tests run on Linux and macOS.
 
 To test the four Azure OpenAI reports with synthetic data, sign in to the correct tenant with the Azure CLI. Use an Azure Data Explorer cluster where you can query the `Hub` database. The tests don't read or change hub data.
 

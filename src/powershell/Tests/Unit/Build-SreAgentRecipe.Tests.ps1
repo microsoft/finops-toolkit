@@ -347,6 +347,157 @@ else:
     }
 }
 
+Describe 'SRE Agent Hub zone comparison evidence' {
+    It 'Requires every known reference-zone and peer pair: <Case>' -ForEach @(
+        @{ Case = 'complete' }
+        @{ Case = 'partial-zone-peers' }
+        @{ Case = 'missing-zone-row' }
+        @{ Case = 'missing-locations' }
+        @{ Case = 'invalid-locations' }
+        @{ Case = 'paginated-locations' }
+        @{ Case = 'false-continuation' }
+        @{ Case = 'object-continuation' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+case = sys.argv[2]
+reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "zone-mapping")
+payload = {"subscriptionId": reference, "location": "eastus", "availabilityZonePeers": [
+    {"availabilityZone": zone, "peers": [{"subscriptionId": peer, "availabilityZone": "1"} for peer in peers]}
+    for zone in ("1", "2")
+]}
+if case == "partial-zone-peers":
+    payload["availabilityZonePeers"][1]["peers"].pop()
+elif case == "missing-zone-row":
+    payload["availabilityZonePeers"].pop()
+locations = {"value": [{"name": "eastus", "availabilityZoneMappings": [
+    {"logicalZone": zone, "physicalZone": f"eastus-az{zone}"} for zone in ("1", "2")
+]}]}
+if case == "missing-locations":
+    locations["value"].clear()
+elif case == "invalid-locations":
+    locations["value"][0]["availabilityZoneMappings"] = [{"physicalZone": "eastus-az1"}]
+elif case == "false-continuation":
+    locations["nextLink"] = False
+elif case == "object-continuation":
+    locations["nextLink"] = {}
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+sys.modules["azure.core"] = Mock()
+sys.modules["azure.core.exceptions"] = Mock(AzureError=RuntimeError)
+http = sys.modules["requests"] = Mock(HTTPError=RuntimeError, RequestException=OSError)
+http.post.return_value = Mock(**{"json.return_value": payload})
+http.get.return_value = Mock(**{"json.return_value": locations})
+if case == "paginated-locations":
+    first_page = {"value": [], "nextLink": f"https://management.azure.com/subscriptions/{reference}/locations?next=1"}
+    http.get.side_effect = [Mock(**{"json.return_value": first_page}), Mock(**{"json.return_value": locations})]
+scope = {}
+exec(code, scope)
+result = scope["main"](reference_subscription_id=reference, peer_subscription_ids=peers, location="eastus")
+if case in ("complete", "paginated-locations"):
+    assert not result["errors"] and result["mapping_count"] == 2, result
+    assert http.get.call_count == (2 if case == "paginated-locations" else 1), result
+else:
+    assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
+    if case in ("partial-zone-peers", "missing-zone-row"):
+        expected = peers[1:] if case == "partial-zone-peers" else peers
+        assert result["errors"][-1]["missing_zone_peer_mappings"] == [
+            {"availability_zone": "2", "peer_subscription_id": peer} for peer in expected
+        ], result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-hub.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent Native capacity utilization evidence' {
+    It 'Reports only valid reservation evidence and continues pagination: <Case>' -ForEach @(
+        @{ Case = 'boolean-capacity' }
+        @{ Case = 'negative-capacity' }
+        @{ Case = 'fractional-capacity' }
+        @{ Case = 'missing-allocated' }
+        @{ Case = 'null-allocated' }
+        @{ Case = 'invalid-allocated' }
+        @{ Case = 'invalid-vm' }
+        @{ Case = 'blank-vm' }
+        @{ Case = 'malformed-vm' }
+        @{ Case = 'mixed-reservations' }
+        @{ Case = 'empty' }
+        @{ Case = 'allocated' }
+        @{ Case = 'scale-set' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import copy, json, sys
+from unittest.mock import Mock
+
+case = sys.argv[2]
+prefix = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/capacityReservationGroups/"
+valid = {"sku": {"name": "Standard_D2s_v5"}, "properties": {"instanceView": {
+    "utilizationInfo": {"currentCapacity": 8, "virtualMachinesAllocated": [
+        {"id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/a"}
+    ]}
+}}}
+detail = copy.deepcopy(valid)
+utilization = detail["properties"]["instanceView"]["utilizationInfo"]
+if case == "boolean-capacity": utilization["currentCapacity"] = True
+elif case == "negative-capacity": utilization["currentCapacity"] = -1
+elif case == "fractional-capacity": utilization["currentCapacity"] = 1.5
+elif case == "missing-allocated": utilization.pop("virtualMachinesAllocated")
+elif case == "null-allocated": utilization["virtualMachinesAllocated"] = None
+elif case == "invalid-allocated": utilization["virtualMachinesAllocated"] = {"id": "/vm/a"}
+elif case == "invalid-vm": utilization["virtualMachinesAllocated"] = [{}]
+elif case == "blank-vm": utilization["virtualMachinesAllocated"] = [{"id": " "}]
+elif case == "malformed-vm": utilization["virtualMachinesAllocated"] = [{"id": "not-an-arm-resource-id"}]
+elif case == "mixed-reservations": utilization["virtualMachinesAllocated"] = [{}]
+elif case == "empty": utilization.update(currentCapacity=0, virtualMachinesAllocated=[])
+elif case == "scale-set": utilization["virtualMachinesAllocated"] = [
+    {"id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/virtualMachineScaleSets/vmss/virtualMachines/0"}
+]
+
+def get(url, **kwargs):
+    if "/capacityReservationGroups?" in url:
+        payload = {"value": [{"name": name, "id": prefix + name} for name in ("first", "second")]}
+    elif "/capacityReservations?" in url:
+        names = ("r0", "r1") if case == "mixed-reservations" else ("r1",)
+        payload = {"value": [{"name": name, "id": prefix + url.split("/")[-2] + "/capacityReservations/" + name} for name in names]}
+    elif "/capacityReservations/" in url:
+        payload = valid if "/second/" in url or "/r0?" in url else detail
+    else:
+        payload = {"properties": {"virtualMachinesAssociated": []}}
+    return Mock(**{"json.return_value": payload})
+
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "capacity-reservation-groups")
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+result = json.loads(scope["main"](subscription_id="sub"))
+assert "error" not in result and result["next_offset"] == 1, result
+item = result["groups"][0]
+if case in ("empty", "allocated", "scale-set"):
+    assert "detail_error" not in item and len(item["reservations"]) == 1, result
+    expected = (0, 0) if case == "empty" else (8, 1)
+    assert tuple(item["reservations"][0][k] for k in ("reserved", "allocated")) == expected, result
+else:
+    assert item.get("detail_error") and not item["reservations"], result
+second = json.loads(scope["main"](subscription_id="sub", offset=result["next_offset"]))
+assert second["groups"][0]["name"] == "second" and "detail_error" not in second["groups"][0], second
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent capacity utilization evidence' {
     It 'Reports complete utilization or an explicit group error: <Case>' -ForEach @(
         @{ Case = 'missing-view' }

@@ -123,7 +123,7 @@ let Costs = () {
         datetime(2026-01-10), 1000,
         datetime(2026-02-10), 3000
     ]
-    | extend ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+    | extend ChargeCategory = "Usage", CommitmentDiscountCategory = "", BillingCurrency = "USD"
 };
 '@
         $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
@@ -151,7 +151,7 @@ latestRecommendations
         $LASTEXITCODE | Should -Be 0
         $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
         $rows.Count | Should -Be 1
-        $rows[0] | Should -BeExactly @('HubWide', $null, 1000, $null, 'Reservation savings are not normalized to the reporting period; COIN is unavailable.')
+        $rows[0] | Should -BeExactly @('HubWide', $null, 1000, $null, 'Reservation savings are not normalized to the reporting period; COIN is unavailable.', 'USD', '')
     }
 
     It 'Keeps COIN unavailable for incomplete or alternative evidence: <Case>' -ForEach @(
@@ -211,7 +211,7 @@ let Recommendations = () {
 };
 let Costs = () {
     print ChargePeriodStart = datetime(2026-01-10), EffectiveCost = todouble($cost),
-        ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+        ChargeCategory = "Usage", CommitmentDiscountCategory = "", BillingCurrency = "USD"
 };
 "@
         $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
@@ -236,6 +236,43 @@ let Costs = () {
             $rows[0][1] | Should -Be $expectedSavings
             $rows[0][3] | Should -Be $expectedScore
             $rows[0][4] | Should -BeNullOrEmpty
+        }
+
+    }
+
+    It 'Keeps hub-wide COIN costs currency-safe: <Case>' -ForEach @(
+        @{ Case = 'single'; Data = '100, "USD", 100, "USD"'; Cost = 200; Currency = 'USD'; Issue = '' }
+        @{ Case = 'mixed'; Data = '100, "USD", 100, "EUR"'; Cost = $null; Currency = ''; Issue = 'Multiple billing currencies' }
+        @{ Case = 'missing'; Data = '100, "USD", 100, ""'; Cost = $null; Currency = ''; Issue = 'Billing currency is missing' }
+        @{ Case = 'empty'; Data = ''; Cost = 0; Currency = ''; Issue = '' }
+    ) {
+        $fixture = @"
+let Recommendations = () {
+    datatable(x_RecommendationDate:datetime, x_IngestionTime:datetime, x_SourceProvider:string,
+        x_SourceType:string, SubAccountId:string, x_EffectiveCostSavings:real, x_RecommendationDetails:dynamic) []
+};
+let Costs = () {
+    datatable(EffectiveCost:real, BillingCurrency:string) [$Data]
+    | extend ChargePeriodStart = datetime(2026-01-10), ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+};
+"@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'coin-currency-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 1
+        $rows[0][2] | Should -Be $Cost
+        $rows[0][5] | Should -Be $Currency
+        if ($Issue) {
+            $rows[0][3] | Should -BeNullOrEmpty
+            $rows[0][6] | Should -Match $Issue
+        } else {
+            $rows[0][3] | Should -Be $(if ($Case -eq 'empty') { 0 } else { 100 })
+            $rows[0][6] | Should -BeNullOrEmpty
         }
     }
 }

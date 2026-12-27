@@ -43,6 +43,17 @@ Describe 'SRE Agent template' {
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'embedded scripts run in a Linux container'
         }
 
+        It 'Reads prior installer state before core writes in the published preview' {
+            $json = Get-Content "$script:repoRoot/docs/deploy/sre-agent-preview.json" -Raw | ConvertFrom-Json -Depth 100
+            $state = @($json.resources | Where-Object name -Match "'state-")
+            $core = $json.resources | Where-Object name -Match "'core-"
+            $state.Count | Should -Be 1
+            $state[0].properties.template.resources.agent.existing | Should -BeTrue
+            $state[0].properties.template.resources.agent.'@options'.psobject.Properties.Name | Should -Contain 'nullIfNotFound'
+            $core.properties.parameters.tags.value.agent | Should -Match "'state-"
+            $core.dependsOn -join "`n" | Should -Match "'state-"
+        }
+
         It 'Does not embed carriage returns in a newly compiled template' -Skip:(-not $script:hasBicep) {
             $stage = Join-Path $TestDrive 'template'
             Copy-Item "$script:repoRoot/src/templates/sre-agent" $stage -Recurse
@@ -52,6 +63,22 @@ Describe 'SRE Agent template' {
             $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
             $json = Get-Content $path -Raw | ConvertFrom-Json -Depth 100
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'embedded scripts run in a Linux container'
+            $state = @($json.resources | Where-Object name -Match "'state-")
+            $core = $json.resources | Where-Object name -Match "'core-"
+            $state.Count | Should -Be 1 -Because 'installer state must be read before core replaces agent tags'
+            $stateTemplate = $state[0].properties.template
+            $stateTemplate.languageVersion | Should -Be '2.0'
+            $stateTemplate.resources.agent.existing | Should -BeTrue
+            $stateTemplate.resources.agent.'@options'.psobject.Properties.Name | Should -Contain 'nullIfNotFound'
+            @($stateTemplate.variables.stateTagNames).Count | Should -Be 3
+            foreach ($key in 'finops-toolkit-cost-source', 'finops-toolkit-hub-cluster', 'finops-toolkit-hub-health-pending') {
+                $stateTemplate.variables.stateTagNames | Should -Contain $key
+            }
+            $stateTemplate.variables.declaredTags | Should -Match "not\(contains\(variables\('stateTagNames'\), toLower"
+            $stateTemplate.outputs.agentTags.value | Should -Match "coalesce\(tryGet\(reference\('agent'"
+            $stateTemplate.outputs.agentTags.value | Should -Match "lambda\('tag', toLower\(lambdaVariables\('tag'\).key\)\)"
+            $core.properties.parameters.tags.value.agent | Should -Match "'state-"
+            $core.dependsOn -join "`n" | Should -Match "'state-"
             $validation = $json.resources | Where-Object name -Match "'validate-hub-"
             $grants = $json.resources | Where-Object name -Match "'kusto-"
             $apply = $json.resources | Where-Object name -Match "'apply-hub-"

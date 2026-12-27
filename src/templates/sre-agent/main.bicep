@@ -199,6 +199,14 @@ resource defaultTelemetry 'Microsoft.Resources/deployments@2022-09-01' = if (ena
   }
 }
 
+module state 'bicep/agent-state.bicep' = {
+  name: 'state-${uniqueString(deployment().name)}'
+  params: {
+    agentName: agentName
+    tags: tagsByType['Microsoft.App/agents']
+  }
+}
+
 module core 'bicep/agent-core.bicep' = {
   name: 'core-${uniqueString(deployment().name)}'
   params: {
@@ -213,7 +221,7 @@ module core 'bicep/agent-core.bicep' = {
     defaultModelProvider: defaultModelProvider
     defaultModelName: defaultModelName
     tags: {
-      agent: tagsByType['Microsoft.App/agents']
+      agent: state.outputs.agentTags
       workspace: tagsByType['Microsoft.OperationalInsights/workspaces']
       appInsights: tagsByType['Microsoft.Insights/components']
       identity: applyTags.identity
