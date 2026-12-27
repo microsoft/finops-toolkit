@@ -116,6 +116,63 @@ $query
         }
     }
 
+    It 'Retains costs without reporting incomplete token quantities: <Name> <Case>' -ForEach @(
+        foreach ($name in 'ai-cost-by-application', 'ai-daily-trend', 'ai-model-cost-comparison', 'ai-token-usage-breakdown') {
+            foreach ($case in 'all-missing', 'mixed-missing') {
+                @{ Name = $name; Case = $case }
+            }
+        }
+    ) {
+        $knownRow = if ($Case -eq 'mixed-missing') { '"Tokens", 1000, 1, "USD",' } else { '' }
+        $fixture = @"
+let Costs = () {
+    datatable(ConsumedUnit:string, ConsumedQuantity:real, EffectiveCost:real, BillingCurrency:string) [
+        "Tokens", real(null), 9, "USD",
+        $knownRow
+        "Tokens", 1000, 1, "EUR",
+        "Hours", 5, 20, "USD"
+    ]
+    | extend ChargePeriodStart = datetime(2026-01-10), x_SkuMeterSubcategory = "OpenAI",
+        x_SkuDescription = "Model Input", BilledCost = EffectiveCost, ListCost = EffectiveCost * 2,
+        Tags = dynamic({}), ResourceName = "test"
+};
+"@
+        $tokens = if ($Name -eq 'ai-daily-trend') { 'DailyTokens' } else { 'TokenCount' }
+        $cost = if ($Name -eq 'ai-daily-trend') { 'DailyCost' } else { 'EffectiveCost' }
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq $Name }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $csl = @"
+$fixture
+$query
+| project BillingCurrency, UnsupportedUnit, $tokens, $cost, CostPer1KTokens,
+    column_ifexists("ListPer1KTokens", real(null)), column_ifexists("UnitCostPerToken", real(null)),
+    column_ifexists("DiscountPercent", real(null))
+| order by BillingCurrency desc, UnsupportedUnit asc
+"@
+        $body = Join-Path $TestDrive 'missing-token-quantity-query.json'
+        @{ db = 'Hub'; csl = $csl } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 3
+        $rows[0][0..3] | Should -BeExactly @('USD', '', $null, $(if ($Case -eq 'mixed-missing') { 10 } else { 9 }))
+        $rows[1][0..3] | Should -BeExactly @('USD', 'Hours', $null, 20)
+        foreach ($row in $rows[0..1]) {
+            foreach ($index in 4..6) {
+                $row[$index] | Should -BeNullOrEmpty
+            }
+        }
+        $rows[2][0..4] | Should -BeExactly @('EUR', '', 1000, 1, 1)
+        if ($Name -eq 'ai-model-cost-comparison') {
+            $rows[0][7] | Should -Be 50
+            $rows[2][5] | Should -Be 2
+        }
+        if ($Name -eq 'ai-token-usage-breakdown') {
+            $rows[2][6] | Should -Be 0.001
+        }
+    }
+
     It 'Retains compute costs without inventing a core-hour rate: <Case>' -ForEach @(
         @{ Case = 'missing-cores'; Details = '{}'; Quantity = '5.0'; CoreHours = 0; Hourly = $null; Average = $null }
         @{ Case = 'missing-quantity'; Details = '{"VCPUs":2}'; Quantity = 'real(null)'; CoreHours = 0; Hourly = $null; Average = $null }

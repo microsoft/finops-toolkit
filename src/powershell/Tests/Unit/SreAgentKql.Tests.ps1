@@ -96,6 +96,19 @@ Describe 'SRE Agent KQL enrichment' {
         $expression.Value | Should -Match "split\(.*SubAccountId.*'/'\)\[2\]"
     }
 
+    It 'Does not report partial token totals as complete evidence: <Name>' -ForEach @(
+        @{ Name = 'ai-cost-by-application'; Tokens = 'TokenCount' }
+        @{ Name = 'ai-daily-trend'; Tokens = 'DailyTokens' }
+        @{ Name = 'ai-model-cost-comparison'; Tokens = 'TokenCount' }
+        @{ Name = 'ai-token-usage-breakdown'; Tokens = 'TokenCount' }
+    ) {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq $Name }).spec.query
+        $summary = [regex]::Match($query, '(?s)\| summarize(?<aggregates>.*?)\s+by [^\r\n]*\bBillingCurrency\b').Groups['aggregates'].Value
+        $summary | Should -Match 'IncompleteTokenQuantityRows = countif\(isnotnull\(TokensPerUnit\) and isnull\(toreal\(ConsumedQuantity\)\)\)'
+        $query | Should -Match "$Tokens = iff\(isempty\(UnsupportedUnit\) and IncompleteTokenQuantityRows == 0, $Tokens, real\(null\)\)"
+        $query | Should -Match '\| project-away IncompleteTokenQuantityRows'
+    }
+
     It 'Keeps <_> unavailable without core-hour evidence' -ForEach 'HourlyCostPerCore', 'EffectiveAverageCostPerCore' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
         $query | Should -Match "$_ = todouble\(iff\(IncompleteComputeUsageRows > 0 or isnull\(TotalCoreHours\) or TotalCoreHours == 0\.0, real\(null\),"

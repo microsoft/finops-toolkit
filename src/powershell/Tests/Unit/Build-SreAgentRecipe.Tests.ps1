@@ -444,6 +444,167 @@ else:
     }
 }
 
+Describe 'SRE Agent provider quota usage evidence' {
+    It 'Preserves unknown usage and valid sibling readings: <Profile> <Tool> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($tool in 'non-compute-quotas', 'vm-quota-usage') {
+                foreach ($case in 'missing', 'null', 'invalid', 'nonfinite', 'boolean', 'overflow', 'zero', 'active', 'numeric-string', 'alias') {
+                    @{ Profile = $recipeProfile; Tool = $tool; Case = $case }
+                }
+            }
+        }
+        @{ Profile = 'native'; Tool = 'vm-quota-usage'; Case = 'pressure' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+profile, tool, case = sys.argv[2:5]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == tool)
+unknown = case in ("missing", "null", "invalid", "nonfinite", "boolean", "overflow", "pressure")
+values = {"null": None, "invalid": "unavailable", "nonfinite": "NaN", "boolean": False,
+          "overflow": 10**400, "zero": 0, "active": 85, "numeric-string": "0", "alias": 3}
+expected = None if unknown else float(values[case])
+
+def reading(name, current, limit=100):
+    return {"name": {"value": name}, "currentValue": current, "limit": limit}
+
+def incomplete(name):
+    row = reading(name, None)
+    if case in ("missing", "pressure"):
+        row.pop("currentValue")
+    elif case == "alias":
+        row.pop("currentValue")
+        row["current_value"] = values[case]
+    else:
+        row["currentValue"] = values[case]
+    return row
+
+unknown_names = [f"NC{i}" for i in range(12)] if case == "pressure" else ["NC"]
+def get(url, **kwargs):
+    path = urlsplit(url).path
+    if "/Microsoft.Compute/locations/eastus/usages" in path:
+        rows = [incomplete(f"Standard {name} Family vCPUs") for name in unknown_names]
+        if case == "null":
+            rows[0]["limit"] = 0
+        rows += [reading("Standard Dv5 Family vCPUs", 85), reading("Standard ND Family vCPUs", 0, 0)]
+        if case == "pressure":
+            rows.append(reading("Standard NV Family vCPUs", 0))
+    elif "/Microsoft.Storage/locations/eastus/usages" in path:
+        rows = [incomplete("StorageAccounts"), reading("HealthyStorage", 85), reading("UnusedStorage", 0)]
+    elif "/Microsoft.Network/locations/eastus/usages" in path:
+        rows = [incomplete("PublicIPAddresses"), reading("NetworkWatchers", 1, 1), reading("UnusedNetwork", 0)]
+    else:
+        raise AssertionError(f"Unexpected endpoint: {path}")
+    return Mock(**{"json.return_value": {"value": rows}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+http.post.return_value = Mock(**{"json.return_value": {"data": []}})
+scope = {}
+exec(code, scope)
+
+for include_zero in ([False, True] if profile == "native" else [True]):
+    args = {"subscription_id": "test", "location": "eastus", "include_zero_usage": include_zero}
+    quotas, pages = [], []
+    while True:
+        result = scope["main"](**args)
+        if isinstance(result, str):
+            if tool == "non-compute-quotas" or not include_zero:
+                assert len(result) < 880, result
+            result = json.loads(result, parse_constant=lambda value: (_ for _ in ()).throw(AssertionError(value)))
+        assert "error" not in result, result
+        pages.append(result)
+        if profile == "hub":
+            quotas += result["quotas"]
+        elif tool == "vm-quota-usage":
+            quotas += [dict(zip(result["quota_columns"], row)) for row in result["quotas"]]
+        else:
+            providers = result["summary"]["providers_checked"]
+            quotas += [{"service_name": providers[row[0]], "name": row[1], "current": row[2],
+                        **({"utilization_pct": row[4]} if len(row) > 4 else {}),
+                        "flag": row[5] if len(row) > 5 else None}
+                       for row in result["quotas"]]
+        if "next_offset" not in result:
+            break
+        assert result["next_offset"] > args.get("offset", -1) and len(pages) < 50, result
+        args["offset"] = result["next_offset"]
+
+    if tool == "vm-quota-usage":
+        if profile == "hub":
+            by_name = {row["name"].removeprefix("Standard ").removesuffix(" Family vCPUs"): row for row in quotas}
+        else:
+            by_name = {row["name"]: row for row in quotas}
+        targets = unknown_names
+        assert "Dv5" in by_name and float(by_name["Dv5"]["current"]) == 85, quotas
+        if profile == "hub" or include_zero:
+            assert by_name["ND"]["current"] == 0, quotas
+        if profile == "native":
+            summary = result["summary"]
+            assert summary["total_families"] == len(targets) + 2 + int(case == "pressure"), result
+            assert summary["active_count"] == 1 + int(not unknown and expected > 0), result
+            assert summary["warning_count_ge_80pct"] == 1 + int(case == "active"), result
+            assert summary["critical_count_ge_95pct"] == 0, result
+            omitted = 1 + int(case == "pressure") + int(not unknown and expected == 0)
+            assert summary["zero_usage_omitted_count"] == (0 if include_zero else omitted), result
+            for page in pages:
+                gpu = page["gpu_and_key_zero_families"]
+                assert gpu["zero_limit_gpu_families"] == ["ND"], page
+                assert ("NC" in gpu) == (not unknown and expected == 0), page
+                if case == "pressure":
+                    assert gpu["NV"] == "0/100", page
+        else:
+            assert result["warning_count"] == 1 + int(case == "active"), result
+            assert result["critical_count"] == 0, result
+    else:
+        by_name = {row["name"]: row for row in quotas}
+        targets = ["StorageAccounts", "PublicIPAddresses"]
+        assert by_name["HealthyStorage"]["current"] == 85, quotas
+        assert by_name["NetworkWatchers"]["current"] == 1, quotas
+        if profile == "hub":
+            assert result["at_risk_count"] == 1 + 2 * int(case == "active"), result
+            assert result["suppressed_count"] == 1, result
+        else:
+            assert result["summary"]["warning_count_ge_80pct"] == 1 + 2 * int(case == "active"), result
+            assert result["summary"]["critical_count_ge_95pct"] == 0, result
+
+    for name in targets:
+        if profile == "native" and not include_zero and expected == 0 and not unknown:
+            assert name not in by_name, (name, quotas)
+            continue
+        assert name in by_name, (name, quotas)
+        row = by_name[name]
+        if unknown:
+            assert row["current"] is None, row
+            if "utilization_pct" in row:
+                assert row["utilization_pct"] is None, row
+            if tool == "non-compute-quotas" and profile == "native":
+                assert row["flag"] == "unknown_read_error", row
+        else:
+            assert float(row["current"]) == expected, row
+            if "utilization_pct" in row:
+                assert row["utilization_pct"] == expected, row
+
+    for page in pages:
+        errors = page.get("errors", [])
+        if unknown:
+            assert errors or page.get("metadata_omitted", {}).get("errors") == len(targets), page
+            if errors:
+                assert len(errors) == len(targets), errors
+                assert all(error["location"] == "eastus" and "usage" in error["error"].lower() for error in errors), errors
+        else:
+            assert not errors, page
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Tool $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent database quota warning boundary' {
     It 'Counts warning quotas consistently with the inclusive audit threshold: <Profile> <Case>' -ForEach @(
         foreach ($recipeProfile in 'hub', 'native') {
