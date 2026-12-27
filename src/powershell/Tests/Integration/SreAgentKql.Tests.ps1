@@ -61,6 +61,36 @@ $query
         }
     }
 
+    It 'Retains compute costs without inventing a core-hour rate: <Case>' -ForEach @(
+        @{ Case = 'missing-cores'; Details = '{}'; Quantity = '5.0'; CoreHours = 0; Hourly = $null; Average = $null }
+        @{ Case = 'missing-quantity'; Details = '{"VCPUs":2}'; Quantity = 'real(null)'; CoreHours = 0; Hourly = $null; Average = $null }
+        @{ Case = 'zero-quantity'; Details = '{"VCPUs":2}'; Quantity = '0.0'; CoreHours = 0; Hourly = $null; Average = $null }
+        @{ Case = 'valid-vcpus'; Details = '{"VCPUs":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = 1; Average = 1.5 }
+        @{ Case = 'valid-vcores'; Details = '{"vCores":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = 1; Average = 1.5 }
+    ) {
+        $fixture = @"
+let Costs = () {
+    datatable(EffectiveCost:real, ConsumedQuantity:real, x_SkuDetails:dynamic, CommitmentDiscountStatus:string, ChargeCategory:string) [
+        10.0, $Quantity, dynamic($Details), "Used", "Usage",
+        5.0, 0.0, dynamic({}), "Unused", "Adjustment"
+    ]
+    | extend ChargePeriodStart = datetime(2026-01-10), BillingCurrency = "USD",
+        x_SkuMeterCategory = "Virtual Machines",
+        CommitmentDiscountCategory = "Reservation"
+};
+"@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'core-rate-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 1
+        $rows[0] | Should -BeExactly @('USD', 10, 5, $CoreHours, $Hourly, $Average)
+    }
+
     It 'Keeps distinct reservation opportunities and selects the latest matching snapshot' {
         $fixture = @'
 let Recommendations = () {

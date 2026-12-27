@@ -168,7 +168,7 @@ code = next(t["spec"]["functionCode"] for t in tools if t["metadata"]["name"] ==
 advisor = sys.argv[2] == "suppress-advisor-recommendations"
 key = "id" if advisor else "subscriptionId"
 prefix = f"/subscriptions/{UUID(int=1)}/providers/Microsoft.Advisor/recommendations/" if advisor else ""
-expected = [prefix + str(UUID(int=i)) for i in range(1, 1002)]
+expected = [prefix + str(UUID(int=i)) for i in range(1, 2002)]
 
 def graph(url, *, json, **kwargs):
     assert json["managementGroups"] == ["test-group"]
@@ -178,18 +178,28 @@ def graph(url, *, json, **kwargs):
     # Unordered results can change order between requests even for the same inventory.
     ordered = re.search(rf"\b(?:order|sort)\s+by\s+{key}\b", json["query"], re.I)
     ids = expected if ordered or not skip else expected[::-1]
-    rows = [{key: target} for target in ids[skip:skip + size]]
-    # The final page can overlap the previous one even if resource ID casing differs.
-    if advisor and skip and 0 < len(rows) < size:
-        rows.insert(0, {"id": expected[skip - 1].upper()})
+    start = max(0, skip - 1)
+    rows = [{key: target} for target in ids[start:start + size]]
+    # A full overlapping page must not prevent traversal to the third page.
+    if skip == size:
+        rows[0][key] = rows[0][key].upper()
     return Mock(**{"json.return_value": {"data": rows}})
+
+written = set()
+def write(url, **kwargs):
+    written.add(url.lower())
+    return Mock(status_code=201)
+
+def existing(url, **kwargs):
+    status = 200 if sys.argv[2] == "deploy-bulk-anomaly-alerts" and url.lower() in written else 404
+    return Mock(status_code=status)
 
 sys.modules["azure"] = Mock()
 sys.modules["azure.identity"] = Mock()
 http = sys.modules["requests"] = Mock()
 http.post.side_effect = graph
-http.get.return_value.status_code = 404
-http.put.return_value.status_code = 201
+http.get.side_effect = existing
+http.put.side_effect = write
 scope = {}
 exec(code, scope)
 if advisor:
@@ -199,12 +209,85 @@ else:
     args = {"amount": "100", "contact_emails": "test@example.org"} if sys.argv[2] == "deploy-bulk-budgets" else {"email_recipients": "test@example.org"}
     result = scope["main"](management_group="test-group", **args)
     assert result["created_or_updated"] == len(expected), result.get("error")
+    assert result["subscription_count"] == len(expected) and result["failed"] == 0, {
+        key: result[key] for key in ("subscription_count", "created_or_updated", "failed")
+    }
+    assert http.get.call_count == len(expected), http.get.call_count
     targets = [call.args[0].split("/subscriptions/")[1].split("/")[0] for call in http.put.call_args_list]
 assert sorted(targets) == expected, f"{len(targets)} writes, {len(set(t.lower() for t in targets))} distinct targets for {len(expected)} expected"
 if advisor:
     assert result["found_count"] == result["suppressed_count"] == len(expected)
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent Resource Graph result formatting' {
+    It 'Preserves object rows on every provider request: <Profile> <Case>' -ForEach @(
+        @{ Profile = 'native'; Case = 'objects' }
+        @{ Profile = 'native'; Case = 'empty' }
+        @{ Profile = 'native'; Case = 'provider-page' }
+        @{ Profile = 'native'; Case = 'continuation' }
+        @{ Profile = 'hub'; Case = 'objects' }
+        @{ Profile = 'hub'; Case = 'empty' }
+        @{ Profile = 'hub'; Case = 'provider-page' }
+        @{ Profile = 'hub'; Case = 'continuation' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+profile, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "resource-graph-query")
+
+def graph(url, *, json, **kwargs):
+    options = json.get("options", {})
+    token = options.get("$skipToken")
+    rows = [] if case == "empty" else [{"name": "vm-b" if token else "vm-a", "type": "virtualMachines"}]
+    data = rows if options.get("resultFormat") == "objectArray" else {
+        "columns": [{"name": "name", "type": "string"}, {"name": "type", "type": "string"}],
+        "rows": [list(row.values()) for row in rows],
+    }
+    payload = {"data": data, "count": len(rows), "totalRecords": len(rows)}
+    if case == "provider-page" and not token:
+        payload["$skipToken"] = "next"
+    return Mock(**{"json.return_value": payload})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.post.side_effect = graph
+scope = {}
+exec(code, scope)
+args = {"query": "Resources | project name, type", "subscription_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]}
+if case == "continuation":
+    args["continuation_token"] = "resume"
+
+def invoke(**kwargs):
+    result = scope["main"](**kwargs)
+    return json.loads(result) if isinstance(result, str) else result
+
+result = invoke(**args)
+assert not result["errors"], result
+assert result["count"] == len(result["rows"]), result
+rows = result["rows"]
+if case == "provider-page" and profile == "hub":
+    assert result["continuation_token"] == "next", result
+    result = invoke(**args, continuation_token=result["continuation_token"])
+    assert not result["errors"] and result["count"] == len(result["rows"]), result
+    rows += result["rows"]
+expected = [] if case == "empty" else [{"name": "vm-b" if case == "continuation" else "vm-a", "type": "virtualMachines"}]
+if case == "provider-page":
+    expected.append({"name": "vm-b", "type": "virtualMachines"})
+assert rows == expected, rows
+tokens = [call.kwargs["json"].get("options", {}).get("$skipToken") for call in http.post.call_args_list]
+assert tokens == ([None, "next"] if case == "provider-page" else ["resume"] if case == "continuation" else [None]), tokens
+assert all(call.kwargs["json"]["options"]["resultFormat"] == "objectArray" for call in http.post.call_args_list)
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }
@@ -232,6 +315,18 @@ Describe 'SRE Agent Native zone comparison evidence' {
         @{ Case = 'wrong-location' }
         @{ Case = 'invalid-json' }
         @{ Case = 'partial-multi-location' }
+        @{ Case = 'empty-reference-inventory' }
+        @{ Case = 'missing-reference-inventory' }
+        @{ Case = 'invalid-reference-inventory' }
+        @{ Case = 'invalid-reference-mapping' }
+        @{ Case = 'missing-reference-logical-zone' }
+        @{ Case = 'blank-reference-logical-zone' }
+        @{ Case = 'numeric-reference-logical-zone' }
+        @{ Case = 'missing-reference-physical-zone' }
+        @{ Case = 'partial-reference-inventory' }
+        @{ Case = 'partial-reference-multi-location' }
+        @{ Case = 'local-only-empty-reference' }
+        @{ Case = 'unsupported-empty-reference' }
         @{ Case = 'local-only' }
         @{ Case = 'unsupported' }
     ) {
@@ -243,7 +338,7 @@ from unittest.mock import Mock
 case = sys.argv[2]
 reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
-locations = ["eastus", "centralus", "westus"] if case == "partial-multi-location" else ["eastus"]
+locations = ["eastus", "centralus", "westus"] if case in ("partial-multi-location", "partial-reference-multi-location") else ["eastus"]
 zones = ["1", "2"] if case in ("complete-multi-zone", "partial-zone-peers", "missing-zone-row") else ["1"]
 
 def compare(url, *, json, **kwargs):
@@ -294,7 +389,7 @@ def compare(url, *, json, **kwargs):
         del payload["location"]
     elif case == "wrong-location":
         payload["location"] = "northeurope"
-    elif case == "unsupported":
+    elif case in ("unsupported", "unsupported-empty-reference"):
         response.status_code = 404
     response.json.return_value = payload
     if case == "invalid-json" or (case == "partial-multi-location" and location == "centralus"):
@@ -306,29 +401,50 @@ with open(sys.argv[1], encoding="utf-8") as recipe:
 sys.modules["azure"] = Mock()
 sys.modules["azure.identity"] = Mock()
 http = sys.modules["requests"] = Mock()
-http.get.return_value.json.return_value = {"value": [
+inventory = [
     {"name": location, "availabilityZoneMappings": [
         {"logicalZone": zone, "physicalZone": f"{location}-az{zone}"} for zone in zones
     ]}
     for location in locations
-]}
+]
+empty_reference_cases = ("empty-reference-inventory", "local-only-empty-reference", "unsupported-empty-reference")
+invalid_inventory = {
+    "invalid-reference-inventory": None,
+    "invalid-reference-mapping": [None],
+    "missing-reference-logical-zone": [{"physicalZone": "eastus-az1"}],
+    "blank-reference-logical-zone": [{"logicalZone": " ", "physicalZone": "eastus-az1"}],
+    "numeric-reference-logical-zone": [{"logicalZone": 1, "physicalZone": "eastus-az1"}],
+    "missing-reference-physical-zone": [{"logicalZone": "1"}],
+}
+if case in empty_reference_cases:
+    inventory[0]["availabilityZoneMappings"] = []
+elif case == "missing-reference-inventory":
+    del inventory[0]["availabilityZoneMappings"]
+elif case in invalid_inventory:
+    inventory[0]["availabilityZoneMappings"] = invalid_inventory[case]
+elif case in ("partial-reference-inventory", "partial-reference-multi-location"):
+    inventory[1 if len(locations) > 1 else 0]["availabilityZoneMappings"].append({"physicalZone": "unknown"})
+http.get.return_value.json.return_value = {"value": inventory}
 http.post.side_effect = compare
 scope = {}
 exec(code, scope)
-peer_inputs = [reference] if case == "local-only" else peers + [peers[0], reference]
+peer_inputs = [reference] if case in ("local-only", "local-only-empty-reference") else peers + [peers[0], reference]
 result = json.loads(scope["main"](
     reference_subscription_id=reference, peer_subscription_ids=peer_inputs, location=",".join(locations)
 ))
-assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
+if case in empty_reference_cases or case in invalid_inventory or case == "missing-reference-inventory":
+    assert result["subscription_zone_mappings"]["eastus"] == {}, result
+else:
+    assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
 comparison = result["cross_subscription_peer_comparison"]
-if case == "local-only":
+if case in ("local-only", "local-only-empty-reference"):
     assert not http.post.called and comparison["status"] == "not_applicable_single_subscription", result
-elif case == "unsupported":
+elif case in ("unsupported", "unsupported-empty-reference"):
     assert comparison["status"] == "feature_not_registered_used_locations_api" and not result["errors"], result
 elif case in ("complete", "canonical-ids", "complete-multi-zone"):
     assert comparison["status"] == "success" and not result["errors"], result
 else:
-    if case == "partial-multi-location":
+    if case in ("partial-multi-location", "partial-reference-multi-location"):
         assert comparison["eastus"]["status"] == comparison["westus"]["status"] == "success", result
         comparison = comparison["centralus"]
         assert http.post.call_count == 3, result

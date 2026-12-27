@@ -68,6 +68,11 @@ Describe 'SRE Agent KQL enrichment' {
         $query | Should -Not -Match '\| where isnotempty\(ResourceId\)'
     }
 
+    It 'Keeps <_> unavailable without core-hour evidence' -ForEach 'HourlyCostPerCore', 'EffectiveAverageCostPerCore' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
+        $query | Should -Match "$_ = todouble\(iff\(isnull\(TotalCoreHours\) or TotalCoreHours == 0\.0, real\(null\),"
+    }
+
     It 'Bounds COIN recommendations to the reporting end before selecting snapshots' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'cost-optimization-index' }).spec.query
         $query | Should -Match '\| where isnull\(x_RecommendationDate\) or x_RecommendationDate < endDate'
