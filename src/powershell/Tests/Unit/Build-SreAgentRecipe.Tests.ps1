@@ -1532,6 +1532,9 @@ Describe 'SRE Agent Native capacity utilization evidence' {
         @{ Case = 'empty' }
         @{ Case = 'allocated' }
         @{ Case = 'scale-set' }
+        @{ Case = 'duplicate-vm' }
+        @{ Case = 'mixed-case-duplicate' }
+        @{ Case = 'mixed-case-distinct' }
     ) {
         $python = if ($IsWindows) { 'python' } else { 'python3' }
         $fixture = @'
@@ -1561,6 +1564,11 @@ elif case == "empty": utilization.update(currentCapacity=0, virtualMachinesAlloc
 elif case == "scale-set": utilization["virtualMachinesAllocated"] = [
     {"id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/virtualMachineScaleSets/vmss/virtualMachines/0"}
 ]
+elif case in ("duplicate-vm", "mixed-case-duplicate", "mixed-case-distinct"):
+    vm_id = utilization["virtualMachinesAllocated"][0]["id"]
+    utilization["virtualMachinesAllocated"].append({
+        "id": vm_id if case == "duplicate-vm" else (vm_id if case == "mixed-case-duplicate" else vm_id[:-1] + "b").upper()
+    })
 
 def get(url, **kwargs):
     if "/capacityReservationGroups?" in url:
@@ -1585,9 +1593,9 @@ exec(code, scope)
 result = json.loads(scope["main"](subscription_id="sub"))
 assert "error" not in result and result["next_offset"] == 1, result
 item = result["groups"][0]
-if case in ("empty", "allocated", "scale-set"):
+if case in ("empty", "allocated", "scale-set", "duplicate-vm", "mixed-case-duplicate", "mixed-case-distinct"):
     assert "detail_error" not in item and len(item["reservations"]) == 1, result
-    expected = (0, 0) if case == "empty" else (8, 1)
+    expected = (0, 0) if case == "empty" else (8, 2 if case == "mixed-case-distinct" else 1)
     assert tuple(item["reservations"][0][k] for k in ("reserved", "allocated")) == expected, result
 else:
     assert item.get("detail_error") and not item["reservations"], result
@@ -1634,6 +1642,9 @@ Describe 'SRE Agent capacity utilization evidence' {
         @{ Case = 'allocated' }
         @{ Case = 'scale-set' }
         @{ Case = 'mixed-case' }
+        @{ Case = 'duplicate-vm' }
+        @{ Case = 'mixed-case-duplicate' }
+        @{ Case = 'mixed-case-reservations' }
     ) {
         $python = if ($IsWindows) { 'python' } else { 'python3' }
         $fixture = @'
@@ -1678,6 +1689,16 @@ elif case == "scale-set": utilization["virtualMachinesAllocated"] = [
 elif case == "mixed-case": utilization["virtualMachinesAllocated"] = [
     {"id": (vm_prefix + "virtualMachines/a").upper()}
 ]
+elif case in ("duplicate-vm", "mixed-case-duplicate", "mixed-case-reservations"):
+    vm_id = vm_prefix + "virtualMachines/a"
+    utilization["virtualMachinesAllocated"] = [{"id": vm_id}]
+    duplicate = {"id": vm_id if case == "duplicate-vm" else vm_id.upper()}
+    if case == "mixed-case-reservations":
+        reservations.append({"name": "r2", "utilizationInfo": {
+            "currentCapacity": 8, "virtualMachinesAllocated": [duplicate]
+        }})
+    else:
+        utilization["virtualMachinesAllocated"].append(duplicate)
 
 def get(url, **kwargs):
     if "/capacityReservationGroups?" in url:
@@ -1700,11 +1721,21 @@ result = scope["main"](subscription_id="sub")
 assert "error" not in result, result
 items = result["capacity_reservation_groups"]
 assert items[-1]["name"] == "second", result
-if case in ("empty-group", "empty", "idle", "allocated", "scale-set", "mixed-case"):
+if case in ("empty-group", "empty", "idle", "allocated", "scale-set", "mixed-case",
+            "duplicate-vm", "mixed-case-duplicate", "mixed-case-reservations"):
     assert len(items) == 2 and not result.get("errors"), result
     expected = {"empty-group": (0, 0, 0), "empty": (0, 0, 0), "idle": (8, 0, 8),
-                "allocated": (8, 2, 6), "scale-set": (8, 1, 7), "mixed-case": (8, 1, 7)}[case]
+                "allocated": (8, 2, 6), "scale-set": (8, 1, 7), "mixed-case": (8, 1, 7),
+                "duplicate-vm": (8, 1, 7), "mixed-case-duplicate": (8, 1, 7),
+                "mixed-case-reservations": (16, 1, 14)}[case]
     assert tuple(items[0][key] for key in ("reserved_count", "allocated_count", "waste_count")) == expected, result
+    expected_pct = round(expected[1] / expected[0] * 100, 2) if expected[0] else None
+    assert items[0]["utilization_pct"] == expected_pct, result
+    if case in ("duplicate-vm", "mixed-case-duplicate", "mixed-case-reservations"):
+        assert len(items[0]["virtual_machines_allocated"]) == 1, result
+        assert items[0]["virtual_machines_allocated"][0] in (vm_id, vm_id.upper()), result
+        assert all(row["allocated_count"] == 1 and row["waste_count"] == 7
+                   and row["utilization_pct"] == 12.5 for row in items[0]["reservation_utilization"]), result
 else:
     assert len(items) == 1, result
     assert len(result.get("errors", [])) == 1 and result["errors"][0]["name"] == "first", result
