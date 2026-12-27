@@ -230,7 +230,7 @@ Transforms:
     - `productOrderName` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FinOps hubs v1_2 schema compatible.
     - EA doesn't have a `2024-08-01` version.
   - Added support for the EA and MCA `2026-10-01` price sheet schemas, which add `priceFactors` and Flex Plan prices (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`).
-    - `priceFactors` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FOCUS 1.2 schema compatible.
+    - `priceFactors` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FinOps hubs v1_2 schema compatible.
     - Flex Plan price rows (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`) are ingested as-is. They have an empty `ChargeCategory`, no commitment discount type, and a `SkuPriceIdv2` that starts with `XX`. They are not used to enrich costs.
     - Managed exports now use the `2026-10-01` price sheet version.
   - `x_SkuTerm` is empty when `Term` isn't a `P<n>Y` or `P<n>M` duration, like the purchase quantity that pre-purchase plans report as their term. Before, these values were stored as -1.
