@@ -25,6 +25,33 @@ let Costs = () {
 '@
     }
 
+    It 'Disambiguates subscriptions with identical display names: <_>' -ForEach 'costs-enriched-base', 'top-commitment-transactions' {
+        $name = $_
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq $name }).spec.query
+        $expression = [regex]::Match($query, '(?m)^\| extend SubAccountNameUnique[^\r\n]+').Value
+        $expression | Should -Not -BeNullOrEmpty
+        $csl = @"
+datatable(SubAccountName:string, SubAccountId:string) [
+    "Shared name", "/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "Shared name", "/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "Shared name", ""
+]
+$expression
+| project SubAccountId, SubAccountNameUnique
+| order by SubAccountId asc
+"@
+        $body = Join-Path $TestDrive 'subscription-name-query.json'
+        @{ db = 'Hub'; csl = $csl } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
+        $rows.Count | Should -Be 3
+        $rows[0] | Should -BeExactly @('', '')
+        $rows[1] | Should -BeExactly @('/subscriptions/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Shared name (aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa)')
+        $rows[2] | Should -BeExactly @('/subscriptions/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Shared name (bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb)')
+    }
+
     It 'Normalizes token units and separates other charges in <Name>' -ForEach @(
         @{ Name = 'ai-cost-by-application'; Tokens = 'TokenCount'; Cost = 'EffectiveCost' }
         @{ Name = 'ai-daily-trend'; Tokens = 'DailyTokens'; Cost = 'DailyCost' }

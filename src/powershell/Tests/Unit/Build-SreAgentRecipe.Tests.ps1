@@ -334,6 +334,13 @@ Describe 'SRE Agent Native zone comparison evidence' {
         @{ Case = 'invalid-location-list' }
         @{ Case = 'invalid-location-json' }
         @{ Case = 'paginated-reference-locations' }
+        @{ Case = 'locations-request-error' }
+        @{ Case = 'later-locations-request-error' }
+        @{ Case = 'peer-request-error' }
+        @{ Case = 'partial-peer-request-error' }
+        @{ Case = 'partial-peer-http-error' }
+        @{ Case = 'partial-peer-fallback-request-error' }
+        @{ Case = 'local-only-locations-request-error' }
         @{ Case = 'local-only-malformed-inventory' }
         @{ Case = 'unsupported-malformed-inventory' }
         @{ Case = 'local-only-empty-reference' }
@@ -346,6 +353,12 @@ Describe 'SRE Agent Native zone comparison evidence' {
 import json, sys
 from unittest.mock import Mock
 
+class RequestException(Exception):
+    pass
+
+class HTTPError(RequestException):
+    pass
+
 case = sys.argv[2]
 reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
@@ -355,6 +368,8 @@ global_inventory_cases = (
 )
 multi_location_cases = global_inventory_cases + (
     "partial-multi-location", "partial-reference-multi-location", "paginated-reference-locations",
+    "later-locations-request-error", "partial-peer-request-error", "partial-peer-http-error",
+    "partial-peer-fallback-request-error",
 )
 locations = ["eastus", "centralus", "westus"] if case in multi_location_cases else ["eastus"]
 zones = ["1", "2"] if case in ("complete-multi-zone", "partial-zone-peers", "missing-zone-row") else ["1"]
@@ -363,6 +378,10 @@ def compare(url, *, json, **kwargs):
     location = json["location"]
     assert json["subscriptionIds"] == [f"subscriptions/{peer}" for peer in peers]
     assert f"/subscriptions/{reference}/" in url
+    if case == "peer-request-error" or (
+        case in ("partial-peer-request-error", "partial-peer-fallback-request-error") and location == "centralus"
+    ):
+        raise RequestException("Peer request failed")
     payload = {
         "subscriptionId": reference, "location": location,
         "availabilityZonePeers": [{"availabilityZone": "1", "peers": [
@@ -370,6 +389,9 @@ def compare(url, *, json, **kwargs):
         ]}],
     }
     response = Mock(status_code=200)
+    if case == "partial-peer-http-error" and location == "centralus":
+        response.status_code = 500
+        response.raise_for_status.side_effect = HTTPError("Peer request returned HTTP 500")
     if case == "canonical-ids":
         payload["subscriptionId"] = f"/subscriptions/{reference.upper()}"
         payload["location"] = location.upper()
@@ -407,7 +429,9 @@ def compare(url, *, json, **kwargs):
         del payload["location"]
     elif case == "wrong-location":
         payload["location"] = "northeurope"
-    elif case in ("unsupported", "unsupported-empty-reference", "unsupported-malformed-inventory"):
+    elif case in ("unsupported", "unsupported-empty-reference", "unsupported-malformed-inventory") or (
+        case == "partial-peer-fallback-request-error" and location == "eastus"
+    ):
         response.status_code = 404
     response.json.return_value = payload
     if case == "invalid-json" or (case == "partial-multi-location" and location == "centralus"):
@@ -418,7 +442,7 @@ with open(sys.argv[1], encoding="utf-8") as recipe:
     code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "zone-mapping")
 sys.modules["azure"] = Mock()
 sys.modules["azure.identity"] = Mock()
-http = sys.modules["requests"] = Mock()
+http = sys.modules["requests"] = Mock(RequestException=RequestException)
 inventory = [
     {"name": location, "availabilityZoneMappings": [
         {"logicalZone": zone, "physicalZone": f"{location}-az{zone}"} for zone in zones
@@ -465,21 +489,43 @@ elif case in ("invalid-location-list", "invalid-location-json", "paginated-refer
 responses = [Mock(**{"json.return_value": page}) for page in pages]
 if case == "invalid-location-json":
     responses[-1].json.side_effect = ValueError("Invalid location inventory JSON")
+if case in ("locations-request-error", "local-only-locations-request-error"):
+    responses = [RequestException("Location inventory request failed")]
+elif case == "later-locations-request-error":
+    pages[0]["nextLink"] = f"https://management.azure.com/subscriptions/{reference}/locations?next=1"
+    responses.append(RequestException("Later location inventory request failed"))
 http.get.side_effect = responses
 http.post.side_effect = compare
 scope = {}
 exec(code, scope)
-peer_inputs = [reference] if case in ("local-only", "local-only-empty-reference", "local-only-malformed-inventory") else peers + [peers[0], reference]
+local_only_cases = ("local-only", "local-only-empty-reference", "local-only-malformed-inventory", "local-only-locations-request-error")
+peer_inputs = [reference] if case in local_only_cases else peers + [peers[0], reference]
 result = json.loads(scope["main"](
     reference_subscription_id=reference, peer_subscription_ids=peer_inputs, location=",".join(locations)
 ))
-if case in empty_reference_cases or case in invalid_inventory or case == "missing-reference-inventory":
+if case in ("locations-request-error", "local-only-locations-request-error"):
+    assert result["subscription_zone_mappings"] == {}, result
+elif case in empty_reference_cases or case in invalid_inventory or case == "missing-reference-inventory":
     assert result["subscription_zone_mappings"]["eastus"] == {}, result
 else:
     assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
 comparison = result["cross_subscription_peer_comparison"]
-if case in ("local-only", "local-only-empty-reference", "local-only-malformed-inventory"):
+if case in local_only_cases:
     assert not http.post.called and comparison["status"] == "not_applicable_single_subscription", result
+elif case in ("locations-request-error", "later-locations-request-error"):
+    comparisons = [comparison[loc] for loc in locations] if len(locations) > 1 else [comparison]
+    assert all(item == {"status": "evidence_gap", "data": None} for item in comparisons), result
+    assert not http.post.called, result
+elif case == "peer-request-error" or case.startswith("partial-peer-"):
+    failed_location = "centralus" if len(locations) > 1 else "eastus"
+    if len(locations) > 1:
+        assert set(comparison) == set(locations), result
+        first_status = "feature_not_registered_used_locations_api" if case == "partial-peer-fallback-request-error" else "success"
+        assert comparison["eastus"]["status"] == first_status and comparison["westus"]["status"] == "success", result
+        comparison = comparison[failed_location]
+        assert http.post.call_count == 3, result
+    assert comparison == {"status": "evidence_gap", "data": None}, result
+    assert any(e.get("stage") == "request" and e.get("location") == failed_location for e in result["errors"]), result
 elif case == "unsupported-malformed-inventory":
     assert comparison["status"] == "feature_not_registered_used_locations_api", result
 elif case in ("unsupported", "unsupported-empty-reference"):
@@ -511,6 +557,8 @@ else:
         assert comparison["data"] is None, result
 if case in ("local-only-malformed-inventory", "unsupported-malformed-inventory"):
     assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
+if case in ("locations-request-error", "later-locations-request-error", "local-only-locations-request-error"):
+    assert any(e.get("stage") == "request" for e in result["errors"]), result
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")

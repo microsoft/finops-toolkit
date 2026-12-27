@@ -68,6 +68,14 @@ Describe 'SRE Agent KQL enrichment' {
         $query | Should -Not -Match '\| where isnotempty\(ResourceId\)'
     }
 
+    It 'Disambiguates subscription names with the subscription ID: <_>' -ForEach 'costs-enriched-base', 'top-commitment-transactions' {
+        $name = $_
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq $name }).spec.query
+        $expression = [regex]::Match($query, '(?m)^\| extend SubAccountNameUnique[^\r\n]+')
+        $expression.Success | Should -BeTrue
+        $expression.Value | Should -Match "split\(.*SubAccountId.*'/'\)\[2\]"
+    }
+
     It 'Keeps <_> unavailable without core-hour evidence' -ForEach 'HourlyCostPerCore', 'EffectiveAverageCostPerCore' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
         $query | Should -Match "$_ = todouble\(iff\(IncompleteComputeUsageRows > 0 or isnull\(TotalCoreHours\) or TotalCoreHours == 0\.0, real\(null\),"

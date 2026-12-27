@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "14313907044364828511"
+      "templateHash": "11219518867331913032"
     }
   },
   "parameters": {
@@ -245,8 +245,8 @@
   },
   "variables": {
     "$fxv#0": {
-      "sha256": "a01d907607e2dc62c7a91329d87edee77e2db23866217a550e0e8adb8480839b",
-      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-a01d907607e2dc62c7a91329d87edee77e2db23866217a550e0e8adb8480839b.zip"
+      "sha256": "3b67830fb19c77d0371e455afd33d8ffa2de32ba4811f1e02a6380d6efad21c1",
+      "uri": "https://github.com/microsoft/finops-toolkit/releases/download/v16-preview/sre-agent-recipe-3b67830fb19c77d0371e455afd33d8ffa2de32ba4811f1e02a6380d6efad21c1.zip"
     },
     "subscriptionId": "[subscription().subscriptionId]",
     "agentResourceGroupName": "[resourceGroup().name]",
@@ -450,7 +450,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "1498794437440904305"
+              "templateHash": "14478740582702535824"
             }
           },
           "parameters": {
@@ -655,7 +655,7 @@
               "apiVersion": "2022-04-01",
               "name": "[guid(resourceGroup().id, variables('effectiveIdentityId'), '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
               "properties": {
-                "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
                 "principalId": "[if(empty(parameters('existingManagedIdentityId')), reference('identity').principalId, reference('existingIdentity').principalId)]",
                 "principalType": "ServicePrincipal"
               },
@@ -721,7 +721,7 @@
               "scope": "[resourceId('Microsoft.App/agents', parameters('agentName'))]",
               "name": "[guid(resourceId('Microsoft.App/agents', parameters('agentName')), deployer().objectId, 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
               "properties": {
-                "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')]",
                 "principalId": "[deployer().objectId]"
               },
               "dependsOn": [
@@ -754,7 +754,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.50.24.23643",
-                      "templateHash": "14139210568584673233"
+                      "templateHash": "5886235428429726244"
                     }
                   },
                   "parameters": {
@@ -768,7 +768,7 @@
                       "apiVersion": "2022-04-01",
                       "name": "[guid(resourceGroup().id, parameters('principalId'), 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
                       "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }
@@ -778,7 +778,7 @@
                       "apiVersion": "2022-04-01",
                       "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
                       "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }
@@ -819,7 +819,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.50.24.23643",
-                      "templateHash": "14139210568584673233"
+                      "templateHash": "5886235428429726244"
                     }
                   },
                   "parameters": {
@@ -833,7 +833,7 @@
                       "apiVersion": "2022-04-01",
                       "name": "[guid(resourceGroup().id, parameters('principalId'), 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
                       "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+                        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }
@@ -843,7 +843,7 @@
                       "apiVersion": "2022-04-01",
                       "name": "[guid(resourceGroup().id, parameters('principalId'), '73c42c96-874c-492b-b04d-ab87d138a893')]",
                       "properties": {
-                        "roleDefinitionId": "[resourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
+                        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')]",
                         "principalId": "[parameters('principalId')]",
                         "principalType": "ServicePrincipal"
                       }

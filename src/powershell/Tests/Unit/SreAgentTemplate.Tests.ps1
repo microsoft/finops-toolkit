@@ -13,6 +13,14 @@ Describe 'SRE Agent template' {
 
     BeforeAll {
         $script:repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
+        $script:coreRoleDefinitions = @(
+            '43d0d8ad-25c7-4714-9337-8ba259a9fe05'
+            'e79298df-d852-4c6d-84f9-5d13249d1e55'
+            'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+            '73c42c96-874c-492b-b04d-ab87d138a893'
+            'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+            '73c42c96-874c-492b-b04d-ab87d138a893'
+        ) | ForEach-Object { "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '$_')]" }
         $script:writeTools = @(
             'deploy-budget'
             'deploy-bulk-budgets'
@@ -30,6 +38,18 @@ Describe 'SRE Agent template' {
             } elseif ($Node -is [pscustomobject]) {
                 foreach ($property in $Node.psobject.Properties) { Find-CarriageReturn $property.Value "$Path.$($property.Name)" }
             }
+        }
+
+        function Get-CoreRoleDefinition($Template) {
+            @(
+                $Template.resources.monitoringReader.properties.roleDefinitionId
+                $Template.resources.adminRole.properties.roleDefinitionId
+                foreach ($module in 'targetRbac', 'targetRbacSystemMi') {
+                    foreach ($role in 'acdd72a7-3385-48ef-bd42-f606fba81ae7', '73c42c96-874c-492b-b04d-ab87d138a893') {
+                        ($Template.resources.$module.properties.template.resources | Where-Object name -Match $role).properties.roleDefinitionId
+                    }
+                }
+            )
         }
     }
 
@@ -54,6 +74,21 @@ Describe 'SRE Agent template' {
             $core.dependsOn -join "`n" | Should -Match "'state-"
         }
 
+        It 'Uses subscription-scoped built-in definitions without changing assignment scopes in the published preview' {
+            $json = Get-Content "$script:repoRoot/docs/deploy/sre-agent-preview.json" -Raw | ConvertFrom-Json -Depth 100
+            $core = ($json.resources | Where-Object name -Match "'core-").properties.template
+            @(Get-CoreRoleDefinition $core) | Should -BeExactly $script:coreRoleDefinitions
+            $core.resources.adminRole.scope | Should -BeExactly "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
+            $core.resources.monitoringReader.psobject.Properties.Name | Should -Not -Contain 'scope'
+            foreach ($module in 'targetRbac', 'targetRbacSystemMi') {
+                $core.resources.$module.subscriptionId | Should -BeExactly "[parameters('subscriptionId')]"
+                $core.resources.$module.resourceGroup | Should -BeExactly "[parameters('targetResourceGroups')[copyIndex()]]"
+                foreach ($assignment in $core.resources.$module.properties.template.resources) {
+                    $assignment.psobject.Properties.Name | Should -Not -Contain 'scope'
+                }
+            }
+        }
+
         It 'Does not embed carriage returns in a newly compiled template' -Skip:(-not $script:hasBicep) {
             $stage = Join-Path $TestDrive 'template'
             Copy-Item "$script:repoRoot/src/templates/sre-agent" $stage -Recurse
@@ -65,6 +100,12 @@ Describe 'SRE Agent template' {
             @(Find-CarriageReturn $json) -join '; ' | Should -BeNullOrEmpty -Because 'embedded scripts run in a Linux container'
             $state = @($json.resources | Where-Object name -Match "'state-")
             $core = $json.resources | Where-Object name -Match "'core-"
+            @(Get-CoreRoleDefinition $core.properties.template) | Should -BeExactly $script:coreRoleDefinitions
+            $core.properties.template.resources.adminRole.scope | Should -BeExactly "[resourceId('Microsoft.App/agents', parameters('agentName'))]"
+            foreach ($module in 'targetRbac', 'targetRbacSystemMi') {
+                $core.properties.template.resources.$module.subscriptionId | Should -BeExactly "[parameters('subscriptionId')]"
+                $core.properties.template.resources.$module.resourceGroup | Should -BeExactly "[parameters('targetResourceGroups')[copyIndex()]]"
+            }
             $state.Count | Should -Be 1 -Because 'installer state must be read before core replaces agent tags'
             $stateTemplate = $state[0].properties.template
             $stateTemplate.languageVersion | Should -Be '2.0'
@@ -99,6 +140,16 @@ Describe 'SRE Agent template' {
     }
 
     Context 'Recipe definitions' {
+        It 'Uses returned Cosmos quota provenance and requires subscription-specific verification: <Profile>' -ForEach $script:profiles {
+            $json = Get-Content $Path -Raw | ConvertFrom-Json -Depth 100
+            $prompt = ($json.scheduledTasks | Where-Object { $_.metadata.name -eq 'DbQuotaAudit' }).spec.prompt
+            $prompt | Should -Match 'limit and provenance returned by `db-service-quotas`'
+            $prompt | Should -Match 'limit_source.*reference-default labels'
+            $prompt | Should -Match 'Verify the subscription-specific limit'
+            $prompt | Should -Match 'risk counts and charts'
+            $prompt | Should -Not -Match 'Cosmos DB.*limit of \d+'
+        }
+
         It 'Defines Python functions with executable code: <Profile>' -ForEach $script:profiles {
             $json = Get-Content $Path -Raw | ConvertFrom-Json -Depth 100
             $python = @($json.tools | Where-Object { $_.spec.type -eq 'PythonFunctionTool' })

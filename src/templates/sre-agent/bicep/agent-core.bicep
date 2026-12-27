@@ -111,7 +111,7 @@ module targetRbac 'role-assignments-target.bicep' = [for (rg, i) in targetResour
 resource monitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!skipRoleAssignments && empty(existingManagedIdentityId)) {
   name: guid(resourceGroup().id, effectiveIdentityId, '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
   properties: {
-    roleDefinitionId: resourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
     principalId: effectivePrincipalId
     principalType: 'ServicePrincipal'
   }
@@ -184,7 +184,7 @@ resource adminRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!s
   name: guid(sreAgent.id, deployer().objectId, 'e79298df-d852-4c6d-84f9-5d13249d1e55')
   scope: sreAgent
   properties: {
-    roleDefinitionId: resourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'e79298df-d852-4c6d-84f9-5d13249d1e55')
     principalId: deployer().objectId
   }
 }
