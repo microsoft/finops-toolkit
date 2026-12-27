@@ -325,6 +325,17 @@ Describe 'SRE Agent Native zone comparison evidence' {
         @{ Case = 'missing-reference-physical-zone' }
         @{ Case = 'partial-reference-inventory' }
         @{ Case = 'partial-reference-multi-location' }
+        @{ Case = 'mixed-location-entry' }
+        @{ Case = 'missing-location-name' }
+        @{ Case = 'blank-location-name' }
+        @{ Case = 'numeric-location-name' }
+        @{ Case = 'false-location-continuation' }
+        @{ Case = 'object-location-continuation' }
+        @{ Case = 'invalid-location-list' }
+        @{ Case = 'invalid-location-json' }
+        @{ Case = 'paginated-reference-locations' }
+        @{ Case = 'local-only-malformed-inventory' }
+        @{ Case = 'unsupported-malformed-inventory' }
         @{ Case = 'local-only-empty-reference' }
         @{ Case = 'unsupported-empty-reference' }
         @{ Case = 'local-only' }
@@ -338,7 +349,14 @@ from unittest.mock import Mock
 case = sys.argv[2]
 reference = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 peers = ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
-locations = ["eastus", "centralus", "westus"] if case in ("partial-multi-location", "partial-reference-multi-location") else ["eastus"]
+global_inventory_cases = (
+    "mixed-location-entry", "missing-location-name", "blank-location-name", "numeric-location-name",
+    "false-location-continuation", "object-location-continuation", "invalid-location-list", "invalid-location-json",
+)
+multi_location_cases = global_inventory_cases + (
+    "partial-multi-location", "partial-reference-multi-location", "paginated-reference-locations",
+)
+locations = ["eastus", "centralus", "westus"] if case in multi_location_cases else ["eastus"]
 zones = ["1", "2"] if case in ("complete-multi-zone", "partial-zone-peers", "missing-zone-row") else ["1"]
 
 def compare(url, *, json, **kwargs):
@@ -389,7 +407,7 @@ def compare(url, *, json, **kwargs):
         del payload["location"]
     elif case == "wrong-location":
         payload["location"] = "northeurope"
-    elif case in ("unsupported", "unsupported-empty-reference"):
+    elif case in ("unsupported", "unsupported-empty-reference", "unsupported-malformed-inventory"):
         response.status_code = 404
     response.json.return_value = payload
     if case == "invalid-json" or (case == "partial-multi-location" and location == "centralus"):
@@ -424,11 +442,34 @@ elif case in invalid_inventory:
     inventory[0]["availabilityZoneMappings"] = invalid_inventory[case]
 elif case in ("partial-reference-inventory", "partial-reference-multi-location"):
     inventory[1 if len(locations) > 1 else 0]["availabilityZoneMappings"].append({"physicalZone": "unknown"})
-http.get.return_value.json.return_value = {"value": inventory}
+pages = [{"value": inventory}]
+malformed_entries = {
+    "mixed-location-entry": None,
+    "missing-location-name": {},
+    "blank-location-name": {"name": " "},
+    "numeric-location-name": {"name": 1},
+}
+if case in malformed_entries:
+    pages[0]["value"] = inventory + [malformed_entries[case]]
+elif case in ("false-location-continuation", "local-only-malformed-inventory", "unsupported-malformed-inventory"):
+    pages[0]["nextLink"] = False
+elif case == "object-location-continuation":
+    pages[0]["nextLink"] = {}
+elif case in ("invalid-location-list", "invalid-location-json", "paginated-reference-locations"):
+    pages[0]["nextLink"] = f"https://management.azure.com/subscriptions/{reference}/locations?next=1"
+    if case == "paginated-reference-locations":
+        pages[0]["value"] = inventory[:1]
+        pages.append({"value": inventory[1:]})
+    else:
+        pages.append({"value": None})
+responses = [Mock(**{"json.return_value": page}) for page in pages]
+if case == "invalid-location-json":
+    responses[-1].json.side_effect = ValueError("Invalid location inventory JSON")
+http.get.side_effect = responses
 http.post.side_effect = compare
 scope = {}
 exec(code, scope)
-peer_inputs = [reference] if case in ("local-only", "local-only-empty-reference") else peers + [peers[0], reference]
+peer_inputs = [reference] if case in ("local-only", "local-only-empty-reference", "local-only-malformed-inventory") else peers + [peers[0], reference]
 result = json.loads(scope["main"](
     reference_subscription_id=reference, peer_subscription_ids=peer_inputs, location=",".join(locations)
 ))
@@ -437,12 +478,23 @@ if case in empty_reference_cases or case in invalid_inventory or case == "missin
 else:
     assert all(result["subscription_zone_mappings"][loc] == {zone: f"{loc}-az{zone}" for zone in zones} for loc in locations), result
 comparison = result["cross_subscription_peer_comparison"]
-if case in ("local-only", "local-only-empty-reference"):
+if case in ("local-only", "local-only-empty-reference", "local-only-malformed-inventory"):
     assert not http.post.called and comparison["status"] == "not_applicable_single_subscription", result
+elif case == "unsupported-malformed-inventory":
+    assert comparison["status"] == "feature_not_registered_used_locations_api", result
 elif case in ("unsupported", "unsupported-empty-reference"):
     assert comparison["status"] == "feature_not_registered_used_locations_api" and not result["errors"], result
 elif case in ("complete", "canonical-ids", "complete-multi-zone"):
     assert comparison["status"] == "success" and not result["errors"], result
+elif case == "paginated-reference-locations":
+    assert all(comparison[loc]["status"] == "success" for loc in locations) and not result["errors"], result
+    assert http.get.call_count == 2, result
+elif case in global_inventory_cases:
+    assert set(comparison) == set(locations), result
+    assert all(comparison[loc]["status"] == "evidence_gap" for loc in locations), result
+    assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
+    if case == "invalid-location-json":
+        assert not http.post.called, result
 else:
     if case in ("partial-multi-location", "partial-reference-multi-location"):
         assert comparison["eastus"]["status"] == comparison["westus"]["status"] == "success", result
@@ -457,6 +509,8 @@ else:
         ], result
     if case in ("invalid-json", "partial-multi-location"):
         assert comparison["data"] is None, result
+if case in ("local-only-malformed-inventory", "unsupported-malformed-inventory"):
+    assert any(e.get("stage") == "evidence_gap" for e in result["errors"]), result
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-native.json" $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")

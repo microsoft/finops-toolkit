@@ -67,14 +67,25 @@ $query
         @{ Case = 'zero-quantity'; Details = '{"VCPUs":2}'; Quantity = '0.0'; CoreHours = 0; Hourly = $null; Average = $null }
         @{ Case = 'valid-vcpus'; Details = '{"VCPUs":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = 1; Average = 1.5 }
         @{ Case = 'valid-vcores'; Details = '{"vCores":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = 1; Average = 1.5 }
+        @{ Case = 'mixed-missing-cores'; Details = '{"VCPUs":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = $null; Average = $null; MissingDetails = '{}'; MissingQuantity = '5.0' }
+        @{ Case = 'mixed-missing-quantity'; Details = '{"VCPUs":2}'; Quantity = '5.0'; CoreHours = 10; Hourly = $null; Average = $null; MissingDetails = '{"VCPUs":2}'; MissingQuantity = 'real(null)' }
     ) {
+        $mixed = $Case -like 'mixed-*'
+        $extraRows = if ($mixed) {
+            @"
+        100.0, $MissingQuantity, dynamic($MissingDetails), "Used", "Usage", "USD",
+        10.0, 5.0, dynamic({"VCPUs":2}), "Used", "Usage", "EUR",
+        5.0, 0.0, dynamic({}), "Unused", "Adjustment", "EUR",
+"@
+        } else { '' }
         $fixture = @"
 let Costs = () {
-    datatable(EffectiveCost:real, ConsumedQuantity:real, x_SkuDetails:dynamic, CommitmentDiscountStatus:string, ChargeCategory:string) [
-        10.0, $Quantity, dynamic($Details), "Used", "Usage",
-        5.0, 0.0, dynamic({}), "Unused", "Adjustment"
+    datatable(EffectiveCost:real, ConsumedQuantity:real, x_SkuDetails:dynamic, CommitmentDiscountStatus:string, ChargeCategory:string, BillingCurrency:string) [
+$extraRows
+        10.0, $Quantity, dynamic($Details), "Used", "Usage", "USD",
+        5.0, 0.0, dynamic({}), "Unused", "Adjustment", "USD"
     ]
-    | extend ChargePeriodStart = datetime(2026-01-10), BillingCurrency = "USD",
+    | extend ChargePeriodStart = datetime(2026-01-10),
         x_SkuMeterCategory = "Virtual Machines",
         CommitmentDiscountCategory = "Reservation"
 };
@@ -87,8 +98,15 @@ let Costs = () {
             --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
         $LASTEXITCODE | Should -Be 0
         $rows = (($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult').Rows
-        $rows.Count | Should -Be 1
-        $rows[0] | Should -BeExactly @('USD', 10, 5, $CoreHours, $Hourly, $Average)
+        $rows.Count | Should -Be $(if ($mixed) { 2 } else { 1 })
+        $usd = @($rows | Where-Object { $_[0] -eq 'USD' })
+        $usd.Count | Should -Be 1
+        $usd[0] | Should -BeExactly @('USD', $(if ($mixed) { 110 } else { 10 }), 5, $CoreHours, $Hourly, $Average)
+        if ($mixed) {
+            $eur = @($rows | Where-Object { $_[0] -eq 'EUR' })
+            $eur.Count | Should -Be 1
+            $eur[0] | Should -BeExactly @('EUR', 10, 5, 10, 1, 1.5)
+        }
     }
 
     It 'Keeps distinct reservation opportunities and selects the latest matching snapshot' {

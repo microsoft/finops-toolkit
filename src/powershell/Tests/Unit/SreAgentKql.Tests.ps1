@@ -70,7 +70,15 @@ Describe 'SRE Agent KQL enrichment' {
 
     It 'Keeps <_> unavailable without core-hour evidence' -ForEach 'HourlyCostPerCore', 'EffectiveAverageCostPerCore' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
-        $query | Should -Match "$_ = todouble\(iff\(isnull\(TotalCoreHours\) or TotalCoreHours == 0\.0, real\(null\),"
+        $query | Should -Match "$_ = todouble\(iff\(IncompleteComputeUsageRows > 0 or isnull\(TotalCoreHours\) or TotalCoreHours == 0\.0, real\(null\),"
+    }
+
+    It 'Counts incomplete compute usage in the same billing-currency group as costs and hours' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'compute-cost-per-core' }).spec.query
+        $summary = [regex]::Match($query, '(?s)\| summarize(?<aggregates>.*?)\s+by BillingCurrency').Groups['aggregates'].Value
+        $summary | Should -Match 'IncompleteComputeUsageRows = countif\(tmp_IsVMUsage and isnull\(x_ConsumedCoreHours\)\)'
+        $summary | Should -Match 'ComputeUsageEffectiveCost = todouble\(sumif\(EffectiveCost, tmp_IsVMUsage\)\)'
+        $summary | Should -Match 'TotalCoreHours = todouble\(sum\(x_ConsumedCoreHours\)\)'
     }
 
     It 'Bounds COIN recommendations to the reporting end before selecting snapshots' {
