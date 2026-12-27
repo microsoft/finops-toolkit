@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 12/11/2026
+ms.date: 12/22/2026
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -61,6 +61,8 @@ If this is an EA enrollment scenario, see [403](#403).
 Cost Management reports this error in the export run history when an export can't write to its storage account. Scheduled runs fail and no new files reach the storage container, so the FinOps hub stops getting new data for that export.
 
 The most common cause is an export without a managed identity. Such an export uses the storage permissions of the person who created or last updated it, and Cost Management checks those permissions on every run. When that person's access is removed or expires, runs fail. With access from an eligible Privileged Identity Management (PIM) role, runs succeed only while the role is active, so failures can look random.
+
+An export without a managed identity also fails when Shared Key access is disabled on the storage account, for example with the `disableStorageSharedKeyAccess` parameter of the FinOps hub template.
 
 Other causes are a storage firewall that blocks Cost Management, or a managed identity that lost its role assignment on the storage account.
 
