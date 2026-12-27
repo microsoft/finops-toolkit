@@ -227,7 +227,7 @@ Transforms:
   - Fix `x_CommitmentDiscountSpendEligibility` and `x_CommitmentDiscountUsageEligibility` values. Prices ingested before upgrading keep the old values until they're re-ingested.
 - v16+:
   - Added support for the MCA `2024-08-01` price sheet schema, which replaces `discount` and `includedQuantity` with `productOrderName` ([#2311](https://github.com/microsoft/finops-toolkit/issues/2311)).
-    - `productOrderName` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FOCUS 1.2 schema compatible.
+    - `productOrderName` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FinOps hubs v1_2 schema compatible.
     - EA doesn't have a `2024-08-01` version.
   - Added support for the EA and MCA `2026-10-01` price sheet schemas, which add `priceFactors` and Flex Plan prices (`PriceType` = `FlexPlan`, `Term` = `P1M` or `P2M`).
     - `priceFactors` is ingested into `Prices_raw` but not exposed in `Prices`, to keep the FOCUS 1.2 schema compatible.
