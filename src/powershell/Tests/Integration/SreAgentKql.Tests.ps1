@@ -80,6 +80,70 @@ $query
         $rows[0] | Should -BeExactly @($Count, ($Count -gt 0), $Diagnostic)
     }
 
+    It 'Returns usable anomaly flags without classifying flat costs as anomalous: <Name>' -ForEach @(
+        @{ Name = 'anomaly-detection-rate' }
+        @{ Name = 'cost-anomaly-detection' }
+    ) {
+        $fixture = @'
+let Costs = () {
+    range Day from 0 to 59 step 1
+    | extend ChargePeriodStart = datetime(2026-01-01) + Day * 1d
+    | extend Currencies = dynamic(["USD", "EUR"])
+    | mv-expand BillingCurrency = Currencies to typeof(string)
+    | extend EffectiveCost = iff(BillingCurrency == "USD",
+        iff(Day == 30, 10000.0, 100.0 + todouble(Day % 5)), 100.0),
+        ServiceCategory = "Compute", ChargeCategory = "Usage", CommitmentDiscountCategory = ""
+};
+'@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq $Name }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-03-02)')
+        $query = $query.Replace('##sensitivity##', '1.5').Replace('##interval##', '1d')
+        $body = Join-Path $TestDrive 'anomaly-output-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query" } | ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $frame = ($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult'
+        $names = @($frame.Columns.ColumnName)
+        $currencyIndex = $names.IndexOf('BillingCurrency')
+        $currencyIndex | Should -BeGreaterOrEqual 0
+        if ($Name -eq 'anomaly-detection-rate') {
+            $names | Should -BeExactly @('BillingCurrency', 'ServiceCategory', 'AnomalyCost', 'TotalCost', 'AnomalyRatePercent')
+            $frame.Rows.Count | Should -Be 4
+            $categoryIndex = $names.IndexOf('ServiceCategory')
+            $keys = @(foreach ($row in $frame.Rows) { "$($row[$currencyIndex])/$($row[$categoryIndex])" })
+            @($keys | Sort-Object) | Should -BeExactly @('EUR/Compute', 'EUR/Overall', 'USD/Compute', 'USD/Overall')
+            $anomalyIndex = $names.IndexOf('AnomalyCost')
+            $totalIndex = $names.IndexOf('TotalCost')
+            foreach ($row in $frame.Rows) {
+                if ($row[$currencyIndex] -eq 'EUR') {
+                    $row[$anomalyIndex] | Should -Be 0
+                    $row[$totalIndex] | Should -Be 6000
+                } else {
+                    $row[$anomalyIndex] | Should -BeGreaterThan 0
+                    $row[$anomalyIndex] | Should -BeLessThan $row[$totalIndex]
+                }
+            }
+        } else {
+            $names | Should -BeExactly @('BillingCurrency', 'ChargePeriodStart', 'CostSeries', 'anomalies')
+            $frame.Rows.Count | Should -Be 2
+            @($frame.Rows | ForEach-Object { $_[$currencyIndex] } | Sort-Object) | Should -BeExactly @('EUR', 'USD')
+            $flagsIndex = $names.IndexOf('anomalies')
+            $flagsIndex | Should -BeGreaterOrEqual 0
+            foreach ($row in $frame.Rows) {
+                $flags = $row[$flagsIndex]
+                if ($flags -is [string]) { $flags = $flags | ConvertFrom-Json }
+                $flags.Count | Should -Be 60
+                @($flags | Where-Object { $_ -notin -1, 0, 1 }).Count | Should -Be 0
+                if ($row[$currencyIndex] -eq 'EUR') {
+                    @($flags | Where-Object { $_ -ne 0 }).Count | Should -Be 0
+                } else {
+                    @($flags | Where-Object { $_ -ne 0 }).Count | Should -BeGreaterThan 0
+                }
+            }
+        }
+    }
+
     It 'Normalizes token units and separates other charges in <Name>' -ForEach @(
         @{ Name = 'ai-cost-by-application'; Tokens = 'TokenCount'; Cost = 'EffectiveCost' }
         @{ Name = 'ai-daily-trend'; Tokens = 'DailyTokens'; Cost = 'DailyCost' }

@@ -605,6 +605,119 @@ for include_zero in ([False, True] if profile == "native" else [True]):
     }
 }
 
+Describe 'SRE Agent database quota usage evidence' {
+    It 'Retains unknown database usage without counting it as zero: <Profile> <Service> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($service in 'SQLMI', 'POSTGRESQL') {
+                $cases = if ($recipeProfile -eq 'native') {
+                    'missing', 'null', 'invalid', 'boolean', 'nonfinite', 'overflow', 'zero', 'active'
+                } else { 'null', 'zero', 'active' }
+                foreach ($case in $cases) {
+                    @{ Profile = $recipeProfile; Service = $service; Case = $case }
+                }
+            }
+        }
+        @{ Profile = 'native'; Service = 'SQLMI'; Case = 'pressure' }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+profile, service, case = sys.argv[2:5]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "db-service-quotas")
+unknown = case not in ("zero", "active")
+values = {"null": None, "invalid": "unavailable", "boolean": False, "nonfinite": "NaN",
+          "overflow": 10**400, "zero": 0, "active": 85}
+expected = None if unknown else values[case]
+prefix = "ManagedInstanceVCoreQuota" if service == "SQLMI" else "vCores"
+targets = [prefix + str(i) for i in range(12 if case == "pressure" else 1)]
+
+def reading(name, value):
+    fields = {"currentValue": value, "limit": 100, "unit": "Count"}
+    return {"name": name, "properties": fields} if service == "SQLMI" else {"name": name, **fields}
+
+def get(url, **kwargs):
+    path = urlsplit(url).path
+    if path == "/subscriptions/test/locations":
+        payload = {"value": [{"name": "eastus", "availabilityZoneMappings": []}]}
+    elif path.endswith("/capabilities"):
+        payload = {"properties": {"status": "Available"}, "value": [{
+            "name": "FlexibleServerCapabilities", "properties": {"restricted": "Disabled"},
+        }]}
+    elif path.endswith("/usages"):
+        rows = []
+        for name in targets:
+            row = reading(name, values.get(case))
+            if case in ("missing", "pressure"):
+                (row["properties"] if service == "SQLMI" else row).pop("currentValue")
+            rows.append(row)
+        rows += [reading(prefix + "Healthy", 85), reading(prefix + "Unused", 0.0)]
+        payload = {"value": rows}
+    else:
+        raise AssertionError(f"Unexpected endpoint: {path}")
+    return Mock(status_code=200, **{"json.return_value": payload})
+
+def reject_nonfinite(value):
+    raise AssertionError(f"Invalid JSON numeric constant: {value}")
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+for include_zero in ([False, True] if profile == "native" else [True]):
+    args = {"subscription_id": "test", "location": "eastus", "services": service,
+            "include_zero_usage": include_zero}
+    quotas, pages = [], []
+    while True:
+        result = scope["main"](**args)
+        if isinstance(result, str):
+            if not include_zero:
+                assert len(result) < 880, result
+            result = json.loads(result, parse_constant=reject_nonfinite)
+        assert "error" not in result and not result.get("errors"), result
+        pages.append(result)
+        quotas += result["quotas"]
+        if "next_offset" not in result:
+            break
+        assert result["next_offset"] > args.get("offset", -1) and len(pages) < 20, result
+        args["offset"] = result["next_offset"]
+    by_name = {row["metric"]: row for row in quotas}
+    assert by_name[prefix + "Healthy"]["current_value"] == 85, quotas
+    assert by_name[prefix + "Healthy"]["utilization_pct"] == 85, quotas
+    if profile == "hub" or include_zero:
+        assert by_name[prefix + "Unused"]["current_value"] == 0, quotas
+    else:
+        assert prefix + "Unused" not in by_name, quotas
+    for name in targets:
+        if profile == "native" and not include_zero and expected == 0 and not unknown:
+            assert name not in by_name, quotas
+            continue
+        row = by_name[name]
+        assert row["current_value"] == expected, row
+        assert row["utilization_pct"] == (None if unknown else expected), row
+        if unknown and profile == "native":
+            assert row["flag"] == "unknown_read_error", row
+    if profile == "native":
+        assert result["summary"]["total_checked"] == len(targets) + 2, result
+        assert result["summary"]["zero_usage_count"] == 1 + int(case == "zero"), result
+        assert result["summary"]["warning_count_ge_80pct"] == 1 + int(case == "active"), result
+        assert result["summary"]["critical_count_ge_95pct"] == 0, result
+        if case == "pressure" and not include_zero:
+            assert len(pages) > 1, pages
+    else:
+        assert result["at_risk_count"] == 1 + int(case == "active"), result
+    assert http.get.call_count % 3 == 0, http.get.call_args_list
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Service $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent database quota warning boundary' {
     It 'Counts warning quotas consistently with the inclusive audit threshold: <Profile> <Case>' -ForEach @(
         foreach ($recipeProfile in 'hub', 'native') {
