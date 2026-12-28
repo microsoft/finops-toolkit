@@ -43,6 +43,14 @@ Describe 'SRE Agent KQL enrichment' {
         }
     }
 
+    It 'Excludes commitment purchases before calculating service savings and baselines' {
+        $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'service-price-benchmarking' }).spec.query
+        $filter = "| where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))"
+        $query.IndexOf($filter) | Should -BeGreaterOrEqual 0
+        $query.IndexOf($filter) | Should -BeLessThan $query.IndexOf('| extend CanCompareCommitment')
+        $query.IndexOf($filter) | Should -BeLessThan $query.IndexOf('| summarize')
+    }
+
     It 'Keeps subscription, scope, and lookback in the reservation snapshot key' {
         $query = ($script:queryTools | Where-Object { $_.metadata.name -eq 'reservation-recommendation-breakdown' }).spec.query
         $snapshot = [regex]::Match($query, '(?m)^\| summarize arg_max\(x_RecommendationDate, \*\) by (?<keys>[^\r\n]+)')

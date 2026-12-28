@@ -554,6 +554,51 @@ let Costs = () {
 
     }
 
+    It 'Keeps commitment purchases out of service savings: <Case>' -ForEach @(
+        @{ Case = 'reservation purchase'; Charge = 'Purchase'; Commitment = 'Reservation'; ExpectedBaseline = 100; ExpectedSavings = 40 }
+        @{ Case = 'savings plan purchase'; Charge = 'Purchase'; Commitment = 'Savings Plan'; ExpectedBaseline = 100; ExpectedSavings = 40 }
+        @{ Case = 'ordinary purchase'; Charge = 'Purchase'; Commitment = ''; ExpectedBaseline = 1100; ExpectedSavings = 1040 }
+        @{ Case = 'committed usage'; Charge = 'Usage'; Commitment = 'Reservation'; ExpectedBaseline = 1100; ExpectedSavings = 1040 }
+    ) {
+        $fixture = @"
+let Costs = () {
+    datatable(ChargeCategory:string, CommitmentDiscountCategory:string, BillingCurrency:string,
+        ServiceName:string, ListCost:real, ContractedCost:real, EffectiveCost:real) [
+        "$Charge", "$Commitment", "USD", "Compute", 1000, 1000, 0,
+        "Usage", "Reservation", "USD", "Compute", 100, 100, 60,
+        "Usage", "", "EUR", "Storage", 60, 50, 40
+    ]
+    | extend ChargePeriodStart = datetime(2026-01-10)
+};
+"@
+        $query = ($script:hub.tools | Where-Object { $_.metadata.name -eq 'service-price-benchmarking' }).spec.query
+        $query = $query.Replace('##startDate##', 'datetime(2026-01-01)').Replace('##endDate##', 'datetime(2026-02-01)')
+        $body = Join-Path $TestDrive 'service-savings-query.json'
+        @{ db = 'Hub'; csl = "$fixture`n$query`n| order by BillingCurrency desc" } |
+            ConvertTo-Json | Set-Content $body -Encoding utf8
+        $response = & az rest --method post --url "$($ClusterUri.TrimEnd('/'))/v2/rest/query" `
+            --resource https://kusto.kusto.windows.net --headers Content-Type=application/json --body "@$body" --output json
+        $LASTEXITCODE | Should -Be 0
+        $frame = ($response | ConvertFrom-Json) | Where-Object TableKind -EQ 'PrimaryResult'
+        @($frame.Columns.ColumnName) | Should -BeExactly @(
+            'BillingCurrency', 'ServiceName', 'ListCost', 'ContractedCost', 'EffectiveCost',
+            'NegotiatedSavings', 'CommitmentSavings', 'TotalSavings',
+            'NegotiatedSavingsPct', 'CommitmentSavingsPct', 'TotalSavingsPct'
+        )
+        $frame.Rows.Count | Should -Be 2
+        $usd = $frame.Rows[0]
+        $usd[0..7] | Should -BeExactly @('USD', 'Compute', $ExpectedBaseline, $ExpectedBaseline, 60, 0, $ExpectedSavings, $ExpectedSavings)
+        $usd[8] | Should -Be 0
+        foreach ($index in 9, 10) {
+            [Math]::Abs($usd[$index] - 100.0 * $ExpectedSavings / $ExpectedBaseline) | Should -BeLessThan 0.000001
+        }
+        $eur = $frame.Rows[1]
+        $eur[0..7] | Should -BeExactly @('EUR', 'Storage', 60, 50, 40, 10, 10, 20)
+        [Math]::Abs($eur[8] - 100.0 * 10 / 60) | Should -BeLessThan 0.000001
+        $eur[9] | Should -Be 20
+        [Math]::Abs($eur[10] - 100.0 * 20 / 60) | Should -BeLessThan 0.000001
+    }
+
     It 'Keeps hub-wide COIN costs currency-safe: <Case>' -ForEach @(
         @{ Case = 'single'; Data = '100, "USD", 100, "USD"'; Cost = 200; Currency = 'USD'; Issue = '' }
         @{ Case = 'mixed'; Data = '100, "USD", 100, "EUR"'; Cost = $null; Currency = ''; Issue = 'Multiple billing currencies' }
