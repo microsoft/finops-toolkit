@@ -104,14 +104,22 @@ Describe 'HubsHybridBenefitLicense' {
         }
 
         It 'Should use the same minimums in the storage dataset' {
-            $storageCosts | Should -MatchExactly 'each if \[x_SkuCoreCount\] = null or \[tmp_SkuLicenseType\] = "" then null\s+else if \[tmp_SkuLicenseType\] = "SQL Server" then List\.Max\(\{\[x_SkuCoreCount\], 4\}\)\s+else List\.Max\(\{\[x_SkuCoreCount\], 8\}\)'
+            $storageCosts | Should -MatchExactly 'each if \[x_SkuCoreCount\] = null or \[x_SkuLicenseType\] = "" then null\s+else if \[x_SkuLicenseType\] = "SQL Server" then List\.Max\(\{\[x_SkuCoreCount\], 4\}\)\s+else List\.Max\(\{\[x_SkuCoreCount\], 8\}\)'
         }
 
         It 'Should only write the shared status values in the storage dataset' {
             $status = [regex]::Match($storageCosts, '(?s)"x_SkuLicenseStatus",\s+each (.*?)\r?\n\s*\),').Groups[1].Value
-            $status | Should -MatchExactly '^if \[tmp_SkuLicenseType\] = "" then ""'
+            $status | Should -MatchExactly '^if \[x_SkuLicenseType\] = "" then ""'
             $values = @([regex]::Matches($status, '(?:then|else) "([^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
             $values -join '|' | Should -BeExactly '|Enabled|Not enabled'
+        }
+
+        It 'Should keep the license type in the storage dataset, which the report filters on' {
+            $storageCosts | Should -MatchExactly '(?m)^\tcolumn x_SkuLicenseType\r?$'
+            $storageCosts | Should -MatchExactly '"x_SkuLicenseType",\s+each if \[ChargeCategory\]'
+            $removed = [regex]::Match($storageCosts, '\{ ("tmp_AddlReservationOrderId"[^}]*)\}').Groups[1].Value
+            $removed | Should -Not -BeNullOrEmpty
+            $removed | Should -Not -Match 'x_SkuLicenseType'
         }
 
         It 'Should normalize the old spelling in the KQL dataset, which uses case-sensitive filters' {
@@ -122,6 +130,20 @@ Describe 'HubsHybridBenefitLicense' {
             $report = Get-RepoFile "src/power-bi/$Name/RateOptimization.Report/report.json"
             $report | Should -MatchExactly "'Not enabled'"
             $report | Should -Not -MatchExactly "'Not Enabled'|'Not supported'"
+        }
+
+        It 'Should only apply the 8-core minimum to Windows Server in the <Name> report' -ForEach $reports {
+            $report = Get-RepoFile "src/power-bi/$Name/RateOptimization.Report/report.json" | ConvertFrom-Json
+            $page = $report.sections | Where-Object { $_.displayName -eq 'Hybrid Benefit' }
+            $charts = @($page.visualContainers | Where-Object { $_.filters -match '"Value":"8L"' })
+            $charts.Count | Should -Be 2
+            foreach ($chart in $charts)
+            {
+                $type = @($chart.filters | ConvertFrom-Json | Where-Object { $_.expression.Column.Property -eq 'x_SkuLicenseType' })
+                $type.Count | Should -Be 1
+                $type[0].filter.Where[0].Condition.Comparison.ComparisonKind | Should -Be 0
+                $type[0].filter.Where[0].Condition.Comparison.Right.Literal.Value | Should -BeExactly "'Windows Server'"
+            }
         }
     }
 }

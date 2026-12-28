@@ -629,6 +629,14 @@ table Costs
 
 		annotation SummarizationSetBy = Automatic
 
+	column x_SkuLicenseType
+		dataType: string
+		lineageTag: 8ffed8a1-774a-4bad-907a-ecbd66f90b31
+		summarizeBy: none
+		sourceColumn: x_SkuLicenseType
+
+		annotation SummarizationSetBy = Automatic
+
 	column x_SkuMeterCategory
 		dataType: string
 		lineageTag: b27bd6bf-19c4-46c7-a7aa-74422241e744
@@ -1698,7 +1706,7 @@ table Costs
 							"x_SkuCoreCount",               each if [tmp_VMvCPUs] <> null then [tmp_VMvCPUs] else if [tmp_SQLvCores] <> null then [tmp_SQLvCores] else null, Int64.Type),
 							"x_ConsumedCoreHours",     each if [x_SkuCoreCount] <> null then [x_SkuCoreCount] * [ConsumedQuantity] else null, type number),
 							// Keep the license rules in sync with the x_SkuLicense* columns in IngestionSetup_v1_2.kql
-							"tmp_SkuLicenseType",
+							"x_SkuLicenseType",
 								each if [ChargeCategory] <> "Usage" then ""
 								else if List.Contains({"Virtual Machines", "Virtual Machine Licenses"}, [x_SkuMeterCategory]) and ((_isNotBlank([x_SkuMeterSubcategory]) and Text.Contains([x_SkuMeterSubcategory], "Windows")) or (_isNotBlank([x_SkuImageType]) and Text.Contains([x_SkuImageType], "Windows Server BYOL"))) then "Windows Server"
 								else if _isNotBlank(Text.From([tmp_SQLAHB])) or [x_SkuMeterSubcategory] = "SQL Server Azure Hybrid Benefit" then "SQL Server"
@@ -1706,20 +1714,20 @@ table Costs
 								type text
 							),
 							"x_SkuLicenseQuantity",
-								each if [x_SkuCoreCount] = null or [tmp_SkuLicenseType] = "" then null
-								else if [tmp_SkuLicenseType] = "SQL Server" then List.Max({[x_SkuCoreCount], 4})
+								each if [x_SkuCoreCount] = null or [x_SkuLicenseType] = "" then null
+								else if [x_SkuLicenseType] = "SQL Server" then List.Max({[x_SkuCoreCount], 4})
 								else List.Max({[x_SkuCoreCount], 8}),
 								type number
 							),
 							"x_SkuLicenseStatus",
-								each if [tmp_SkuLicenseType] = "" then ""
+								each if [x_SkuLicenseType] = "" then ""
 								else if (_isNotBlank([x_SkuImageType]) and Text.Contains([x_SkuImageType], "Windows Server BYOL")) or Text.Lower(Text.From([tmp_SQLAHB])) = "true" or (_isNotBlank([x_SkuMeterSubcategory]) and Text.Contains([x_SkuMeterSubcategory], "Azure Hybrid Benefit")) then "Enabled"
 								else if (_isNotBlank([x_SkuMeterSubcategory]) and Text.Contains([x_SkuMeterSubcategory], "Windows")) or Text.Lower(Text.From([tmp_SQLAHB])) = "false" then "Not enabled"
 								else ""
 							),
 							"x_SkuInstanceType",       each if [x_SkuType] <> null then [x_SkuType] else if [tmp_ServerSku] <> null then [tmp_ServerSku] else null),
 							"x_CommitmentDiscountKey", each if [x_SkuInstanceType] <> null then [x_SkuInstanceType] & [x_SkuMeterId] else null),
-						{ "tmp_AddlReservationOrderId", "tmp_AddlReservationId", "tmp_SQLAHB", "tmp_ServerSku", "tmp_SkuLicenseType", "tmp_SQLvCores", "tmp_VMName", "tmp_VMvCPUs" }
+						{ "tmp_AddlReservationOrderId", "tmp_AddlReservationId", "tmp_SQLAHB", "tmp_ServerSku", "tmp_SQLvCores", "tmp_VMName", "tmp_VMvCPUs" }
 					),
 				
 					// Unique key for the record -- WARNING: This increases the data size significantly.

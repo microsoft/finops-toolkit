@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/27/2026
+ms.date: 12/28/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -135,6 +135,7 @@ _**Breaking change**_
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
   - Fixed the Azure Hybrid Benefit columns in storage reports to use the same rules as FinOps hubs: SQL Server has a minimum of 4 core licenses, and `x_SkuLicenseQuantity` and `x_SkuLicenseStatus` are empty instead of `8` and `Not supported` when a resource isn't eligible ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
+  - Fixed the **Hybrid Benefit** page in the Rate optimization report to only count Windows Server in the charts that compare VMs with 8 vCPUs, and added the missing `x_SkuLicenseType` column that the **vCPUs used** card filters on to storage reports ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 
