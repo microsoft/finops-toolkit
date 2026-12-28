@@ -69,12 +69,12 @@ Describe 'QueryCatalog' {
         $catalogDir = Join-Path $queriesDir 'catalog'
     }
 
-    Context 'Catalog integrity and MACC removal' {
+    Context 'Catalog integrity and MACC backward compatibility' {
 
-        It 'Should remove macc-consumption-vs-commitment.kql and all catalog references' {
-            Test-Path (Join-Path $catalogDir 'macc-consumption-vs-commitment.kql') | Should -BeFalse
-            (Get-Content (Join-Path $queriesDir 'INDEX.md') -Raw) | Should -Not -Match 'macc-consumption-vs-commitment'
-            (Get-Content (Join-Path $queriesDir 'KPI.md') -Raw) | Should -Not -Match 'macc-consumption-vs-commitment'
+        It 'Should preserve macc-consumption-vs-commitment.kql and its catalog references for backward compatibility' {
+            Test-Path (Join-Path $catalogDir 'macc-consumption-vs-commitment.kql') | Should -BeTrue
+            (Get-Content (Join-Path $queriesDir 'INDEX.md') -Raw) | Should -Match 'macc-consumption-vs-commitment'
+            (Get-Content (Join-Path $queriesDir 'KPI.md') -Raw) | Should -Match 'macc-consumption-vs-commitment'
         }
 
         It 'Should keep INDEX.md query count synchronized with src/queries/catalog' {
@@ -130,11 +130,13 @@ Describe 'QueryCatalog' {
 
     Context 'AI OpenAI metadata, token units, and non-token separation' {
 
-        It 'Should match OpenAI across service, subcategory, and product metadata and isolate unsupported units: <Name>' -ForEach $aiQueries {
+        It 'Should match OpenAI across service, subcategory, and product metadata and accept token Units: <Name>' -ForEach $aiQueries {
             $content = Get-Content $FullName -Raw
             $content | Should -Match 'tmp_ServiceName = tostring\(column_ifexists\("ServiceName", ""\)\)'
+            $content | Should -Match 'tmp_SkuMeter = tostring\(column_ifexists\("SkuMeter", ""\)\)'
             $content | Should -Match 'tmp_ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"'
             $content | Should -Match 'TokensPerUnit = case\('
+            $content | Should -Match 'ConsumedUnit =~ "Units" and \(tmp_SkuMeter has_any \("Token", "Tokens"\) or x_SkuMeterSubcategory has_any \("Token", "Tokens"\)\), 1\.0'
             $content | Should -Match 'UnsupportedUnit = iff\(isnull\(TokensPerUnit\), coalesce\(trim\(" ", ConsumedUnit\), "Unknown"\), ""\)'
             $content | Should -Match 'by [^\r\n]+, UnsupportedUnit'
             $content | Should -Match 'iff\(isempty\(UnsupportedUnit\), (TokenCount|DailyTokens), real\(null\)\)'
@@ -159,19 +161,24 @@ Describe 'QueryCatalog' {
 
     Context 'Compute commitment coverage' {
 
-        It 'Should divide covered ContractedCost by total ContractedCost' {
+        It 'Should divide covered ContractedCost by total ContractedCost while retaining CommittedComputeEffectiveCost' {
             $content = Get-Content (Join-Path $catalogDir 'compute-spend-commitment-coverage.kql') -Raw
+            $content | Should -Match 'CommittedComputeEffectiveCost = coalesce\(todouble\(sumif\(EffectiveCost, isnotempty\(CommitmentDiscountCategory\)\)\), 0\.0\)'
             $content | Should -Match 'CommittedComputeContractedCost = coalesce\(todouble\(sumif\(ContractedCost, isnotempty\(CommitmentDiscountCategory\)\)\), 0\.0\)'
             $content | Should -Match 'TotalComputeContractedCost = coalesce\(todouble\(sum\(ContractedCost\)\), 0\.0\)'
-            $content | Should -Not -Match 'CommittedComputeEffectiveCost'
+            $content | Should -Match '100\.0 \* CommittedComputeContractedCost / TotalComputeContractedCost'
+            $content | Should -Match 'project BillingCurrency, CommittedComputeEffectiveCost, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent'
         }
     }
 
     Context 'Cost Optimization Index (COIN)' {
 
-        It 'Should bound recommendation snapshots, deduplicate by ingestion and recommendation date, and guard missing or incomparable evidence' {
+        It 'Should bound recommendation snapshots to the reporting window, deduplicate, normalize explicit annual savings, and guard unknown savings periods' {
             $content = Get-Content (Join-Path $catalogDir 'cost-optimization-index.kql') -Raw
-            $content | Should -Match '\| where isnull\(x_RecommendationDate\) or x_RecommendationDate < endDate'
+            $content | Should -Match 'x_RecommendationDate >= startDate and x_RecommendationDate < endDate'
+            $content | Should -Match 'isnull\(x_RecommendationDate\) and x_IngestionTime >= startDate and x_IngestionTime < endDate'
+            $content | Should -Match 'hasDatedRecommendations'
+            $content | Should -Match 'latestRecommendationDate'
             $content.IndexOf('x_RecommendationDate < endDate') | Should -BeLessThan $content.IndexOf('arg_max(')
             $snapshots = [regex]::Matches($content, '(?m)^\s*\| summarize arg_max\((?<date>x_IngestionTime|x_RecommendationDate), \*\) by (?<keys>[^\r\n]+)')
             $snapshots.Count | Should -Be 2
@@ -182,15 +189,16 @@ Describe 'QueryCatalog' {
             $content | Should -Not -Match 'startofmonth\(ago\(30d\)\)'
             $content | Should -Match 'toscalar\(candidates \| count\) == 0,'
             $content | Should -Match "let reportingDays = datetime_diff\('day', endDate, startDate\);"
-            $content | Should -Match 'LookbackDays'
+            $content | Should -Match 'AnnualSavingsAmount = toreal\(x_RecommendationDetails\.x_AnnualSavingsAmount\)'
+            $content | Should -Match 'AnnualSavingsAmount \* \(toreal\(reportingDays\) / 365\.0\)'
             $content | Should -Match 'summarize by Scope, Lookback, Term \| count'
-            $content | Should -Match 'abs\(LookbackDays - reportingDays\) > 3'
-            $content | Should -Match 'Reservation recommendation lookback period does not match the reporting window; COIN is unavailable\.'
+            $content | Should -Match 'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount'
             $content | Should -Not -Match 'toscalar\(latestRecommendations \| count\) > 0'
             $content | Should -Match 'HasValidCurrency = CostRowCount > 0 and CurrencyCount == 1 and MissingCurrencyCount == 0'
             $content | Should -Match 'TotalCost = iff\(HasValidCurrency, TotalCost, real\(null\)\)'
             $content | Should -Match 'RecommendationIssue = issue'
             $content | Should -Not -Match 'coalesce\(totalSavingsOpportunity, 0\.0\)'
+            (Get-Content (Join-Path $queriesDir 'INDEX.md') -Raw) | Should -Match 'cost-optimization-index.*RecommendationIssue'
         }
 
         It 'Should select the previous full calendar month and accept P30D for March 1, March 31, and every day of 2026' {

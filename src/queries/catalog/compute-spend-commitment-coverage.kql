@@ -11,12 +11,14 @@
 //   startDate: datetime; start of the reporting period (default: startofmonth(ago(30d)))
 //   endDate: datetime; end of the reporting period, exclusive (default: startofmonth(now()))
 // Output:
-//   One row per BillingCurrency with BillingCurrency, CommittedComputeContractedCost, TotalComputeContractedCost, and CoveragePercent.
+//   One row per BillingCurrency with BillingCurrency, CommittedComputeEffectiveCost (preserved for backward compatibility),
+//   CommittedComputeContractedCost, TotalComputeContractedCost, and CoveragePercent.
 // Usage:
 //   Use this query to measure how much compute spend is covered by commitment discounts without mixing currencies.
 // Scope Notes:
-//   Both numerator and denominator use ContractedCost as the post-negotiated, pre-commitment baseline rather than
-//   mixing discounted EffectiveCost with ContractedCost. Scope is limited to ServiceCategory == 'Compute', excludes
+//   Both numerator and denominator of CoveragePercent use ContractedCost as the post-negotiated, pre-commitment baseline
+//   rather than mixing discounted EffectiveCost with ContractedCost. CommittedComputeEffectiveCost is retained alongside
+//   CommittedComputeContractedCost for backward compatibility. Scope is limited to ServiceCategory == 'Compute', excludes
 //   commitment purchase rows, and groups results by BillingCurrency.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
@@ -27,8 +29,9 @@ Costs()
 | where not(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountCategory))
 | where ServiceCategory == 'Compute'
 | summarize
+    CommittedComputeEffectiveCost = coalesce(todouble(sumif(EffectiveCost, isnotempty(CommitmentDiscountCategory))), 0.0),
     CommittedComputeContractedCost = coalesce(todouble(sumif(ContractedCost, isnotempty(CommitmentDiscountCategory))), 0.0),
     TotalComputeContractedCost = coalesce(todouble(sum(ContractedCost)), 0.0)
     by BillingCurrency
 | extend CoveragePercent = todouble(iff(TotalComputeContractedCost == 0.0, 0.0, 100.0 * CommittedComputeContractedCost / TotalComputeContractedCost))
-| project BillingCurrency, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent
+| project BillingCurrency, CommittedComputeEffectiveCost, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent

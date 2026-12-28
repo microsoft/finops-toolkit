@@ -16,16 +16,19 @@
 // Scope Notes:
 //   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
 //   subcategories (such as "gpt 4o 0513 Input global Tokens") remain included.
-//   Only rows with explicit token ConsumedUnit values contribute to TokenCount and CostPer1KTokens; hourly hosting,
-//   provisioned throughput, image, session, and unrecognized-unit charges are separated by UnsupportedUnit.
-// Last Updated: 2026-12-26
+//   Only rows with explicit token ConsumedUnit values (or ConsumedUnit == "Units" when SkuMeter or
+//   x_SkuMeterSubcategory identifies tokens, per PricingUnits.csv mapping of 1K/1M to Units) contribute to
+//   TokenCount and CostPer1KTokens; hourly hosting, provisioned throughput, image, session, and
+//   unrecognized-unit charges are separated by UnsupportedUnit.
+// Last Updated: 2026-12-28
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
-| extend tmp_ServiceName = tostring(column_ifexists("ServiceName", ""))
+| extend tmp_ServiceName = tostring(column_ifexists("ServiceName", "")),
+         tmp_SkuMeter = tostring(column_ifexists("SkuMeter", ""))
 | where tmp_ServiceName has "OpenAI" or x_SkuMeterSubcategory has "OpenAI" or x_SkuDescription has "OpenAI"
 | extend Application = tostring(Tags["application"])
 | extend CostCenter = case(
@@ -38,6 +41,7 @@ Costs()
     ConsumedUnit in~ ("Token", "Tokens", "1 Token", "1 Tokens"), 1.0,
     ConsumedUnit in~ ("1K Tokens", "1000 Tokens", "1,000 Tokens"), 1000.0,
     ConsumedUnit in~ ("1M Tokens", "1000000 Tokens", "1,000,000 Tokens"), 1000000.0,
+    ConsumedUnit =~ "Units" and (tmp_SkuMeter has_any ("Token", "Tokens") or x_SkuMeterSubcategory has_any ("Token", "Tokens")), 1.0,
     real(null))
 | extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | summarize

@@ -17,9 +17,11 @@
 //   Identifies Azure OpenAI through ServiceName, x_SkuMeterSubcategory, or x_SkuDescription so model-named
 //   subcategories remain included. Derives Model from SkuMeter before falling back to non-generic
 //   x_SkuMeterSubcategory and x_SkuDescription because x_SkuDescription maps from Product and can be the shared
-//   string "Azure OpenAI". Only rows with explicit token ConsumedUnit values contribute to TokenCount and
-//   per-1K-token rates; non-token and unrecognized-unit charges are separated by UnsupportedUnit.
-// Last Updated: 2026-12-26
+//   string "Azure OpenAI". Only rows with explicit token ConsumedUnit values (or ConsumedUnit == "Units" when
+//   SkuMeter or x_SkuMeterSubcategory identifies tokens, per PricingUnits.csv mapping of 1K/1M to Units)
+//   contribute to TokenCount and per-1K-token rates; non-token and unrecognized-unit charges are separated by
+//   UnsupportedUnit.
+// Last Updated: 2026-12-28
 // ============================================================================
 
 let startDate = startofmonth(ago(30d));
@@ -39,6 +41,7 @@ Costs()
     ConsumedUnit in~ ("Token", "Tokens", "1 Token", "1 Tokens"), 1.0,
     ConsumedUnit in~ ("1K Tokens", "1000 Tokens", "1,000 Tokens"), 1000.0,
     ConsumedUnit in~ ("1M Tokens", "1000000 Tokens", "1,000,000 Tokens"), 1000000.0,
+    ConsumedUnit =~ "Units" and (tmp_SkuMeter has_any ("Token", "Tokens") or x_SkuMeterSubcategory has_any ("Token", "Tokens")), 1.0,
     real(null))
 | extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | summarize
