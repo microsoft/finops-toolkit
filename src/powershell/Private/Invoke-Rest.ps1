@@ -20,6 +20,10 @@
     .PARAMETER ParameterSetName
     Optional. Name of the PowerShell parameter set being used. This is included in backend telemetry.
 
+    .PARAMETER PassThruThrottled
+    Optional. Returns HTTP 429 throttling responses without writing an error so callers that implement
+    retry loops can inspect Throttled and retry headers even when ErrorActionPreference is Stop.
+
     .EXAMPLE
     Invoke-Rest -Method GET -Uri "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx/providers/Microsoft.CostManagement/exports/August2023OneTime?api-version=2023-08-01"
 
@@ -51,7 +55,11 @@ function Invoke-Rest
 
         [Parameter()]
         [string]
-        $ParameterSetName
+        $ParameterSetName,
+
+        [Parameter()]
+        [switch]
+        $PassThruThrottled
     )
 
     $VerbosePreference = $PSCmdlet.GetVariableValue('VerbosePreference')
@@ -113,9 +121,9 @@ function Invoke-Rest
             $content.error.code -in @('ResourceRequestsThrottled', 'TooManyRequests')
         )
 
-        if ($isThrottled)
+        if ($isThrottled -and $PassThruThrottled)
         {
-            # Return HTTP 429 responses without Write-Error so callers can inspect Throttled
+            # Return HTTP 429 responses without Write-Error so retrying callers can inspect Throttled
             # and retry headers even when ErrorActionPreference is Stop.
             # See https://learn.microsoft.com/rest/api/cost-management/exports/execute
             Write-Verbose "HTTP 429 received ($($content.error.code)): $($content.error.message)"

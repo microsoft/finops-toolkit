@@ -27,7 +27,7 @@
     Optional. Last day to pull data for. Interpreted as a UTC calendar date, so the day you specify is the day that gets exported, regardless of your local time zone. If not set and -StartDate is set, -EndDate uses the last day of the month. If not set and -StartDate isn't set, the export uses the dates defined in the export configuration.
 
     .PARAMETER Backfill
-    Optional. Number of months to export the data for. Make note of throttling (429) errors. It only runs once. Failed exports aren't reattempted. Default = 0.
+    Optional. Number of months to export the data for. Throttled (429) requests are retried up to 3 times per month using the server retry delay. Non-throttled failures aren't reattempted. Default = 0.
 
     .PARAMETER ApiVersion
     Optional. API version to use when calling the Cost Management Exports API. Default = 2025-03-01.
@@ -292,7 +292,7 @@ function Start-FinOpsCostExport
             Write-Verbose "Executing export $runpath"
         }
 
-        $response = Invoke-Rest -Method POST -Uri $runpath -Body $body -CommandName "Start-FinOpsCostExport"
+        $response = Invoke-Rest -Method POST -Uri $runpath -Body $body -CommandName "Start-FinOpsCostExport" -PassThruThrottled
         $retryCurrentRequest = $false
         if ($response.Success)
         {

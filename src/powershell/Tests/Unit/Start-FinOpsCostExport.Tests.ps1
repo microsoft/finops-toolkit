@@ -497,4 +497,59 @@ Describe 'Start-FinOpsCostExport' {
             { Invoke-Rest -Method POST -Uri '/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.CostManagement/exports/test/run?api-version=2025-03-01' -CommandName 'Start-FinOpsCostExport' -ErrorAction Stop } | Should -Throw '*Invalid period*'
         }
     }
+
+    It 'Should still emit Write-Error for HTTP 429 from Invoke-Rest when PassThruThrottled is not set' {
+        # Arrange
+        Mock -ModuleName FinOpsToolkit -CommandName 'Get-AzAccessToken' {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'fake-token' -AsPlainText -Force) }
+        }
+        Mock -ModuleName FinOpsToolkit -CommandName 'Get-AzContext' {
+            [pscustomobject]@{ Environment = [pscustomobject]@{ ResourceManagerUrl = 'https://management.azure.com' } }
+        }
+        Mock -ModuleName FinOpsToolkit -CommandName 'Invoke-WebRequest' {
+            $httpResponse = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::TooManyRequests)
+            $httpException = [Microsoft.PowerShell.Commands.HttpResponseException]::new('Too many requests', $httpResponse)
+            $errorRecord = [System.Management.Automation.ErrorRecord]::new(
+                $httpException,
+                'WebCmdletWebResponseException',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                $null
+            )
+            $errorRecord.ErrorDetails = [System.Management.Automation.ErrorDetails]::new('{"error":{"code":"TooManyRequests","message":"Request throttled."}}')
+            throw $errorRecord
+        }
+
+        # Act & Assert
+        InModuleScope FinOpsToolkit {
+            { Invoke-Rest -Method GET -Uri '/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.CostManagement/exports?api-version=2025-03-01' -CommandName 'Get-FinOpsCostExport' -ErrorAction Stop } | Should -Throw '*Request throttled*'
+        }
+    }
+
+    It 'Should report an error from Get-FinOpsCostExport when the list call receives HTTP 429' {
+        # Arrange
+        Mock -ModuleName FinOpsToolkit -CommandName 'Get-AzAccessToken' {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'fake-token' -AsPlainText -Force) }
+        }
+        Mock -ModuleName FinOpsToolkit -CommandName 'Get-AzContext' {
+            [pscustomobject]@{
+                Subscription = @{ Id = '00000000-0000-0000-0000-000000000000' }
+                Environment  = [pscustomobject]@{ ResourceManagerUrl = 'https://management.azure.com' }
+            }
+        }
+        Mock -ModuleName FinOpsToolkit -CommandName 'Invoke-WebRequest' {
+            $httpResponse = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::TooManyRequests)
+            $httpException = [Microsoft.PowerShell.Commands.HttpResponseException]::new('Too many requests', $httpResponse)
+            $errorRecord = [System.Management.Automation.ErrorRecord]::new(
+                $httpException,
+                'WebCmdletWebResponseException',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                $null
+            )
+            $errorRecord.ErrorDetails = [System.Management.Automation.ErrorDetails]::new('{"error":{"code":"TooManyRequests","message":"List call throttled."}}')
+            throw $errorRecord
+        }
+
+        # Act & Assert
+        { Get-FinOpsCostExport -Scope $scope -ErrorAction Stop } | Should -Throw '*List call throttled*'
+    }
 }
