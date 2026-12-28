@@ -29,6 +29,26 @@ The following section lists features and enhancements that are currently in deve
 
 <br><a name="latest"></a>
 
+## v17
+
+_Released January 2027_
+
+### [Open data](open-data.md) v17
+
+- **Added**
+  - Added an [AI meters](open-data.md#ai-meters) dataset that classifies Azure AI meters by token direction and type, cache action, processing tier, model, Copilot, commitment, and agent usage.
+    - Generated from a Microsoft Customer Agreement price sheet. The file has no prices or IDs.
+    - The classification rules are based on Dirk Brinkmann's AI meter ruleset.
+
+<!-- prettier-ignore-start -->
+> [!div class="nextstepaction"]
+> [Download](https://github.com/microsoft/finops-toolkit/releases/tag/v17)
+> [!div class="nextstepaction"]
+> [Full changelog](https://github.com/microsoft/finops-toolkit/compare/v16...v17)
+<!-- prettier-ignore-end -->
+
+<br>
+
 ## v16
 
 _Released November 2026_
@@ -165,9 +185,6 @@ _**Breaking change**_
   - Added an optional `x_SkuMeterCategory` column to [Services](open-data.md#services) to split resource types shared by multiple services ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
     - Empty means the row applies to all meter categories for that resource type.
     - Added Azure Backup on Recovery Services vaults, and Functions and Logic Apps on App Service sites.
-  - Added an [AI meters](open-data.md#ai-meters) dataset that classifies Azure AI meters by token direction and type, cache action, processing tier, model, Copilot, commitment, and agent usage.
-    - Generated from a Microsoft Customer Agreement price sheet. The file has no prices or IDs.
-    - The classification rules are based on Dirk Brinkmann's AI meter ruleset.
 
 <br>
 
