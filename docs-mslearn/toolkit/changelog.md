@@ -193,7 +193,7 @@ _Released October 28, 2026_
 - **Added**
   - Added a FinOps Toolkit plugin for Claude Code and GitHub Copilot CLI.
     - Includes 5 agents: CFO, FinOps practitioner, database query, hubs agent, and Azure capacity manager.
-    - Includes 4 commands: `/ftk/hubs-connect`, `/ftk/hubs-health-check`, `/ftk/mom-report`, and `/ftk/ytd-report`.
+    - Includes 4 commands: `/ftk-hubs-connect`, `/ftk-hubs-healthCheck`, `/ftk-mom-report`, and `/ftk-ytd-report`.
     - Includes a FinOps hubs KQL skill and a read-only Azure MCP server.
   - Added marketplace entries so the plugin installs with `copilot plugin install microsoft/finops-toolkit`.
 
