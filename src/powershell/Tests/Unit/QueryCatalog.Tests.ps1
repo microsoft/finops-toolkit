@@ -178,10 +178,15 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'x_RecommendationDate >= startDate and x_RecommendationDate < endDate'
             $content | Should -Match 'isnull\(x_RecommendationDate\) and x_IngestionTime >= startDate and x_IngestionTime < endDate'
             $content | Should -Match "x_SourceType == 'Microsoft-AdvisorCost'"
+            $content | Should -Match 'x_ReservedResourceType'
+            $content | Should -Not -Match 'e10b1381-5f0a-47ff-8c7b-37bd13d7c974'
+            $content | Should -Match "let reservationLookback = 'P30D';"
+            $content | Should -Match 'let reservationTerm = 12;'
+            $content.IndexOf("x_SourceType == 'Microsoft-AdvisorCost'") | Should -BeLessThan $content.IndexOf('x_RecommendationDate >= startDate')
             $content | Should -Match 'x_CommitmentDiscountScope'
             $content | Should -Match 'x_Scope'
-            $content | Should -Match 'hasDatedRecommendations'
-            $content | Should -Match 'latestRecommendationDate'
+            $content | Should -Match 'hasDatedExports'
+            $content | Should -Match 'latestExportDate'
             $content.IndexOf('x_RecommendationDate < endDate') | Should -BeLessThan $content.IndexOf('arg_max(')
             $snapshots = [regex]::Matches($content, '(?m)^\s*\| summarize arg_max\((?<date>x_IngestionTime|x_RecommendationDate), \*\) by (?<keys>[^\r\n]+)')
             $snapshots.Count | Should -Be 2

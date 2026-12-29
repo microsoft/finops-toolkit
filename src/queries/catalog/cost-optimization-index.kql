@@ -11,6 +11,9 @@
 // Parameters:
 //   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
+//   reservationScope: string = ''           // Optional filter: 'Single', 'Shared', or '' for all
+//   reservationLookback: string = 'P30D'    // 'P7D', 'P30D', 'P60D', or '' for all
+//   reservationTerm: int = 12               // 12 (1 year), 36 (3 years), or int(null) for all
 // Output:
 //   ReportingCurrencyScope: string ("HubWide") — single-row scope flag.
 //   TotalSavingsOpportunity: double (null when currency or recommendation evidence is unavailable or incomparable).
@@ -23,53 +26,59 @@
 //   COIN as computed here reflects ONLY commitment-discount (RI) savings opportunities from Microsoft Azure Advisor
 //   or reservation recommendations carrying an explicit annual savings amount.
 //   Does NOT include rightsizing, idle resources, or workload optimization.
-//   Monetary totals and COINScore are computed when every row in the latest in-window recommendation snapshot
-//   provides an explicit x_RecommendationDetails.x_AnnualSavingsAmount (such as Azure Advisor reservation
-//   recommendations ingested via `Microsoft-AdvisorCost`, or `ReservationRecommendations` rows with explicit
-//   `x_AnnualSavingsAmount`), normalized to the reporting window as `AnnualSavingsAmount * (toreal(reportingDays) / 365.0)`.
+//   Monetary totals and COINScore are computed when every row in the selected recommendation set provides an
+//   explicit x_RecommendationDetails.x_AnnualSavingsAmount, normalized to the reporting window as
+//   `AnnualSavingsAmount * (toreal(reportingDays) / 365.0)`.
+//   Advisor reservation recommendations (`x_SourceType == 'Microsoft-AdvisorCost'` with non-empty
+//   `x_RecommendationDetails.x_ReservedResourceType`) are read from the current hub set without a previous-month
+//   or single-timestamp filter (because `queries_ETL_ingestion` replaces the Advisor dataset daily and
+//   `x_RecommendationDate` reflects per-row `lastUpdated`), filtered by `reservationScope`, `reservationLookback`
+//   (default `'P30D'`), and `reservationTerm` (default `12`).
 //   When both `Microsoft-AdvisorCost` reservation recommendations and Cost Management `ReservationRecommendations`
-//   exports exist in the reporting window, `Microsoft-AdvisorCost` is used so export rows lacking
-//   `x_AnnualSavingsAmount` neither double-count nor block Advisor-backed scoring.
-//   When only Cost Management `ReservationRecommendations` exports are ingested, TotalSavingsOpportunity and
-//   COINScore are currently unavailable (returned as null with RecommendationIssue populated) because
-//   `Recommendations_transform_v1_2()` does not populate `x_AnnualSavingsAmount` for Cost Management exports and
-//   `Recommendations()` does not indicate whether `NetSavings` (`x_EffectiveCostSavings`) covers the lookback
+//   exports exist, `Microsoft-AdvisorCost` is used so export rows lacking `x_AnnualSavingsAmount` neither
+//   double-count nor block Advisor-backed scoring.
+//   Cost Management `ReservationRecommendations` exports are bounded to `[startDate, endDate)` (by
+//   `x_RecommendationDate` when present, or `x_IngestionTime` for undated rows) and narrowed to the latest
+//   `x_RecommendationDate` whenever dated export rows exist; when only Cost Management exports are present,
+//   TotalSavingsOpportunity and COINScore remain unavailable (returned as null with RecommendationIssue populated)
+//   because `Recommendations_transform_v1_2()` does not populate `x_AnnualSavingsAmount` for Cost Management exports
+//   and `Recommendations()` does not indicate whether `NetSavings` (`x_EffectiveCostSavings`) covers the lookback
 //   period or the full commitment term.
-//   Candidates are bounded to the reporting window (by x_RecommendationDate when present, or x_IngestionTime
-//   for undated rows) and narrowed to the most recent x_RecommendationDate whenever dated rows exist so stale
-//   or pre-v16 undated rows do not pollute checks or add stale savings.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
+let reservationScope = '';
+let reservationLookback = 'P30D';
+let reservationTerm = 12;
 let reportingDays = datetime_diff('day', endDate, startDate);
-let inWindowRecommendations = materialize(
+let advisorRecommendations = materialize(
     Recommendations()
+    | where x_SourceType == 'Microsoft-AdvisorCost'
+        and isnotempty(tostring(x_RecommendationDetails.x_ReservedResourceType))
+);
+let hasAdvisorRecommendations = toscalar(advisorRecommendations | count) > 0;
+let exportInWindow = materialize(
+    Recommendations()
+    | where not(hasAdvisorRecommendations)
+    | where x_SourceType == 'ReservationRecommendations'
     | where (isnotnull(x_RecommendationDate) and x_RecommendationDate >= startDate and x_RecommendationDate < endDate)
         or (isnull(x_RecommendationDate) and x_IngestionTime >= startDate and x_IngestionTime < endDate)
 );
-let advisorRecommendations = materialize(
-    inWindowRecommendations
-    | where x_SourceType == 'Microsoft-AdvisorCost'
-        and (tostring(x_RecommendationDetails.x_RecommendationTypeId) =~ 'e10b1381-5f0a-47ff-8c7b-37bd13d7c974'
-            or isnotempty(tostring(x_RecommendationDetails.x_ReservedResourceType)))
-);
+let hasDatedExports = toscalar(exportInWindow | where isnotnull(x_RecommendationDate) | count) > 0;
+let latestExportDate = toscalar(exportInWindow | summarize max(x_RecommendationDate));
 let exportRecommendations = materialize(
-    inWindowRecommendations
-    | where x_SourceType == 'ReservationRecommendations'
+    exportInWindow
+    | where (hasDatedExports and x_RecommendationDate == latestExportDate)
+        or not(hasDatedExports)
 );
-let hasAdvisorRecommendations = toscalar(advisorRecommendations | count) > 0;
 let scopedRecommendations = materialize(
     union
         (advisorRecommendations | where hasAdvisorRecommendations),
         (exportRecommendations | where not(hasAdvisorRecommendations))
 );
-let hasDatedRecommendations = toscalar(scopedRecommendations | where isnotnull(x_RecommendationDate) | count) > 0;
-let latestRecommendationDate = toscalar(scopedRecommendations | summarize max(x_RecommendationDate));
 let candidates = materialize(
     scopedRecommendations
-    | where (hasDatedRecommendations and x_RecommendationDate == latestRecommendationDate)
-        or not(hasDatedRecommendations)
     | extend LookbackRaw = coalesce(tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriod)),
         TermRaw = coalesce(tostring(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.x_SkuTerm), tostring(x_RecommendationDetails.x_Term))
     | extend CommitmentDiscountScope = coalesce(tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.x_CommitmentDiscountScope), tostring(x_RecommendationDetails.x_Scope)),
@@ -90,6 +99,9 @@ let candidates = materialize(
         CommitmentDiscountNormalizedGroup = coalesce(tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup), tostring(x_RecommendationDetails.x_CommitmentDiscountNormalizedGroup), tostring(x_RecommendationDetails.x_ReservedResourceType)),
         AnnualSavingsAmount = coalesce(toreal(x_RecommendationDetails.x_AnnualSavingsAmount), toreal(x_RecommendationDetails.AnnualSavingsAmount)),
         SavingsCurrency = toupper(coalesce(tostring(x_RecommendationDetails.x_SavingsCurrency), tostring(x_RecommendationDetails.SavingsCurrency)))
+    | where isempty(reservationScope) or CommitmentDiscountScope !in~ ('Single', 'Shared') or CommitmentDiscountScope =~ reservationScope
+    | where isempty(reservationLookback) or LookbackPeriodDuration !in ('P7D', 'P30D', 'P60D') or LookbackPeriodDuration =~ reservationLookback
+    | where isnull(reservationTerm) or isnull(SkuTerm) or SkuTerm !in (12, 36) or SkuTerm == reservationTerm
     | extend Scope = CommitmentDiscountScope, Lookback = LookbackPeriodDuration, Term = SkuTerm
 );
 let latestRecommendations = materialize(
