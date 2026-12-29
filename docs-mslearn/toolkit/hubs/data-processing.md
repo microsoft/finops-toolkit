@@ -45,7 +45,7 @@ The following diagram shows the end-to-end data ingestion process within FinOps 
 4. The **msexports_ETL_ingestion** pipeline transforms the data to parquet format and moves it to the **ingestion** container using a scalable file structure. [Learn more](#about-the-ingestion-container).
 5. (Optional) If you're using Azure Data Explorer:
    1. The **ingestion_ExecuteETL** pipeline queues the Data Explorer ingestion pipeline when **manifest.json** files are added to the **ingestion** container.
-      - If you're ingesting custom datasets outside of Cost Management exports, create an empty **manifest.json** file in the target ingestion folder after all other files are ready (don't add this file when files are still uploading). The **manifest.json** file isn't parsed and can be empty. Its sole purpose is to indicate that all files for this ingestion job are added.
+      - If you're ingesting custom datasets outside of Cost Management exports, create a **manifest.json** file in the target ingestion folder after all other files are ready (don't add this file when files are still uploading). The **manifest.json** file isn't parsed, but it must contain at least `{}` because the storage event trigger ignores zero-byte files. Its sole purpose is to indicate that all files for this ingestion job are added.
       - If the cluster isn't running, the pipeline starts it. Azure Data Explorer can take 15 minutes or more to start.
    2. The **ingestion_ETL_dataExplorer** pipeline ingests data into the `{dataset}_raw` table in Data Explorer.
       - The dataset name is the first folder in the **ingestion** container.
@@ -334,7 +334,7 @@ FinOps hubs use the manifest file to identify the scope, dataset, month, and oth
 
 Don't export data to the **ingestion** container. Exported CSVs must be published to the **msexports** container for the hubs engine to process them.
 
-To ingest custom data, save parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected. After you add all parquet files, add an empty **manifest.json** file to trigger ingestion.
+To ingest custom data, save parquet files in the **ingestion** container for the FinOps toolkit Power BI reports to work as expected. After you add all parquet files, add a **manifest.json** file that contains at least `{}` to trigger ingestion. The storage event trigger ignores zero-byte files.
 
 To ingest CSV file from Cost Management exports, save files in a specific folder in the **msexports** container. After all files are added, add a **manifest.json** file based on the below template. Make the following changes to ensure successful ingestion:
 
