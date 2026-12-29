@@ -160,6 +160,9 @@ Describe 'SRE Agent template' {
             $prompts.BudgetCoverageAudit | Should -Match 'coverage as unknown, not missing'
             $prompts.BudgetCoverageAudit | Should -Not -Match 'budget resource types|budget resources,'
             $prompts.AlertCoverageAudit | Should -Match 'coverage as unverified, not missing'
+            $prompts.AlertCoverageAudit | Should -Match 'run `list-anomaly-alerts`|Run `list-anomaly-alerts`'
+            $owner = if ($Profile -eq 'hub') { 'ftk-hubs-agent' } else { 'finops-practitioner' }
+            ($json.subagents | Where-Object { $_.metadata.name -eq $owner }).spec.tools | Should -Contain 'list-anomaly-alerts'
             $prompts.AlertCoverageAudit | Should -Not -Match 'detect cost anomaly alerts|configured cost anomaly alerts|subscriptions, cost anomaly alerts|distinguish missing'
             $prompts.CapacityMonthlyPlanning | Should -Not -Match 'alert, budget, and governance inventory'
             $prompts.CapacityMonthlyPlanning | Should -Match 'unverified coverage as unverified, not missing'
@@ -168,7 +171,7 @@ Describe 'SRE Agent template' {
         It 'Defines Python functions with executable code: <Profile>' -ForEach $script:profiles {
             $json = Get-Content $Path -Raw | ConvertFrom-Json -Depth 100
             $python = @($json.tools | Where-Object { $_.spec.type -eq 'PythonFunctionTool' })
-            $python.Count | Should -Be 13
+            $python.Count | Should -Be 14
             @($python | Where-Object { [string]::IsNullOrWhiteSpace($_.spec.functionCode) } |
                 ForEach-Object { $_.metadata.name }) -join ', ' | Should -BeNullOrEmpty
         }

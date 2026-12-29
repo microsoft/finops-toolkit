@@ -3,7 +3,7 @@ title: Deploy Azure SRE Agent for FinOps
 description: Deploy Azure SRE Agent with Microsoft Cost Management or an existing FinOps hub.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/27/2026
+ms.date: 12/29/2026
 ms.topic: tutorial
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -92,7 +92,7 @@ The deployment doesn't grant subscription or billing-scope access. New schedules
 After deployment finishes, grant only the roles needed for the tools and schedules you plan to use on each target subscription, management group, or billing scope:
 
 - **Azure Resource Manager MCP connector**: Uses the agent's system-assigned managed identity (`agentPrincipalId` deployment output).
-- **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`). When assigning roles in the Azure portal, select this managed identity; for CLI or billing-scope assignments, use its object (principal) ID. See [Agent identity in Azure SRE Agent](/azure/sre-agent/agent-identity).
+- **Custom Python tools** (`benefit-recommendations`, `capacity-reservation-groups`, `db-service-quotas`, `list-anomaly-alerts`, `non-compute-quotas`, `resource-graph-query`, `sku-availability`, `vm-quota-usage`, `zone-mapping`, and write tools): Run using the agent's user-assigned managed identity (`<agentName>-id-<suffix>`, resource ID output in `managedIdentityId`). When assigning roles in the Azure portal, select this managed identity; for CLI or billing-scope assignments, use its object (principal) ID. See [Agent identity in Azure SRE Agent](/azure/sre-agent/agent-identity).
 
 | Schedules | Required read roles | Optional write roles |
 | --- | --- | --- |

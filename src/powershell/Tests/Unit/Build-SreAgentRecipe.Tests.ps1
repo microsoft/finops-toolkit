@@ -223,6 +223,121 @@ if advisor:
     }
 }
 
+Describe 'SRE Agent anomaly alert coverage' {
+    It 'Reports coverage without claiming absence from unreadable lists: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'covered', 'none', 'email-only', 'disabled', 'expired', 'not-started', 'no-recipients', 'denied', 'bad-payload', 'bad-alert', 'bad-and-active',
+                'second-page', 'failed-second-page', 'foreign-next-link', 'paging', 'long-names', 'slow-subscriptions', 'slow-pages',
+                'invalid-input') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+from uuid import UUID
+
+case = sys.argv[2]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "list-anomaly-alerts")
+
+def stamp(hours):
+    return (datetime.now(timezone.utc) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.1234567Z")
+
+def rule(kind="InsightAlert", status="Enabled", start=-48, end=48, to=("owner@example.org",)):
+    return {"name": "n" * 100, "kind": kind, "properties": {"status": status,
+        "schedule": {"startDate": stamp(start), "endDate": stamp(end)}, "notification": {"to": list(to)}}}
+
+subscriptions = [str(UUID(int=i)) for i in range(1, {"paging": 26, "slow-subscriptions": 4}.get(case, 2))]
+clock = [0.0]
+
+def get(url, **kwargs):
+    if case.startswith("slow-"):
+        clock[0] += 70
+    assert kwargs["allow_redirects"] is False
+    assert url.startswith("https://management.azure.com/subscriptions/")
+    assert "/providers/microsoft.costmanagement/scheduledactions?" in url.lower()
+    second = "skiptoken" in url
+    actions, link, status = {
+        "covered": [rule()],
+        "email-only": [rule(kind="Email")],
+        "disabled": [rule(status="Disabled")] * 3,
+        "expired": [rule(end=-1)],
+        "not-started": [rule(start=1)],
+        "no-recipients": [rule(to=())],
+        "bad-alert": [{"kind": "InsightAlert"}],
+        "bad-and-active": [{"kind": "InsightAlert"}, rule()],
+        "bad-payload": None,
+        "paging": [rule(status="Disabled")] * 2,
+        "long-names": [dict(rule(status="Disabled"), name="\u8cbb" * 64)] * 2,
+    }.get(case, []), None, 403 if case == "denied" else 200
+    if case == "slow-pages":
+        link = url + "&$skiptoken=next"
+    if case in ("second-page", "failed-second-page") and not second:
+        link = url.replace("Microsoft.CostManagement/scheduledActions", "microsoft.costmanagement/scheduledactions") + "&$skiptoken=next"
+    if case == "foreign-next-link":
+        link = url.replace(subscriptions[0], str(UUID(int=99))) + "&$skiptoken=next"
+    if case == "second-page" and second:
+        actions = [rule()]
+    if case == "failed-second-page" and second:
+        status = 429
+    return Mock(status_code=status, **{"json.return_value": {"value": actions, "nextLink": link}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+if case.startswith("slow-"):
+    import time
+    time.monotonic = lambda: clock[0]
+
+if case == "invalid-input":
+    for args in ({}, {"subscription_ids": "not-a-subscription"}, {"subscription_ids": subscriptions[0], "offset": 1},
+            {"subscription_ids": subscriptions[0], "offset": "x"}):
+        assert "error" in scope["main"](**args), args
+    assert not http.get.called
+    sys.exit()
+
+rows, offset, calls = [], 0, 0
+ids = ", ".join(subscriptions + [subscriptions[0].upper()])
+while offset is not None:
+    calls += 1
+    started = clock[0]
+    text = scope["main"](subscription_ids=ids, offset=offset)
+    assert clock[0] - started <= 210, clock[0] - started
+    assert len(text) < 900, len(text)
+    result = json.loads(text)
+    assert result["total"] == len(subscriptions) and result["subscriptions"], result
+    rows += result["subscriptions"]
+    offset = result.get("next_offset")
+assert [row["subscription_id"] for row in rows] == subscriptions, rows
+assert not (http.put.called or http.post.called or http.delete.called or http.patch.called)
+expected = {"covered": "covered", "bad-and-active": "covered", "second-page": "covered", "none": "missing", "email-only": "missing",
+    "disabled": "inactive", "expired": "inactive", "not-started": "inactive", "no-recipients": "inactive", "paging": "inactive",
+    "long-names": "inactive", "slow-subscriptions": "missing"}.get(case, "unverified")
+if case == "long-names":
+    assert rows[0]["alert_count"] == 2 and "alerts" not in rows[0], rows
+if case == "slow-subscriptions":
+    assert calls == 2, calls
+assert {row["coverage"] for row in rows} == {expected}, rows
+assert "owner@example.org" not in json.dumps(rows)
+if case == "disabled":
+    assert rows[0]["alert_count"] == 3 and len(rows[0]["alerts"]) == 2, rows
+if case in ("denied", "failed-second-page"):
+    assert rows[0]["status_code"] == (403 if case == "denied" else 429), rows
+if case == "foreign-next-link":
+    assert http.get.call_count == 1
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent Resource Graph result formatting' {
     It 'Preserves object rows on every provider request: <Profile> <Case>' -ForEach @(
         @{ Profile = 'native'; Case = 'objects' }
