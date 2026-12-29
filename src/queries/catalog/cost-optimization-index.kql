@@ -20,14 +20,21 @@
 // Usage:
 //   Use this query to estimate how optimized current spend is relative to reservation opportunities in FinOps Hub.
 // Scope Notes:
-//   COIN as computed here reflects ONLY commitment-discount (RI) savings opportunities from Microsoft Azure Advisor.
+//   COIN as computed here reflects ONLY commitment-discount (RI) savings opportunities from Microsoft Azure Advisor
+//   or reservation recommendations carrying an explicit annual savings amount.
 //   Does NOT include rightsizing, idle resources, or workload optimization.
-//   Recommendations() has no BillingCurrency column and does not indicate the savings period for
-//   NetSavings-backed x_EffectiveCostSavings values (EA vs MCA exports differ). Monetary totals and
-//   COINScore are computed only when every row in the latest in-window recommendation snapshot provides an
-//   explicit x_RecommendationDetails.x_AnnualSavingsAmount, which is normalized directly to the reporting
-//   window as AnnualSavingsAmount * (reportingDays / 365.0). Otherwise, TotalSavingsOpportunity and COINScore
-//   are withheld (returned as null with RecommendationIssue populated).
+//   Monetary totals and COINScore are computed when every row in the latest in-window recommendation snapshot
+//   provides an explicit x_RecommendationDetails.x_AnnualSavingsAmount (such as Azure Advisor reservation
+//   recommendations ingested via `Microsoft-AdvisorCost`, or `ReservationRecommendations` rows with explicit
+//   `x_AnnualSavingsAmount`), normalized to the reporting window as `AnnualSavingsAmount * (toreal(reportingDays) / 365.0)`.
+//   When both `Microsoft-AdvisorCost` reservation recommendations and Cost Management `ReservationRecommendations`
+//   exports exist in the reporting window, `Microsoft-AdvisorCost` is used so export rows lacking
+//   `x_AnnualSavingsAmount` neither double-count nor block Advisor-backed scoring.
+//   When only Cost Management `ReservationRecommendations` exports are ingested, TotalSavingsOpportunity and
+//   COINScore are currently unavailable (returned as null with RecommendationIssue populated) because
+//   `Recommendations_transform_v1_2()` does not populate `x_AnnualSavingsAmount` for Cost Management exports and
+//   `Recommendations()` does not indicate whether `NetSavings` (`x_EffectiveCostSavings`) covers the lookback
+//   period or the full commitment term.
 //   Candidates are bounded to the reporting window (by x_RecommendationDate when present, or x_IngestionTime
 //   for undated rows) and narrowed to the most recent x_RecommendationDate whenever dated rows exist so stale
 //   or pre-v16 undated rows do not pollute checks or add stale savings.
@@ -36,11 +43,26 @@
 let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let reportingDays = datetime_diff('day', endDate, startDate);
-let scopedRecommendations = materialize(
+let inWindowRecommendations = materialize(
     Recommendations()
-    | where x_SourceType == 'ReservationRecommendations'
     | where (isnotnull(x_RecommendationDate) and x_RecommendationDate >= startDate and x_RecommendationDate < endDate)
         or (isnull(x_RecommendationDate) and x_IngestionTime >= startDate and x_IngestionTime < endDate)
+);
+let advisorRecommendations = materialize(
+    inWindowRecommendations
+    | where x_SourceType == 'Microsoft-AdvisorCost'
+        and (tostring(x_RecommendationDetails.x_RecommendationTypeId) =~ 'e10b1381-5f0a-47ff-8c7b-37bd13d7c974'
+            or isnotempty(tostring(x_RecommendationDetails.x_ReservedResourceType)))
+);
+let exportRecommendations = materialize(
+    inWindowRecommendations
+    | where x_SourceType == 'ReservationRecommendations'
+);
+let hasAdvisorRecommendations = toscalar(advisorRecommendations | count) > 0;
+let scopedRecommendations = materialize(
+    union
+        (advisorRecommendations | where hasAdvisorRecommendations),
+        (exportRecommendations | where not(hasAdvisorRecommendations))
 );
 let hasDatedRecommendations = toscalar(scopedRecommendations | where isnotnull(x_RecommendationDate) | count) > 0;
 let latestRecommendationDate = toscalar(scopedRecommendations | summarize max(x_RecommendationDate));
@@ -48,17 +70,35 @@ let candidates = materialize(
     scopedRecommendations
     | where (hasDatedRecommendations and x_RecommendationDate == latestRecommendationDate)
         or not(hasDatedRecommendations)
-    | extend Scope = tostring(x_RecommendationDetails.CommitmentDiscountScope),
-        Lookback = tostring(x_RecommendationDetails.LookbackPeriodDuration),
-        Term = toint(x_RecommendationDetails.SkuTerm),
-        AnnualSavingsAmount = toreal(x_RecommendationDetails.x_AnnualSavingsAmount)
-    | extend LookbackDays = case(Lookback == 'P7D', 7, Lookback == 'P30D', 30, Lookback == 'P60D', 60, int(null))
+    | extend LookbackRaw = coalesce(tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriod)),
+        TermRaw = coalesce(tostring(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.x_SkuTerm), tostring(x_RecommendationDetails.x_Term))
+    | extend CommitmentDiscountScope = coalesce(tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.x_CommitmentDiscountScope), tostring(x_RecommendationDetails.x_Scope)),
+        LookbackPeriodDuration = case(
+            LookbackRaw in~ ('7', 'P7D', 'Last7Days'), 'P7D',
+            LookbackRaw in~ ('30', 'P30D', 'Last30Days'), 'P30D',
+            LookbackRaw in~ ('60', 'P60D', 'Last60Days'), 'P60D',
+            LookbackRaw
+        ),
+        SkuTerm = case(
+            TermRaw in~ ('12', 'P1Y', 'P12M'), 12,
+            TermRaw in~ ('36', 'P3Y', 'P36M'), 36,
+            toint(TermRaw)
+        ),
+        CommitmentDiscountNormalizedSize = coalesce(tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.x_CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.x_VmSize), tostring(x_RecommendationDetails.x_DisplaySKU), tostring(x_RecommendationDetails.x_Sku)),
+        SkuMeterId = coalesce(tostring(x_RecommendationDetails.SkuMeterId), tostring(x_RecommendationDetails.x_SkuMeterId), tostring(x_RecommendationDetails.x_Sku), tostring(x_RecommendationDetails.x_VmSize), tostring(x_RecommendationDetails.x_DisplaySKU)),
+        RegionId = tolower(coalesce(tostring(x_RecommendationDetails.RegionId), tostring(x_RecommendationDetails.x_RegionId), tostring(x_RecommendationDetails.x_Region), tostring(x_RecommendationDetails.x_Location))),
+        CommitmentDiscountNormalizedGroup = coalesce(tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup), tostring(x_RecommendationDetails.x_CommitmentDiscountNormalizedGroup), tostring(x_RecommendationDetails.x_ReservedResourceType)),
+        AnnualSavingsAmount = coalesce(toreal(x_RecommendationDetails.x_AnnualSavingsAmount), toreal(x_RecommendationDetails.AnnualSavingsAmount)),
+        SavingsCurrency = toupper(coalesce(tostring(x_RecommendationDetails.x_SavingsCurrency), tostring(x_RecommendationDetails.SavingsCurrency)))
+    | extend Scope = CommitmentDiscountScope, Lookback = LookbackPeriodDuration, Term = SkuTerm
 );
 let latestRecommendations = materialize(
     candidates
-    | summarize arg_max(x_IngestionTime, *) by x_RecommendationDate, x_SourceProvider, SubAccountId, tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.SkuMeterId), toint(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.RegionId), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup)
-    | summarize arg_max(x_RecommendationDate, *) by x_SourceProvider, SubAccountId, tostring(x_RecommendationDetails.CommitmentDiscountScope), tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedSize), tostring(x_RecommendationDetails.SkuMeterId), toint(x_RecommendationDetails.SkuTerm), tostring(x_RecommendationDetails.RegionId), tostring(x_RecommendationDetails.CommitmentDiscountNormalizedGroup)
+    | summarize arg_max(x_IngestionTime, *) by x_RecommendationDate, x_SourceProvider, SubAccountId, CommitmentDiscountScope, LookbackPeriodDuration, CommitmentDiscountNormalizedSize, SkuMeterId, SkuTerm, RegionId, CommitmentDiscountNormalizedGroup
+    | summarize arg_max(x_RecommendationDate, *) by x_SourceProvider, SubAccountId, CommitmentDiscountScope, LookbackPeriodDuration, CommitmentDiscountNormalizedSize, SkuMeterId, SkuTerm, RegionId, CommitmentDiscountNormalizedGroup
 );
+let recommendationCurrencyCount = toscalar(latestRecommendations | summarize dcountif(SavingsCurrency, isnotempty(SavingsCurrency)));
+let recommendationCurrency = toscalar(latestRecommendations | where isnotempty(SavingsCurrency) | summarize take_any(SavingsCurrency));
 let recommendationIssue = case(
     toscalar(candidates | count) == 0,
         'No reservation recommendations are available; COIN is unavailable.',
@@ -68,10 +108,12 @@ let recommendationIssue = case(
         'Reservation recommendation scenarios are missing or invalid; COIN is unavailable.',
     toscalar(candidates | summarize by Scope, Lookback, Term | count) > 1,
         'Alternative reservation scope, lookback, or term scenarios cannot be added together; COIN is unavailable.',
+    recommendationCurrencyCount > 1,
+        'Multiple reservation recommendation currencies cannot be summed without conversion; COIN is unavailable.',
     toscalar(latestRecommendations | summarize countif(isnull(x_EffectiveCostSavings) and isnull(AnnualSavingsAmount))) > 0,
         'Reservation recommendation savings are missing; COIN is unavailable.',
     toscalar(latestRecommendations | summarize countif(isnull(AnnualSavingsAmount))) > 0,
-        'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount and cannot be normalized to the reporting window; COIN is unavailable.',
+        'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount (Cost Management ReservationRecommendations exports do not include annual savings); COIN is unavailable.',
     ''
 );
 let totalSavingsOpportunity = toscalar(
@@ -86,12 +128,14 @@ Costs()
     CostRowCount = count(),
     CurrencyCount = dcountif(BillingCurrency, isnotempty(BillingCurrency)),
     MissingCurrencyCount = countif(isempty(BillingCurrency)),
+    CostCurrency = take_anyif(BillingCurrency, isnotempty(BillingCurrency)),
     TotalCost = todouble(sum(EffectiveCost))
 | extend HasValidCurrency = CostRowCount > 0 and CurrencyCount == 1 and MissingCurrencyCount == 0
 | extend currencyIssue = case(
     CostRowCount == 0, 'No cost records are available in the reporting period; COIN is unavailable.',
     MissingCurrencyCount > 0, 'Billing currency is missing on one or more cost records; COIN is unavailable.',
     CurrencyCount > 1, 'Multiple billing currencies cannot be summed without conversion; COIN is unavailable.',
+    isnotempty(recommendationCurrency) and CostCurrency !~ recommendationCurrency, 'Reservation recommendation currency does not match billing currency; COIN is unavailable.',
     ''
 )
 | extend issue = iff(isnotempty(currencyIssue), currencyIssue, recommendationIssue)

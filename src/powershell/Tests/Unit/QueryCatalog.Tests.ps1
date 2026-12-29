@@ -173,10 +173,13 @@ Describe 'QueryCatalog' {
 
     Context 'Cost Optimization Index (COIN)' {
 
-        It 'Should bound recommendation snapshots to the reporting window, deduplicate, normalize explicit annual savings, and guard unknown savings periods' {
+        It 'Should bound recommendation snapshots to the reporting window, support Advisor and x_-prefixed details, deduplicate, normalize explicit annual savings, and guard unknown savings periods' {
             $content = Get-Content (Join-Path $catalogDir 'cost-optimization-index.kql') -Raw
             $content | Should -Match 'x_RecommendationDate >= startDate and x_RecommendationDate < endDate'
             $content | Should -Match 'isnull\(x_RecommendationDate\) and x_IngestionTime >= startDate and x_IngestionTime < endDate'
+            $content | Should -Match "x_SourceType == 'Microsoft-AdvisorCost'"
+            $content | Should -Match 'x_CommitmentDiscountScope'
+            $content | Should -Match 'x_Scope'
             $content | Should -Match 'hasDatedRecommendations'
             $content | Should -Match 'latestRecommendationDate'
             $content.IndexOf('x_RecommendationDate < endDate') | Should -BeLessThan $content.IndexOf('arg_max(')
@@ -187,9 +190,10 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'let startDate = startofmonth\(now\(\), -1\);'
             $content | Should -Match 'let endDate = startofmonth\(now\(\)\);'
             $content | Should -Not -Match 'startofmonth\(ago\(30d\)\)'
+            $content | Should -Not -Match '\bLookbackDays\b'
             $content | Should -Match 'toscalar\(candidates \| count\) == 0,'
             $content | Should -Match "let reportingDays = datetime_diff\('day', endDate, startDate\);"
-            $content | Should -Match 'AnnualSavingsAmount = toreal\(x_RecommendationDetails\.x_AnnualSavingsAmount\)'
+            $content | Should -Match 'AnnualSavingsAmount = coalesce\(toreal\(x_RecommendationDetails\.x_AnnualSavingsAmount\)'
             $content | Should -Match 'AnnualSavingsAmount \* \(toreal\(reportingDays\) / 365\.0\)'
             $content | Should -Match 'summarize by Scope, Lookback, Term \| count'
             $content | Should -Match 'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount'
@@ -201,7 +205,7 @@ Describe 'QueryCatalog' {
             (Get-Content (Join-Path $queriesDir 'INDEX.md') -Raw) | Should -Match 'cost-optimization-index.*RecommendationIssue'
         }
 
-        It 'Should select the previous full calendar month and accept P30D for March 1, March 31, and every day of 2026' {
+        It 'Should select the previous full calendar month (28-31 days) for March 1, March 31, and every day of 2026' {
             $cases = @(
                 @{ Now = [datetime]'2026-03-01'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
                 @{ Now = [datetime]'2026-03-31'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
@@ -214,9 +218,6 @@ Describe 'QueryCatalog' {
                 $start | Should -Be $case.ExpectedStart
                 $end | Should -Be $case.ExpectedEnd
                 $reportingDays | Should -Be $case.ExpectedDays
-                ([math]::Abs(30 - $reportingDays) -le 3) | Should -BeTrue
-                ([math]::Abs(7 - $reportingDays) -le 3) | Should -BeFalse
-                ([math]::Abs(60 - $reportingDays) -le 3) | Should -BeFalse
             }
 
             $day = [datetime]'2026-01-01'
@@ -227,9 +228,6 @@ Describe 'QueryCatalog' {
 
                 $reportingDays | Should -BeGreaterOrEqual 28
                 $reportingDays | Should -BeLessOrEqual 31
-                ([math]::Abs(30 - $reportingDays) -le 3) | Should -BeTrue
-                ([math]::Abs(7 - $reportingDays) -le 3) | Should -BeFalse
-                ([math]::Abs(60 - $reportingDays) -le 3) | Should -BeFalse
 
                 $day = $day.AddDays(1)
             }
