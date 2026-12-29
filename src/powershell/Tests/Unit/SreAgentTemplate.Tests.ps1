@@ -150,6 +150,21 @@ Describe 'SRE Agent template' {
             $prompt | Should -Not -Match 'Cosmos DB.*limit of \d+'
         }
 
+        It 'Does not report coverage as missing from Azure Resource Graph results: <Profile>' -ForEach $script:profiles {
+            $json = Get-Content $Path -Raw | ConvertFrom-Json -Depth 100
+            $prompts = @{}
+            $json.scheduledTasks | ForEach-Object { $prompts[$_.metadata.name] = $_.spec.prompt }
+
+            # Azure Resource Graph returns neither budgets nor anomaly alert scheduled actions.
+            $prompts.BudgetCoverageAudit | Should -Match 'list_budgets` for each active subscription'
+            $prompts.BudgetCoverageAudit | Should -Match 'coverage as unknown, not missing'
+            $prompts.BudgetCoverageAudit | Should -Not -Match 'budget resource types|budget resources,'
+            $prompts.AlertCoverageAudit | Should -Match 'coverage as unverified, not missing'
+            $prompts.AlertCoverageAudit | Should -Not -Match 'detect cost anomaly alerts|configured cost anomaly alerts|subscriptions, cost anomaly alerts|distinguish missing'
+            $prompts.CapacityMonthlyPlanning | Should -Not -Match 'alert, budget, and governance inventory'
+            $prompts.CapacityMonthlyPlanning | Should -Match 'unverified coverage as unverified, not missing'
+        }
+
         It 'Defines Python functions with executable code: <Profile>' -ForEach $script:profiles {
             $json = Get-Content $Path -Raw | ConvertFrom-Json -Depth 100
             $python = @($json.tools | Where-Object { $_.spec.type -eq 'PythonFunctionTool' })
