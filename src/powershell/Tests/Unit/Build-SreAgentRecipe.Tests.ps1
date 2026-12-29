@@ -533,6 +533,12 @@ for name, total in (("App Service plans", 600), ("Key Vault vaults", 3000)):
     rows = fallback[name]
     assert len(rows) == 1 and rows[0]["location"] == "subscription", rows
     assert rows[0]["current"] == (None if case == "graph-failed" else 0 if case == "empty" else total), rows
+    if name == "App Service plans":
+        assert rows[0]["limit"] is None, rows
+        if profile == "hub":
+            assert rows[0]["utilization_pct"] is None and rows[0]["limit_type"] == "unknown" and not rows[0]["at_risk"], rows
+        else:
+            assert rows[0]["flag"] == ("unknown_read_error" if case == "graph-failed" else "no_comparable_limit"), rows
 if case not in ("locations-failed", "empty"):
     for service, current in (("Storage", 2), ("Network", 1)):
         rows = [q for q in quotas if q["service_name"] == service]
@@ -716,6 +722,67 @@ for include_zero in ([False, True] if profile == "native" else [True]):
             assert not errors, page
 '@
         $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Profile $Tool $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
+Describe 'SRE Agent provider quota usage paging' {
+    It 'Reads later usage pages and reports incomplete lists: <Profile> <Tool> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($tool in 'non-compute-quotas', 'vm-quota-usage') {
+                foreach ($case in 'complete', 'later-page-failed', 'foreign-next-link') {
+                    @{ Profile = $recipeProfile; Tool = $tool; Case = $case }
+                }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+tool, case = sys.argv[2:4]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == tool)
+
+def get(url, **kwargs):
+    assert url.startswith("https://management.azure.com/"), url
+    later = "skiptoken" in url
+    provider = "Compute" if "Microsoft.Compute" in url else "Network" if "Microsoft.Network" in url else "Storage"
+    if later and case == "later-page-failed":
+        raise RuntimeError("429 Client Error: Too Many Requests for url: " + url + "x" * 600)
+    name = f"{provider}Later" if later else f"{provider}First"
+    link = None
+    if not later:
+        link = url + "&$skiptoken=next" if case != "foreign-next-link" else "https://example.org/usages?$skiptoken=next"
+    return Mock(**{"json.return_value": {"value": [{"name": {"value": name}, "currentValue": 99 if later else 1, "limit": 100}], "nextLink": link}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+http.post.return_value = Mock(**{"json.return_value": {"data": []}})
+scope = {}
+exec(code, scope)
+result = scope["main"](subscription_id="test", location="eastus")
+if isinstance(result, str):
+    result = json.loads(result)
+assert "next_offset" not in result, result
+text = json.dumps(result)
+providers = ["Compute"] if tool == "vm-quota-usage" else ["Storage", "Network"]
+for provider in providers:
+    assert f"{provider}First" in text, result
+    assert (f"{provider}Later" in text) == (case == "complete"), result
+errors = result.get("errors", [])
+if case == "complete":
+    assert not errors and "metadata_omitted" not in result, result
+else:
+    assert len(errors) == len(providers), result
+    assert all("incomplete" in error["error"] for error in errors), errors
+    if case == "later-page-failed":
+        assert all(error["error"].endswith("429 Client Error: Too Many Requests") for error in errors), errors
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Tool $Case 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }
@@ -957,14 +1024,14 @@ for include_zero in ([False, True] if profile == "native" else [True]):
                            for row in selected) if unknown else all(row["limit_source"] == "api_reported_limit"
                            and row["limit_type"] == "api_reported" for row in selected), selected
             assert result["api_reported_limit_count"] == (2 if unknown else 2 + len(targets)), result
-            assert result["estimated_limit_count"] == 4, result
+            assert result["estimated_limit_count"] == 3, result
             assert result["suppressed_count"] == int(case == "numeric-string"), result
             assert result["at_risk_count"] == 2, result
         else:
             for page in pages:
                 providers = page["summary"]["providers_checked"]
                 assert {providers[index] for index in page["estimated_providers"]} == {
-                    "App Service plans", "SQL servers", "Service Bus namespaces", "Key Vault vaults",
+                    "SQL servers", "Service Bus namespaces", "Key Vault vaults",
                 }, page
             expected_names = (storage_names if unknown or include_zero else []) + ["HealthyStorage"] + network_names + ["HealthyNetwork"]
             if not include_zero:
