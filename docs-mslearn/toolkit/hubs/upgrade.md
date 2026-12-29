@@ -64,7 +64,7 @@ This step only applies if you're using Microsoft Fabric as a primary data store.
 - You're using Azure Storage as your data store.
 - You're using Azure Data Explorer as your data store.
 
-You must manually update the Microsoft Fabric eventhouse database schema with each release. For details, see [Set up Microsoft Fabric](deploy.md#optional-set-up-microsoft-fabric). Run the `finops-hub-fabric-setup-Ingestion.kql` script on the **Ingestion** database before you run the `finops-hub-fabric-setup-Hub.kql` script on the **Hub** database. The ingestion script creates new tables such as `CommitmentDiscountEligibility` before the functions that reference them.
+You must manually update the Microsoft Fabric eventhouse database schema with each release, including FinOps hubs 16. For details, see [Set up Microsoft Fabric](deploy.md#optional-set-up-microsoft-fabric). Run the `finops-hub-fabric-setup-Ingestion.kql` script on the **Ingestion** database before you run the `finops-hub-fabric-setup-Hub.kql` script on the **Hub** database. The ingestion script creates new tables such as `CommitmentDiscountEligibility` before the functions that reference them.
 
 <br>
 
