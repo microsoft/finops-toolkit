@@ -44,12 +44,12 @@ The plugin registers an Azure MCP server scoped to the Kusto namespace in read-o
 
 ### Commands
 
-| Command                 | Description                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/ftk-hubs-connect`     | Discover FinOps hub instances via Azure Resource Graph, connect to a cluster, and save environment settings.   |
-| `/ftk-hubs-healthCheck` | Check a deployed hub's version against the latest stable and dev releases and validate data freshness.         |
-| `/ftk-mom-report`       | Autonomous month-over-month cost analysis with anomaly detection, forecasting, and actionable recommendations. |
-| `/ftk-ytd-report`       | Comprehensive fiscal year-to-date cost analysis with a forecast through your organization's fiscal year end.   |
+| Command                  | Description                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `/ftk/hubs-connect`      | Discover FinOps hub instances via Azure Resource Graph, connect to a cluster, and save environment settings.   |
+| `/ftk/hubs-health-check` | Check a deployed hub's version against the latest stable and dev releases and validate data freshness.         |
+| `/ftk/mom-report`        | Autonomous month-over-month cost analysis with anomaly detection, forecasting, and actionable recommendations. |
+| `/ftk/ytd-report`        | Comprehensive fiscal year-to-date cost analysis with a forecast through your organization's fiscal year end.   |
 
 ### Skill and query catalog
 

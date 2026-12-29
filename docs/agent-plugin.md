@@ -32,7 +32,7 @@ The FinOps toolkit agent plugin pairs role-specific agents, ready-to-run command
 ## What's included
 
 - **Agents** – Chief Financial Officer, FinOps practitioner, FinOps hubs database query, FinOps hubs agent, and Azure capacity manager.
-- **Commands** – `/ftk-hubs-connect`, `/ftk-hubs-healthCheck`, `/ftk-mom-report`, and `/ftk-ytd-report`.
+- **Commands** – `/ftk/hubs-connect`, `/ftk/hubs-health-check`, `/ftk/mom-report`, and `/ftk/ytd-report`.
 - **Skill** – A FinOps hubs KQL skill with task routing, a pre-built query catalog, and schema guidance.
 - **MCP server** – A read-only [Azure MCP server](https://github.com/Azure/azure-mcp) scoped to the Kusto namespace for querying FinOps hubs data.
 
