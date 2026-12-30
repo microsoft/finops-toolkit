@@ -3,7 +3,7 @@ title: Deploy-FinOpsHub command
 description: Deploy a new or update an existing FinOps hub instance using the Deploy-FinOpsHub command in the FinOpsToolkit module.
 author: flanakin
 ms.author: micflan
-ms.date: 12/29/2026
+ms.date: 12/30/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -15,7 +15,7 @@ ms.reviewer: micflan
 
 The **Deploy-FinOpsHub** command deploys an Azure Resource Manager deployment template to create or update a FinOps hub instance. It downloads the FinOps hub template from GitHub. To learn more about the template, see [FinOps hub template](../../hubs/template.md).
 
-Before deploying the template, **Deploy-FinOpsHub** calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md).
+Before deploying the template, Deploy-FinOpsHub calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md).
 
 <br>
 

@@ -6,9 +6,9 @@
     Deploys a FinOps hub instance.
 
     .DESCRIPTION
-    The Deploy-FinOpsHub command either creates a new or updates an existing FinOps hub instance by deploying an Azure Resource Manager deployment template. The FinOps hub template is downloaded from GitHub. To learn more about the template, see the [FinOps hub template](../../hubs/template.md).
+    The Deploy-FinOpsHub command deploys an Azure Resource Manager deployment template to create or update a FinOps hub instance. It downloads the FinOps hub template from GitHub. To learn more about the template, see [FinOps hub template](../../hubs/template.md).
 
-    Deploy-FinOpsHub calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md) before deploying the template.
+    Before deploying the template, Deploy-FinOpsHub calls [Initialize-FinOpsHubDeployment](Initialize-FinOpsHubDeployment.md).
 
     .PARAMETER Name
     Required. Name of the hub. Used to ensure unique resource names.
@@ -107,7 +107,7 @@
         -DataExplorerName MyFinOpsHubCluster
 
     ### Deploy latest version
-    Deploys a FinOps hub instance named MyHub to the MyNewResourceGroup resource group with a new MyFinOpsHubCluster Data Explorer cluster. If the resource group does not exist, it will be created. If the hub already exists, it will be updated to the latest version.
+    Deploys a FinOps hub instance named `MyHub` to the `MyNewResourceGroup` resource group with a new MyFinOpsHubCluster Data Explorer cluster. If the resource group doesn't exist, the deployment creates it. If the hub already exists, the deployment updates it to the latest version.
 
     .EXAMPLE
     Deploy-FinOpsHub `
