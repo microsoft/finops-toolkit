@@ -6,7 +6,7 @@
     Initiates a Cost Management export run for the most recent period.
 
     .DESCRIPTION
-    The Start-FinOpsCostExport command runs a Cost Management export for the most recent period using the Run API.
+    The Start-FinOpsCostExport command runs a Cost Management export for the most recent period by using the Run API.
 
     This command has been tested with the following API versions:
     - 2025-03-01 (default) – GA version for FocusCost and other datasets.
@@ -36,7 +36,7 @@
     Start-FinopsCostExport -Name 'CostExport'
 
     ### Export configured period
-    Runs an export called 'CostExport' for the configured period on the subscription configured in Get-AzContext.
+    Runs an export called `CostExport` for the configured period on the subscription configured in `Get-AzContext`.
 
     .EXAMPLE
     Start-FinopsCostExport `
@@ -46,7 +46,7 @@
         -EndDate '2023-12-31'
 
     ### Export specific dates
-    Runs an export called 'CostExport' for a specific date range on the 1234 billing account.
+    Runs an export called `CostExport` for a specific date range on the 1234 billing account.
 
     .EXAMPLE
     Start-FinopsCostExport `
@@ -55,7 +55,7 @@
         -Backfill 12
 
     ### Backfill export
-    Runs an export called 'CostExport' for the previous 12 months on the 5678 billing profile.
+    Runs an export called `CostExport` for the previous 12 months on the 5678 billing profile.
 
     .LINK
     https://aka.ms/ftk/Start-FinOpsCostExport
