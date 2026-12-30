@@ -11,7 +11,7 @@ Reviews a PR for quality, correctness, and fit with project goals, then posts on
 **Input:** `$PR_NUMBER` (e.g., `123`); optional `--auto`.
 
 - Default: Present findings to the user, post what they approve.
-- `--auto`: No user step. On your own PR (author = `gh api user --jq .login`), post only findings that are safe to post (see step 5) and return the rest as an escalation list. On any other author's PR, post nothing: Return all findings for the caller to hand to a maintainer.
+- `--auto`: No user step. Post only findings that are safe to post (see step 5), on your own and other authors' PRs, and return the rest as an escalation list.
 
 `{ai-platform}` = the AI platform name (e.g., `Claude`). Every posted comment starts with `🤖 [AI][{ai-platform}]`.
 
@@ -75,7 +75,7 @@ Add a confidence tag to each: **sure** (verified in code or by running something
 
 **Default mode:** Consult the user with AskUserQuestion, one question per severity group that has items (plain text in Simplified Technical English, ≤100 words, numbered short items). Options: "Post all (Recommended)", "Review individually", "Skip all". With 5+ items in a group, summarize by theme and offer "Review by category". Individual review options: "Post as-is (Recommended)", "Edit wording", "Downgrade severity", "Skip".
 
-**`--auto`:** No questions, and never post blindly. On another author's PR, post nothing; return every finding in the report. On your own PR, post a finding only if it is **sure**, valid on the current code, and consistent with the PR's intent. Escalate instead (one line on why each):
+**`--auto`:** No questions, and never post blindly. On any PR, including another author's, post a finding only if it is **sure**, valid on the current code, and consistent with the PR's intent. Escalate instead (one line on why each):
 
 - Findings that go against the PR's intent or would change its direction or scope.
 - A PR that goes against the repo's intent or goals.
@@ -140,7 +140,7 @@ If you hit real friction, propose one concrete edit to this file via AskUserQues
 
 - [ ] PR checked out in a throwaway worktree; every changed file read in full; worktree removed
 - [ ] Findings classified (severity, material/polish, confidence)
-- [ ] Default: User approved posts. `--auto`: Nothing posted on others' PRs; on your own, only sure, intent-aligned findings posted, unsure ones left in an unsubmitted pending review, and the rest escalated
+- [ ] Default: User approved posts. `--auto`: Only sure, intent-aligned findings posted, unsure ones left in an unsubmitted pending review, and the rest escalated
 - [ ] Suggestion blocks execution-verified
 - [ ] At most one review submitted, `COMMENT` only, every body prefixed `🤖 [AI][{ai-platform}]`
 - [ ] No code changes, commits, or pushes
