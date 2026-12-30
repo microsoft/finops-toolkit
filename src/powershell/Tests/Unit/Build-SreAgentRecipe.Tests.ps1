@@ -787,6 +787,58 @@ else:
     }
 }
 
+Describe 'SRE Agent database quota usage paging' {
+    It 'Reads later SQL Managed Instance usage pages: <Profile> <Case>' -ForEach @(
+        foreach ($recipeProfile in 'hub', 'native') {
+            foreach ($case in 'complete', 'later-page-failed') {
+                @{ Profile = $recipeProfile; Case = $case }
+            }
+        }
+    ) {
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        $fixture = @'
+import json, sys
+from unittest.mock import Mock
+
+case = sys.argv[2]
+with open(sys.argv[1], encoding="utf-8") as recipe:
+    code = next(t["spec"]["functionCode"] for t in json.load(recipe)["tools"] if t["metadata"]["name"] == "db-service-quotas")
+
+def get(url, **kwargs):
+    later = "skiptoken" in url
+    link = None
+    if "/usages" not in url:
+        rows = [{"name": "eastus", "availabilityZoneMappings": []}]
+    else:
+        name = "ManagedInstanceVCoreQuota" + ("Later" if later else "First")
+        rows = [{"name": name, "properties": {"currentValue": 99 if later else 1, "limit": 100}}]
+        link = None if later else url + "&$skiptoken=next"
+    status = 429 if later and case == "later-page-failed" else 200
+    return Mock(status_code=status, text="Too Many Requests", reason="Too Many Requests",
+                **{"json.return_value": {"value": rows, "nextLink": link}})
+
+sys.modules["azure"] = Mock()
+sys.modules["azure.identity"] = Mock()
+http = sys.modules["requests"] = Mock()
+http.get.side_effect = get
+scope = {}
+exec(code, scope)
+result = scope["main"](subscription_id="test", location="eastus", services="SQLMI")
+if isinstance(result, str):
+    result = json.loads(result)
+metrics = [row["metric"] for row in result["quotas"]]
+errors = result.get("errors", [])
+if case == "complete":
+    assert sorted(metrics) == ["ManagedInstanceVCoreQuotaFirst", "ManagedInstanceVCoreQuotaLater"], result
+    assert not errors, result
+else:
+    assert [(error["service"], error["status_code"]) for error in errors] == [("SQL MI", 429)], result
+'@
+        $output = & $python -I -c $fixture "$PSScriptRoot/../../../templates/sre-agent/extras-$Profile.json" $Case 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    }
+}
+
 Describe 'SRE Agent database quota usage evidence' {
     It 'Retains unknown database usage without counting it as zero: <Profile> <Service> <Case>' -ForEach @(
         foreach ($recipeProfile in 'hub', 'native') {
