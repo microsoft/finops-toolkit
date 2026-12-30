@@ -11,7 +11,7 @@ Reviews a PR for quality, correctness, and fit with project goals, then posts on
 **Input:** `$PR_NUMBER` (e.g., `123`); optional `--auto`.
 
 - Default: Present findings to the user, post what they approve.
-- `--auto`: No user step. On your own PR (author = `gh api user --jq .login`), post only findings that are safe to post (see step 5). On any other author's PR, save the findings as a pending (draft) review and never submit it. Return the rest as an escalation list.
+- `--auto`: No user step. On your own PR (author = `gh api user --jq .login`), post only findings that are safe to post (see step 5) and return the rest as an escalation list. On any other author's PR, save the findings as a pending (draft) review and never submit it.
 
 `{ai-platform}` = the AI platform name (e.g., `Claude`). Every posted comment starts with `🤖 [AI][{ai-platform}]`.
 

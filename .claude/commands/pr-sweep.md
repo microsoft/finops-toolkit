@@ -14,7 +14,7 @@ Runs one pass over every open, authored PR and open, non-draft, non-authored PR 
 
 - Running `/pr-sweep` grants commit, push, and `dev` sync on your own, non-fork PR branches only (per `AGENTS.md`).
 - Anything outside these guardrails or that needs a human call (scope, design fork, customer impact, anything against the tool or repo scope) goes under "Needs you" in the report and is never acted on.
-- Other authors' PRs: `/pr-review --auto` only; it saves findings as a pending (draft) review and publishes nothing.
+- Other authors' PRs: `/pr-review --auto` only.
 - Fork PRs (`isCrossRepository`), including your own: Untrusted code: Never check out, build, or run it. `/pr-review --auto` by reading only. Report checks as "not run locally".
 - Never merge, never push to `dev`, never loop.
 
@@ -31,9 +31,9 @@ The main session only orchestrates: It dispatches subagents, tracks progress, an
    Skip other authors' drafts (list them as `Skipped: Draft`). Zero PRs: Report that and exit.
 
 2. **Dispatch** one subagent per PR, at most 4 running at a time across reviews and updates. Brief format per `ftk-agents-shared.md`. `/pr-review` and `/pr-update` each create and remove their own throwaway worktree, so parallel subagents never share a checkout.
-   - Other authors' PRs: `/pr-review {n} --auto`. No commits, no pushes. Brief says: Save findings as a pending review and never submit it; return its link.
+   - Other authors' PRs: `/pr-review {n} --auto`. No commits, no pushes.
    - Your own PRs: `/pr-update {n} --auto`, with the guardrail grant in the brief. Own fork PRs get the read-only review below instead. Update subagents sync with `dev` per `AGENTS.md` (Conflict resolution) when the branch conflicts: Rebase a personal branch and push with lease. This is expected.
-   - Fork PRs: `/pr-review {n} --auto`, read only. Brief says: Skip the `/pr-review` checkout and worktree; read files with `gh pr diff` and `gh api` contents at the head SHA. Run nothing from the PR; report checks not run locally; save findings as a pending review, never submit it, and return its link to the orchestrator.
+   - Fork PRs: `/pr-review {n} --auto`, read only. Skip the checkout and worktree; read files with `gh pr diff` and `gh api` contents at the head SHA. Run nothing from the PR; report checks not run locally.
 3. The orchestrator never merges, pushes to `dev`, rebases, or force-pushes.
 4. **Collect** each PR's one-line result and escalations. A failed review subagent or a blocked update is `🚧 Blocked` with its reason.
 5. **Report** (and nothing else):
