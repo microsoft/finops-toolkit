@@ -1,14 +1,18 @@
 ---
-description: Review other authors' PRs and update your own PRs in a milestone
-argument-hint: [milestone|latest]
+description: Review other authors' PRs and update your own PRs in a milestone or list
+argument-hint: [milestone|latest|PR numbers]
 allowed-tools: Read, Edit, Write, Glob, Grep, Agent, Skill, Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checkout:*), Bash(gh pr comment:*), Bash(gh pr edit:*), Bash(gh api:*), Bash(git fetch:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git worktree:*), Bash(git diff:*), Bash(git rebase:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(bicep build:*), Bash(pwsh:*), Bash(npm run:*)
 ---
 
-# Sweep milestone PRs
+# Sweep PRs
 
-Runs one pass over every open, authored PR and open, non-draft, non-authored PR in a milestone: `/pr-review --auto` on other authors' non-draft PRs and `/pr-update --auto` on your own. Each PR gets exactly one review or one update. No loop: Never re-review after an update, never run `/pr-loop`. Never merges. Runs unattended (for example, weekly by any contributor): Never asks a question.
+Runs one pass over every open, authored PR and open, non-draft, non-authored PR in a milestone, or over the PR numbers given: `/pr-review --auto` on other authors' non-draft PRs and `/pr-update --auto` on your own. Each PR gets exactly one review or one update. No loop: Never re-review after an update, never run `/pr-loop`. Never merges. Runs unattended (for example, weekly by any contributor): Never asks a question.
 
-**Input:** `$MILESTONE` (title, e.g., `v16`), or `latest` (default when omitted): Run `git fetch origin dev`, then read the version with `git show origin/dev:package.json` (not the working tree, which depends on the checked-out branch). The `vN` milestone matches its major version (for example, `16.0.0-dev.0` is `v16`). If that can't be determined, report it under "Needs you", notify (step 6), and exit.
+**Input:** `$ARGUMENTS`, one of:
+
+- PR numbers: One or more, space- or comma-separated, `#` optional. Sweeps exactly those PRs. No milestone lookup.
+- `$MILESTONE` (title, e.g., `v16`).
+- `latest` (default when omitted): Run `git fetch origin dev`, then read the version with `git show origin/dev:package.json` (not the working tree, which depends on the checked-out branch). The `vN` milestone matches its major version (for example, `16.0.0-dev.0` is `v16`). If that can't be determined, report it under "Needs you", notify (step 6), and exit.
 
 **Guardrails:**
 
@@ -22,13 +26,21 @@ Runs one pass over every open, authored PR and open, non-draft, non-authored PR 
 
 The main session only orchestrates: It dispatches subagents, tracks progress, and keeps going until every PR has a result and only items that need the user remain. It never reviews, edits, commits, or pushes itself. Subagents can't spawn subagents, so run this in the main session. If you have no Agent tool, return every brief to the parent session to dispatch; never fake delegation.
 
-1. **List.** Current user: `gh api user --jq .login`. Then (oldest first, per `ftk-agents-shared.md`):
+1. **List.** Current user: `gh api user --jq .login`. Then (oldest first, per `ftk-agents-shared.md`). For a milestone:
 
    ```bash
    gh pr list --state open --search "milestone:\"$MILESTONE\"" --limit 1000 --json number,title,author,isDraft,headRefName,isCrossRepository --jq 'sort_by(.number)'
    ```
 
-   Skip other authors' drafts (list them as `Skipped: Draft`). Zero PRs: Report that and exit.
+   For PR numbers, run this per number instead:
+
+   ```bash
+   gh pr view {n} --json number,title,author,state,isDraft,headRefName,isCrossRepository
+   ```
+
+   List closed or merged PRs as `Skipped: Closed` or `Skipped: Merged`, and numbers that aren't PRs as `Skipped: Not found`.
+
+   Skip other authors' drafts (list them as `Skipped: Draft`), even if listed by number, unless there's a good reason to review one; state the reason in its result row. Zero PRs left: Report that and exit.
 
 2. **Dispatch** one subagent per PR, at most 4 running at a time across reviews and updates. Brief format per `ftk-agents-shared.md`. `/pr-review` and `/pr-update` each create and remove their own throwaway worktree, so parallel subagents never share a checkout.
    - Other authors' PRs: `/pr-review {n} --auto`. No commits, no pushes.
@@ -53,8 +65,8 @@ Also list `🚧 Blocked` PRs and fork PRs whose checks were not run locally. End
 
 ## Done when
 
-- [ ] Every open PR you authored and every open, non-draft PR by others in the milestone has a result row
+- [ ] Every open PR you authored and every open, non-draft PR by others in the milestone, or every listed PR number, has a result row (skips included)
 - [ ] Every PR handled in a subagent (at most 4 at a time); other authors' PRs reviewed once, your own updated once; no loop
-- [ ] Milestone resolved (`latest` or omitted = `origin/dev` major version)
+- [ ] Input resolved: PR numbers, or milestone (`latest` or omitted = `origin/dev` major version)
 - [ ] Nothing merged; "Needs you" listed once
 - [ ] No questions asked; git writes only on your own non-fork PR branches; fork PRs read only; human calls under "Needs you", not acted on; notify only if `FTK_PR_SWEEP_WEBHOOK` is set
