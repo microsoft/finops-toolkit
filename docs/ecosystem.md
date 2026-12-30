@@ -30,6 +30,11 @@ The FinOps toolkit is free and open source, built and supported by an amazing co
         <a target="_blank" href="https://allyte.com">Learn more</a>
     </div>
     <div class="ftk-tile">
+        <div>🔍 CostOptima</div>
+        <div>Read-only Azure cost audits built on FinOps hubs data.</div>
+        <a target="_blank" href="https://costoptima.lakshyaleadership.com/guides/microsoft-finops-toolkit-and-hubs-architecture-audit">Learn more</a>
+    </div>
+    <div class="ftk-tile">
         <div>🏦 FinOpsHubs.com</div>
         <div>Web portal for your FinOps hubs instance.</div>
         <a target="_blank" href="https://finopshubs.com">Learn more</a>
