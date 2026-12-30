@@ -15,7 +15,7 @@
     Optional. Filters to meters with the specified reservation (usage commitment) eligibility. FOCUS classifies a reservation as a usage commitment because you commit to a quantity of usage. Expected values: Eligible, Not Eligible. Default = * (all).
 
     .DESCRIPTION
-    The Get-FinOpsCommitmentDiscountEligibility command returns a pre-computed lookup of which meters are eligible for commitment-based discounts (reservations and savings plans), sourced from the Azure Retail Prices API.
+    The Get-FinOpsCommitmentDiscountEligibility command returns a precomputed lookup of which meters are eligible for commitment-based discounts (reservations and savings plans), sourced from the Azure Retail Prices API.
 
     .EXAMPLE
     Get-FinOpsCommitmentDiscountEligibility -MeterId "00003b45-e996-5b04-b673-a2db710f9237"
