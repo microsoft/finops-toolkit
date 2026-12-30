@@ -3,7 +3,7 @@ title: FinOps hubs automation
 description: Learn about PowerShell commands available in the FinOpsToolkit module that deploy and manage FinOps hubs.
 author: flanakin
 ms.author: micflan
-ms.date: 11/24/2026
+ms.date: 12/30/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -27,6 +27,7 @@ The FinOps hubs PowerShell commands help you deploy and manage FinOps hubs insta
 - [Register-FinOpsHubProviders](Register-FinOpsHubProviders.md) – Registers resource providers for FinOps hubs.
 - [Remove-FinOpsHub](Remove-FinOpsHub.md) – Deletes a FinOps hub instance.
 - [Remove-FinOpsHubScope](remove-finopshubscope.md) – Stops monitoring a scope within a FinOps hub instance.
+- [Repair-FinOpsHub](repair-finopshub.md) – Repairs known issues in a FinOps hub that an upgrade can't fix.
 
 <br>
 

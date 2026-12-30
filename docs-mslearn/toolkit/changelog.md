@@ -145,6 +145,7 @@ _**Breaking change**_
 ### [PowerShell module](powershell/powershell-commands.md) v16
 
 - **Added**
+  - Added the [Repair-FinOpsHub](powershell/hubs/repair-finopshub.md) command to repair known issues that an upgrade can't fix. It removes the `x_SkuOrderName` column that 16.0 development builds added to `Prices_final_v1_0` and `Prices_final_v1_2`, which otherwise makes hub upgrades fail ([#2499](https://github.com/microsoft/finops-toolkit/issues/2499)).
   - Added a `-MeterCategory` parameter to [Get-FinOpsService](powershell/data/get-finopsservice.md) to split resource types shared by multiple services, like Azure Backup and Azure Site Recovery ([#1751](https://github.com/microsoft/finops-toolkit/issues/1751)).
   - Added a `-EnableKeyVaultRbacAuthorization` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that moves the hub Key Vault from access policies to Azure RBAC. Requires hub template version 16.0 or later ([#1067](https://github.com/microsoft/finops-toolkit/issues/1067)).
   - Added a `-DisableStorageSharedKeyAccess` switch to [Deploy-FinOpsHub](powershell/hubs/Deploy-FinOpsHub.md) that disables Shared Key authentication on hub storage accounts. Power BI storage reports must then sign in with Microsoft Entra ID; SAS tokens and account keys stop working. Requires hub template version 16.0 or later ([#2312](https://github.com/microsoft/finops-toolkit/issues/2312)).

@@ -337,6 +337,7 @@ Official Microsoft documentation for FinOps and the FinOps toolkit. Source: [lea
 | [register-finopshubproviders.md](references/docs-mslearn/toolkit/powershell/hubs/register-finopshubproviders.md) | Register-FinOpsHubProviders |
 | [remove-finopshub.md](references/docs-mslearn/toolkit/powershell/hubs/remove-finopshub.md) | Remove-FinOpsHub |
 | [remove-finopshubscope.md](references/docs-mslearn/toolkit/powershell/hubs/remove-finopshubscope.md) | Remove-FinOpsHubScope |
+| [repair-finopshub.md](references/docs-mslearn/toolkit/powershell/hubs/repair-finopshub.md) | Repair-FinOpsHub |
 
 #### Toolkit commands
 

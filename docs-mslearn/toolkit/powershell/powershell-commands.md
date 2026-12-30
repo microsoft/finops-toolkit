@@ -3,7 +3,7 @@ title: FinOps toolkit PowerShell module
 description: Automate and scale your FinOps efforts using the FinOps toolkit PowerShell module, which includes commands to manage FinOps solutions.
 author: flanakin
 ms.author: micflan
-ms.date: 12/29/2026
+ms.date: 12/30/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -75,6 +75,7 @@ The FinOps toolkit PowerShell module includes commands to manage FinOps solution
 - [Register-FinOpsHubProviders](hubs/Register-FinOpsHubProviders.md) – Registers resource providers for FinOps hubs.
 - [Remove-FinOpsHub](hubs/Remove-FinOpsHub.md) – Deletes a FinOps hub instance.
 - [Remove-FinOpsHubScope](hubs/remove-finopshubscope.md) – Stops monitoring a scope within a FinOps hub instance.
+- [Repair-FinOpsHub](hubs/repair-finopshub.md) – Repairs known issues in a FinOps hub that an upgrade can't fix.
 
 ### Open data commands
 

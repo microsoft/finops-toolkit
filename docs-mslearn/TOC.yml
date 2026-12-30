@@ -274,6 +274,8 @@
               href: toolkit/powershell/hubs/remove-finopshub.md
             - name: Remove-FinOpsHubScope
               href: toolkit/powershell/hubs/remove-finopshubscope.md
+            - name: Repair-FinOpsHub
+              href: toolkit/powershell/hubs/repair-finopshub.md
             - name: Get-FinOpsHub
               href: toolkit/powershell/hubs/get-finopshub.md
         - name: Open data
