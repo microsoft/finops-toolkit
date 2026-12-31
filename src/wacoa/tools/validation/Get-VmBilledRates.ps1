@@ -42,6 +42,8 @@
     Optional. A CSV file, or a folder with CSV files (read recursively), to process instead of calling
     the API. Accepts actual or amortized cost details files and FOCUS exports. For FOCUS files,
     -Metric selects BilledCost (ActualCost) or EffectiveCost (AmortizedCost).
+    Only uncompressed CSV is supported. Exports that write gzip-compressed CSV (.csv.gz) or Parquet
+    files aren't read: set the export to CSV without compression, or decompress the files first.
     In a folder, only the newest run of each export period is read, and CSV files without the
     expected columns are skipped and logged. A file that is passed directly must be a cost file.
     Runs are told apart by the manifest.json in each run folder. Exports that don't write one
@@ -241,7 +243,9 @@ function Select-LatestExportRun([System.IO.FileInfo[]]$Files) {
             try {
                 $time = (Get-Content $manifest -Raw | ConvertFrom-Json).runInfo.submittedTime
                 if ($time) { $submitted = ([datetime]$time).ToUniversalTime() }
-            } catch { }
+            } catch {
+                Write-Status "$($f.Directory.Name): manifest.json couldn't be read, using the file time to order runs."
+            }
             $runs[$f.DirectoryName] = [pscustomobject]@{ Run = $f.Directory; Period = $f.Directory.Parent; Submitted = $submitted; Files = New-Object System.Collections.Generic.List[System.IO.FileInfo] }
         }
         $runs[$f.DirectoryName].Files.Add($f)
@@ -257,6 +261,22 @@ function Select-LatestExportRun([System.IO.FileInfo[]]$Files) {
     # Remember the export of each file, to warn when cost files from more than one export are read.
     foreach ($run in $runs.Values) { foreach ($f in $run.Files) { $script:exportOfFile[$f.FullName] = $run.Period.Parent.FullName } }
     return $keep.ToArray()
+}
+
+# Seconds to wait before a throttled request (HTTP 429) is sent again: the largest value of the Retry-After
+# header and of the x-ms-ratelimit-...-retry-after headers that Cost Management returns, or the fallback when
+# the response has none. The wait is capped, so a single request can't hold the run for long.
+function Get-RetryAfterDelay($Response, [int]$Fallback) {
+    $seconds = 0
+    foreach ($header in $Response.Headers) {
+        if ($header.Key -notmatch 'retry-after$') { continue }
+        foreach ($value in $header.Value) {
+            $n = 0
+            if ([int]::TryParse("$value", [ref]$n) -and $n -gt $seconds) { $seconds = $n }
+        }
+    }
+    if ($seconds -le 0) { $seconds = $Fallback }
+    return [math]::Min($seconds, 300)
 }
 
 function Get-Sum($Rows, [scriptblock]$Value) {
@@ -296,6 +316,8 @@ $totalFiles = 0
 $failedFiles = 0
 $failedSubscriptions = 0
 $skippedFiles = 0
+# The Cost Details API throttles report requests. A throttled request is sent again this many times.
+$maxThrottleRetries = 5
 $schemasRead = New-Object 'System.Collections.Generic.HashSet[string]'
 $dataWarnings = New-Object System.Collections.Generic.List[string]
 $exportOfFile = @{}
@@ -314,7 +336,13 @@ try {
     # --- Collect -------------------------------------------------------------------------------
     if ($CostDetailsPath) {
         # Cost Management exports write to date and run subfolders, so folders are read recursively.
-        $files = @(if (Test-Path $CostDetailsPath -PathType Container) { Get-ChildItem $CostDetailsPath -Filter *.csv -File -Recurse } else { Get-Item $CostDetailsPath })
+        $isFolder = Test-Path $CostDetailsPath -PathType Container
+        $files = @(if ($isFolder) { Get-ChildItem $CostDetailsPath -Filter *.csv -File -Recurse } else { Get-Item $CostDetailsPath })
+        # Exports can also write gzip-compressed CSV or Parquet files, which aren't read. Say so, because
+        # "no CSV files" alone reads like a wrong path.
+        $unsupported = @(if ($isFolder) { Get-ChildItem $CostDetailsPath -File -Recurse | Where-Object { $_.Extension -in '.gz', '.parquet' } } else { $files | Where-Object { $_.Extension -in '.gz', '.parquet' } })
+        $unsupportedHelp = 'Only uncompressed CSV is supported. Set the export to CSV without compression, or decompress the files first.'
+        if (-not $isFolder -and $unsupported.Count -gt 0) { throw "$($files[0].Name) is a compressed CSV or Parquet file. $unsupportedHelp" }
         # Folders are read recursively, so leave out the output files of earlier runs of the validation tools.
         $toolOutputs = 'vm-billed-rates.csv', 'vm-billed-rates-raw.csv', 'vm-lifecycle-inventory.csv', 'vm-lifecycle-summary.csv'
         $ownOutputs = @($files | Where-Object { $_.Name -in $toolOutputs })
@@ -322,8 +350,9 @@ try {
             Write-Status "Ignoring $($ownOutputs.Count) output files of earlier runs (vm-billed-rates*.csv, vm-lifecycle-*.csv)."
             $files = @($files | Where-Object { $_.Name -notin $toolOutputs })
         }
+        if ($files.Count -eq 0 -and $unsupported.Count -gt 0) { throw "No uncompressed CSV files found in $CostDetailsPath. It has $($unsupported.Count) compressed CSV (.gz) or Parquet files. $unsupportedHelp" }
         if ($files.Count -eq 0) { throw "No CSV files found in $CostDetailsPath." }
-        $isFolder = Test-Path $CostDetailsPath -PathType Container
+        if ($unsupported.Count -gt 0) { Write-Status "Not reading $($unsupported.Count) compressed CSV (.gz) or Parquet files in $CostDetailsPath. $unsupportedHelp" }
         if ($isFolder) { $files = @(Select-LatestExportRun $files) }
         if ($startBound -or $endBound) {
             $from = if ($startBound) { $periodStart.ToString('yyyy-MM-dd') } else { 'the first day in the files' }
@@ -379,11 +408,25 @@ try {
             Write-Status "[$sub] Requesting cost details report ($start to $end, $Metric)"
             $body = @{ metric = $Metric; timePeriod = @{ start = $start; end = $end } } | ConvertTo-Json
             $path = "/subscriptions/$sub/providers/Microsoft.CostManagement/generateCostDetailsReport?api-version=2023-11-01"
-            try {
-                $r = Invoke-AzRestMethod -Method POST -Path $path -Payload $body
-            } catch {
-                Write-Status "[$sub] ERROR on request: $($_.Exception.Message)"; $failedSubscriptions++; continue
+            $r = $null
+            $requestError = $null
+            $retry = 0
+            while ($true) {
+                try {
+                    $r = Invoke-AzRestMethod -Method POST -Path $path -Payload $body
+                } catch {
+                    $requestError = $_.Exception.Message
+                    break
+                }
+                # A throttled request waits the time that the response asks for and is sent again, so one busy
+                # moment doesn't leave the subscription out of the results.
+                if ($r.StatusCode -ne 429 -or $retry -ge $maxThrottleRetries) { break }
+                $retry++
+                $wait = Get-RetryAfterDelay $r (30 * $retry)
+                Write-Status "[$sub] Throttled (HTTP 429). Waiting $wait seconds before retry $retry of $maxThrottleRetries."
+                Start-Sleep -Seconds $wait
             }
+            if ($requestError) { Write-Status "[$sub] ERROR on request: $requestError"; $failedSubscriptions++; continue }
 
             $result = $null
             if ($r.StatusCode -eq 200) {
@@ -405,13 +448,22 @@ try {
                         Write-Status "[$sub] Report status: request failed, trying again. $($_.Exception.Message)"
                         continue
                     }
+                    if ($p.StatusCode -eq 429) {
+                        # A throttled poll waits and tries again until the timeout, like a transient error.
+                        $wait = Get-RetryAfterDelay $p 20
+                        Write-Status "[$sub] Report status: throttled (HTTP 429). Waiting $wait seconds."
+                        Start-Sleep -Seconds $wait
+                        continue
+                    }
                     if ($p.Content) { $status = ($p.Content | ConvertFrom-Json).status }
                     Write-Status "[$sub] Report status: HTTP $($p.StatusCode) $status"
-                } while ((-not $p -or $p.StatusCode -eq 202 -or $status -in @('InProgress', 'Queued')) -and (Get-Date) -lt $deadline)
+                } while ((-not $p -or $p.StatusCode -in 202, 429 -or $status -in @('InProgress', 'Queued')) -and (Get-Date) -lt $deadline)
                 if (-not $p -or $p.StatusCode -ne 200) { Write-Status "[$sub] ERROR: report not ready. HTTP $($p.StatusCode) $($p.Content)"; $failedSubscriptions++; continue }
                 $result = $p.Content | ConvertFrom-Json
             } elseif ($r.StatusCode -eq 204) {
                 Write-Status "[$sub] No cost data for the period"; continue
+            } elseif ($r.StatusCode -eq 429) {
+                Write-Status "[$sub] ERROR: still throttled (HTTP 429) after $maxThrottleRetries retries. $($r.Content)"; $failedSubscriptions++; continue
             } else {
                 Write-Status "[$sub] ERROR: HTTP $($r.StatusCode) $($r.Content)"; $failedSubscriptions++; continue
             }
