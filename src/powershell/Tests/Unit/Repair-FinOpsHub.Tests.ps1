@@ -54,10 +54,22 @@ InModuleScope 'FinOpsToolkit' {
             }
         }
 
+        It 'Should repair when the column is mid-table, as on hubs first deployed with a development build' {
+            foreach ($version in 'v1_0', 'v1_2')
+            {
+                $index = $released[$version].IndexOf('x_SkuPartNumber:string')
+                $script:schemas[$version] = @($released[$version][0..($index - 1)]) + 'x_SkuOrderName:string' + @($released[$version][$index..($released[$version].Count - 1)])
+            }
+
+            $result = Repair-FinOpsHub -ClusterUri $uri -Confirm:$false
+
+            $result.Status | Should -Be 'Repaired', 'Repaired'
+        }
+
         It 'Should not change anything with -WhatIf' {
             $result = Repair-FinOpsHub -ClusterUri $uri -WhatIf
 
-            $result.Status | Should -Be 'Skipped', 'Skipped'
+            $result.Status | Should -Be 'NeedsRepair', 'NeedsRepair'
             Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }
         }
 
@@ -66,12 +78,13 @@ InModuleScope 'FinOpsToolkit' {
 
             $result = Repair-FinOpsHub -ClusterUri $uri -Confirm:$false
 
-            $result.Status | Should -Be 'NotFound', 'NotFound'
+            $result.Status | Should -Be 'NotNeeded', 'NotNeeded'
             Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }
         }
 
         It 'Should change neither table when <Name>' -ForEach @(
-            @{ Name = 'the column is not last'; Change = { param($s) @('x_SkuOrderName:string') + $s } }
+            @{ Name = 'columns are out of order'; Change = { param($s) @($s[1], $s[0]) + @($s | Select-Object -Skip 2) + 'x_SkuOrderName:string' } }
+            @{ Name = 'the extra column has a different type'; Change = { param($s) $s + 'x_SkuOrderName:int' } }
             @{ Name = 'another column was added'; Change = { param($s) $s + 'x_Custom:string' + 'x_SkuOrderName:string' } }
             @{ Name = 'a column is missing'; Change = { param($s) @($s | Select-Object -Skip 1) + 'x_SkuOrderName:string' } }
             @{ Name = 'a column name has different casing'; Change = { param($s) @('billingAccountId:string') + @($s | Select-Object -Skip 1) + 'x_SkuOrderName:string' } }

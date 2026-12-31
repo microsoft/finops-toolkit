@@ -12,7 +12,7 @@
 
     - **ExtraPriceColumn**: FinOps hubs 16 development builds added the x_SkuOrderName column to the Prices_final_v1_0 and Prices_final_v1_2 tables in the Ingestion database. An upgrade doesn't remove columns, so the extra column makes it fail when it sets the update policy of these tables. Hubs that only ran released versions don't have this issue.
 
-    The command only removes the column when it's the last column of the table and all other columns match the released schema. If a table has any other difference, the command stops without changing either table. Removing the column permanently deletes the values stored in it.
+    The command only removes the column when all other columns match the released schema, in the same order. The extra column can be anywhere in the table. If a table has any other difference, the command stops without changing either table. Removing the column permanently deletes the values stored in it.
 
     Upgrade the hub right after the command removes the column. If the command warns that a price transform function still returns the column, price data processing fails until the upgrade finishes.
 
@@ -155,13 +155,14 @@ function Repair-FinOpsHub
 
         # Column names are case-sensitive in Kusto, so compare case-sensitively
         $hasColumn = [bool]($actual -match "^$($column):")
-        $expected = @($schemas[$version]) + $(if ($hasColumn) { "$($column):string" })
-        $mismatch = ($actual -join ',') -cne ($expected -join ',')
+        # The column is last on upgraded hubs, but mid-table on hubs first deployed with a development build
+        $others = @($actual | Where-Object { $_ -cne "$($column):string" })
+        $mismatch = ($others -join ',') -cne ($schemas[$version] -join ',')
 
         if ($mismatch) { $invalid += $table }
         if ($hasColumn) { $found = $true }
 
-        $status = 'NotFound'
+        $status = 'NotNeeded'
         if ($hasColumn -and -not $mismatch)
         {
             # An update policy that returns a column the table doesn't have fails price ingestion until the upgrade replaces the function. Don't block: a failed upgrade can leave a function unchanged.
@@ -171,7 +172,7 @@ function Repair-FinOpsHub
                 Write-Warning ($script:LocalizedData.Hub_Repair_UpgradeRequired -f "Prices_transform_$version", $column)
             }
 
-            $status = 'Skipped'
+            $status = 'NeedsRepair'
         }
 
         [PSCustomObject]@{
@@ -179,8 +180,8 @@ function Repair-FinOpsHub
             # | Property | Type   | Description                                                                              |
             # | -------- | ------ | ---------------------------------------------------------------------------------------- |
             # | `Issue`  | String | Name of the known issue.                                                                 |
-            # | `Target` | String | Name of the table that was checked.                                                      |
-            # | `Status` | String | `NotFound` if there's nothing to repair, `Skipped` if not repaired, or `Repaired`.      |
+            # | `Target` | String | Item that was checked, such as a table name.                                             |
+            # | `Status` | String | `NotNeeded`, `NeedsRepair` (found, but not changed), or `Repaired`.                      |
             Issue  = 'ExtraPriceColumn'
             Target = $table
             Status = $status
@@ -195,7 +196,7 @@ function Repair-FinOpsHub
 
     foreach ($result in $results)
     {
-        if ($result.Status -eq 'Skipped' -and $PSCmdlet.ShouldProcess("$($result.Target) in the $database database at $ClusterUri", "Permanently remove the $column column"))
+        if ($result.Status -eq 'NeedsRepair' -and $PSCmdlet.ShouldProcess("$($result.Target) in the $database database at $ClusterUri", "Permanently remove the $column column"))
         {
             $body = @{ db = $database; csl = ".drop column $($result.Target).$column" } | ConvertTo-Json
             $null = Invoke-RestMethod @request -Uri "$baseUri/mgmt" -Body $body

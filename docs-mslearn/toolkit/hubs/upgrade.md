@@ -40,9 +40,9 @@ For a list of changes since your release, refer to the [changelog](../changelog.
 
 This section only applies if you deployed a FinOps hubs 16 preview or development build with Data Explorer or Microsoft Fabric. Skip it if you only deployed released versions.
 
-Some 16 development builds added an `x_SkuOrderName` column to the end of the `Prices_final_v1_0` and `Prices_final_v1_2` tables in the **Ingestion** database. Released versions don't include this column, and upgrading doesn't remove it. As a result, the upgrade fails when it sets the update policy of these tables. With Data Explorer, the `Microsoft.FinOpsHubs.Analytics_ADX.IngestionVersioned` deployment fails. With Microsoft Fabric, the ingestion setup script fails.
+Some 16 development builds added an `x_SkuOrderName` column to the `Prices_final_v1_0` and `Prices_final_v1_2` tables in the **Ingestion** database. Released versions don't include this column, and upgrading doesn't remove it. As a result, the upgrade fails when it sets the update policy of these tables. With Data Explorer, the `Microsoft.FinOpsHubs.Analytics_ADX.IngestionVersioned` deployment fails. With Microsoft Fabric, the ingestion setup script fails.
 
-To remove the column with the [Repair-FinOpsHub](../powershell/hubs/repair-finopshub.md) command before you upgrade. If an upgrade already failed, run these steps, then deploy the upgrade again:
+Remove the column with the [Repair-FinOpsHub](../powershell/hubs/repair-finopshub.md) command before you upgrade. If an upgrade already failed, run these steps, then deploy the upgrade again:
 
 1. Install version 16 or later of the FinOps toolkit PowerShell module.
 
@@ -69,7 +69,20 @@ To remove the column with the [Repair-FinOpsHub](../powershell/hubs/repair-finop
    Repair-FinOpsHub -ClusterUri '<eventhouse-query-uri>' -WhatIf
    ```
 
-   A status of `Skipped` means the command found the column and would remove it. A status of `NotFound` means there's nothing to repair.
+   The command returns one row for each check and table:
+
+   ```output
+   Issue            Target            Status
+   -----            ------            ------
+   ExtraPriceColumn Prices_final_v1_0 NeedsRepair
+   ExtraPriceColumn Prices_final_v1_2 NeedsRepair
+   ```
+
+   | Status        | Meaning                                                                 |
+   | ------------- | ----------------------------------------------------------------------- |
+   | `NotNeeded`   | Nothing to repair.                                                      |
+   | `NeedsRepair` | The issue exists, but you used `-WhatIf` or didn't confirm the change.  |
+   | `Repaired`    | The command repaired the issue.                                         |
 
 4. Run the same command without `-WhatIf` and confirm each change. The status changes to `Repaired`.
 5. Upgrade your hub right away, starting with [Step 2](#step-2-update-fabric-eventhouse) for Microsoft Fabric or [Step 3](#step-3-deploy-the-finops-hub-template) for Data Explorer.
