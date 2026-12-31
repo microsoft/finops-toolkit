@@ -134,6 +134,7 @@ _**Breaking change**_
     - Savings and Effective Savings Rate leave out commitment discount purchases, to avoid double counting.
     - A missing list cost now counts as 0, which can show as negative savings.
     - Effective Savings Rate shows blank when list cost is 0.
+    - The **Total savings** page in the Rate optimization report highlights rows in light yellow when contracted cost is over list cost and effective cost is over contracted cost.
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 

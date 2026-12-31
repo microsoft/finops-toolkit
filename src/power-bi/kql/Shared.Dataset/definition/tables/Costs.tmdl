@@ -95,6 +95,11 @@ table Costs
 		formatString: 0.00%;-0.00%;0.00%
 		lineageTag: 72a33a20-17f6-4216-b831-4af6cc0eb052
 
+	/// Light yellow when contracted cost is over list cost and effective cost is over contracted cost.
+	measure x_SavingsPriceAnomalyColor = IF(SUM(Costs[ContractedCost]) - SUM(Costs[ListCost]) > 0.005 && SUM(Costs[EffectiveCost]) - SUM(Costs[ContractedCost]) > 0.005, "#FFF2CC")
+		isHidden
+		lineageTag: b6a8fe21-86e1-4f33-ae12-0e369eb2d5bc
+
 	measure x_CommitmentDiscountMeterCategory =
 			
 			VAR ComputeCondition = AND(SELECTEDVALUE(Costs[ProviderName]) = "Microsoft", SELECTEDVALUE(Costs[CommitmentDiscountCategory]) = "Spend")
