@@ -31,8 +31,8 @@ ConvertFrom-StringData -StringData @'
 
     Hub_Repair_ClusterNotFound = The {0} hub has {1} Azure Data Explorer clusters, but the command needs one. For Microsoft Fabric, use the -ClusterUri parameter.
     Hub_Repair_HubNotFound = Found {0} FinOps hubs that match {1}, but the command needs one. Check the name, resource group, and selected subscription.
-    Hub_Repair_TransformNotUpgraded = The {0} function still returns the {1} column. Upgrade the hub first to replace the function, then run this command again. No tables were changed.
     Hub_Repair_UnexpectedSchema = The {0} table has the {1} column, but the other columns don't match the released schema or {1} isn't the last column. No tables were changed.
+    Hub_Repair_UpgradeRequired = The {0} function still returns the {1} column. If you remove the column, price data processing fails until you upgrade the hub.
 
     HubTemplate_Save_ExpandingZip = Expanding zip '{0}'.
     HubTemplate_Save_FoundAsset = Found asset '{0}'.

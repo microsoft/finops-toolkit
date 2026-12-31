@@ -14,7 +14,7 @@
 
     The command only removes the column when it's the last column of the table and all other columns match the released schema. If a table has any other difference, the command stops without changing either table. Removing the column permanently deletes the values stored in it.
 
-    If the command reports that the price transform still returns the column, upgrade the hub to replace the transform functions, then run the command again. After the command removes the column, upgrade the hub again to finish the deployment.
+    Upgrade the hub right after the command removes the column. If the command warns that a price transform function still returns the column, price data processing fails until the upgrade finishes.
 
     You need admin permissions on the Ingestion database and network access to the cluster or eventhouse.
 
@@ -160,11 +160,11 @@ function Repair-FinOpsHub
                 throw ($script:LocalizedData.Hub_Repair_UnexpectedSchema -f $table, $column)
             }
 
-            # An update policy that returns a column the table doesn't have fails all price ingestion
+            # An update policy that returns a column the table doesn't have fails price ingestion until the upgrade replaces the function. Don't block: a failed upgrade can leave a function unchanged.
             $body = @{ db = $database; csl = "Prices_transform_$version() | getschema | where ColumnName == '$column' | count" } | ConvertTo-Json
             if ((Invoke-RestMethod @request -Uri "$baseUri/query" -Body $body).Tables[0].Rows[0][0] -gt 0)
             {
-                throw ($script:LocalizedData.Hub_Repair_TransformNotUpgraded -f "Prices_transform_$version", $column)
+                Write-Warning ($script:LocalizedData.Hub_Repair_UpgradeRequired -f "Prices_transform_$version", $column)
             }
 
             $status = 'Skipped'

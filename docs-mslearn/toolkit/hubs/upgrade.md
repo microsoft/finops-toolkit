@@ -3,7 +3,7 @@ title: Upgrade your FinOps hubs
 description: Learn how to upgrade your existing FinOps hub instance to the latest version, including necessary steps and considerations.
 author: flanakin
 ms.author: micflan
-ms.date: 12/29/2026
+ms.date: 12/30/2026
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -33,6 +33,49 @@ Before you upgrade, make sure you know what version you're currently running. Yo
 If you're using FinOps hubs older than 0.2, it's simplest to deploy a new instance. The steps in this tutorial don't account for differences leading up to 0.2. To deploy a new instance, see [Create a FinOps hub instance](deploy.md).
 
 For a list of changes since your release, refer to the [changelog](../changelog.md).
+
+<br>
+
+## Upgrade from a 16.0 development build
+
+This section only applies if you deployed a FinOps hubs 16.0 preview or development build with Data Explorer or Microsoft Fabric. Skip it if you only deployed released versions.
+
+Some 16.0 development builds added an `x_SkuOrderName` column to the end of the `Prices_final_v1_0` and `Prices_final_v1_2` tables in the **Ingestion** database. Released versions don't include this column, and upgrading doesn't remove it. As a result, the upgrade fails when it sets the update policy of these tables. With Data Explorer, the `Microsoft.FinOpsHubs.Analytics_ADX.IngestionVersioned` deployment fails. With Microsoft Fabric, the ingestion setup script fails.
+
+To remove the column with the [Repair-FinOpsHub](../powershell/hubs/repair-finopshub.md) command, either before you upgrade or after a failed upgrade:
+
+1. Install version 16 or later of the FinOps toolkit PowerShell module.
+
+   ```powershell
+   Install-Module -Name FinOpsToolkit -MinimumVersion 16.0 -Force
+   ```
+
+2. Sign in and select the subscription of your hub. You need admin permissions on the **Ingestion** database and network access to it.
+
+   ```powershell
+   Connect-AzAccount
+   Set-AzContext -Subscription '<subscription-id>'
+   ```
+
+3. Preview the changes. For Data Explorer, use the name of your hub.
+
+   ```powershell
+   Repair-FinOpsHub -Name '<hub-name>' -ResourceGroupName '<resource-group-name>' -WhatIf
+   ```
+
+   For Microsoft Fabric, use the query URI of your eventhouse.
+
+   ```powershell
+   Repair-FinOpsHub -ClusterUri '<eventhouse-query-uri>' -WhatIf
+   ```
+
+   A status of `Skipped` means the command found the column and would remove it. A status of `NotFound` means there's nothing to repair.
+
+4. Run the same command without `-WhatIf` and confirm each change. The status changes to `Repaired`.
+5. Upgrade your hub right away, starting with [Step 2](#step-2-update-fabric-eventhouse) for Microsoft Fabric or [Step 3](#step-3-deploy-the-finops-hub-template) for Data Explorer.
+
+> [!WARNING]
+> Removing the column permanently deletes its values. If the command warns that a price transform function still returns the column, price data processing fails until the upgrade finishes. Run any price exports that failed in the meantime again.
 
 <br>
 

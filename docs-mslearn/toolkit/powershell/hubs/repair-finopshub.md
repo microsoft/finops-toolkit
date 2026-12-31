@@ -21,7 +21,7 @@ The command repairs the following issue:
 
 The command only removes the column when it's the last column of the table and all other columns match the released schema. If a table has any other difference, the command stops without changing either table. Removing the column permanently deletes the values stored in it.
 
-If the command reports that the price transform still returns the column, upgrade the hub to replace the transform functions, then run the command again. After the command removes the column, upgrade the hub again to finish the deployment.
+Upgrade the hub right after the command removes the column. If the command warns that a price transform function still returns the column, price data processing fails until the upgrade finishes.
 
 You need admin permissions on the Ingestion database and network access to the cluster or eventhouse.
 

@@ -83,11 +83,14 @@ InModuleScope 'FinOpsToolkit' {
             Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }
         }
 
-        It 'Should stop when the price transform still returns the column' {
+        It 'Should warn and still repair when the price transform returns the column' {
             $script:transformColumns = 1
+            Mock -CommandName 'Write-Warning'
 
-            { Repair-FinOpsHub -ClusterUri $uri -Confirm:$false } | Should -Throw '*Upgrade the hub first*'
-            Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }
+            $result = Repair-FinOpsHub -ClusterUri $uri -Confirm:$false
+
+            $result.Status | Should -Be 'Repaired', 'Repaired'
+            Should -Invoke -CommandName 'Write-Warning' -Times 2 -Exactly -ParameterFilter { $Message -like '*until you upgrade the hub*' }
         }
 
         It 'Should request a token for <Audience>' -ForEach @(
