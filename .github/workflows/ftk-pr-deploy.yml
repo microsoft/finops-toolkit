@@ -56,9 +56,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # For 'edited' events, paths filter doesn't apply — verify manually
-          files=$(gh pr diff ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --name-only)
+          # Use the files API; "gh pr diff" fails with HTTP 406 on diffs over 20,000 lines
+          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --jq '.[].filename')
           changed=$(awk '/^src\/templates\// && !/(README\.md|\/docs\/|\/test\/)/ { print; exit }' <<< "$files")
-          if [ -n "$changed" ]; then
+          # The API lists at most 3,000 files; assume templates changed rather than skip a requested deployment
+          if [ -n "$changed" ] || [ "${{ github.event.pull_request.changed_files }}" -gt 3000 ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
