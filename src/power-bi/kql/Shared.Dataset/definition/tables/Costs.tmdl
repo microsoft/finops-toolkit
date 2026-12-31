@@ -91,7 +91,7 @@ table Costs
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
-	measure x_EffectiveSavingsRate = IFERROR(SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[x_TotalSavings]) / SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[ListCost]), "")
+	measure x_EffectiveSavingsRate = DIVIDE(SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[x_TotalSavings]), SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[ListCost]))
 		formatString: 0.00%;-0.00%;0.00%
 		lineageTag: 72a33a20-17f6-4216-b831-4af6cc0eb052
 
@@ -1893,6 +1893,11 @@ table Costs
 				    | as filteredCosts
 					| extend x_ChargeMonth = startofmonth(ChargePeriodStart)
 					| extend x_ReportingDate = " & (if (#"Default Granularity" = "Monthly") then "x_ChargeMonth" else "startofday(ChargePeriodStart)") & "
+					//
+					// Savings. The hub columns are 0 for losses, so calculate them here. Commitment purchases are excluded.
+					| extend x_CommitmentDiscountSavings = iff(x_AmortizationClass == 'Principal', real(0), coalesce(ContractedCost, 0.0) - coalesce(EffectiveCost, 0.0))
+					| extend x_NegotiatedDiscountSavings = iff(x_AmortizationClass == 'Principal', real(0), coalesce(ListCost, 0.0) - coalesce(ContractedCost, 0.0))
+					| extend x_TotalSavings              = iff(x_AmortizationClass == 'Principal', real(0), coalesce(ListCost, 0.0) - coalesce(EffectiveCost, 0.0))
 				    //
 				    // SKU details
 				    | extend x_SkuUsageType = tostring(coalesce(SkuPriceDetails.x_UsageType, x_SkuDetails.UsageType))

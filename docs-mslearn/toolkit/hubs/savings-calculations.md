@@ -3,7 +3,7 @@ title: Understanding savings calculations in FinOps toolkit
 description: Learn how savings values are calculated and displayed in FinOps toolkit reports, including negative savings and missing price scenarios.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 12/31/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -84,6 +84,9 @@ The following table shows how different price scenarios are handled:
 <br>
 
 ## Impact on totals and aggregations
+
+> [!NOTE]
+> Power BI reports subtract costs on each row, excluding commitment discount purchases, so losses reduce savings totals. A row with a missing list price and $80 effective cost counts as -$80.
 
 When you see negative savings in aggregated totals:
 

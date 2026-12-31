@@ -129,7 +129,11 @@ _**Breaking change**_
 - **Fixed**
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
-  - Fixed the storage-based **Costs** query failing to refresh with `Type mismatch (DISP_E_TYPEMISMATCH 0x80020005)` when a row's SKU details don't have a numeric VCPUs or vCores value, or when the commitment term is text. Unreadable values are now empty ([#2297](https://github.com/microsoft/finops-toolkit/issues/2297)).
+  - Fixed Power BI report savings to match the Data Explorer dashboard ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
+    - Negative savings are now shown, so losses reduce savings totals. Before, rows with a loss counted as 0 or were left out.
+    - Savings and Effective Savings Rate leave out commitment discount purchases, to avoid double counting.
+    - A missing list cost now counts as 0, which can show as negative savings.
+    - Effective Savings Rate shows blank when list cost is 0.
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 

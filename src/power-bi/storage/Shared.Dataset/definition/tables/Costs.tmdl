@@ -94,7 +94,7 @@ table Costs
 		formatString: #,0.00
 		lineageTag: 5b5450f4-95c7-4e04-aca7-f19a55b329a7
 
-	measure x_EffectiveSavingsRate = IFERROR(SUMX(FILTER(Costs, Costs[x_AmortizationCategory] <> "Principal"), Costs[x_TotalSavings]) / SUMX(FILTER(Costs, Costs[x_AmortizationCategory] <> "Principal"), Costs[ListCost]), "")
+	measure x_EffectiveSavingsRate = DIVIDE(SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[x_TotalSavings]), SUMX(FILTER(Costs, Costs[x_AmortizationClass] <> "Principal"), Costs[ListCost]))
 		formatString: 0.00%;-0.00%;0.00%
 		lineageTag: 72a33a20-17f6-4216-b831-4af6cc0eb052
 
@@ -1332,6 +1332,14 @@ table Costs
 
 		annotation UnderlyingDateTimeDataType = Date
 
+	column x_AmortizationClass
+		dataType: string
+		lineageTag: 6e358dfc-d533-4f6c-9a93-27e543d69e01
+		summarizeBy: none
+		sourceColumn: x_AmortizationClass
+
+		annotation SummarizationSetBy = Automatic
+
 	column x_AmortizationCategory
 		dataType: string
 		lineageTag: 34bbbc8b-8d6f-4d74-b49e-7e0d221c87fe
@@ -1484,7 +1492,7 @@ table Costs
 					Fixes = Table.TransformColumnTypes(
 						Table.ReplaceValue(Table.ReplaceValue(
 							// Create columns the report needs that older FOCUS versions and non-Microsoft clouds don't have
-							List.Accumulate({"AvailabilityZone", "CapacityReservationId", "CapacityReservationStatus"}, Align12, (tbl, col) => if Table.HasColumns(tbl, {col}) then tbl else Table.AddColumn(tbl, col, each null)),
+							List.Accumulate({"AvailabilityZone", "CapacityReservationId", "CapacityReservationStatus", "x_AmortizationClass"}, Align12, (tbl, col) => if Table.HasColumns(tbl, {col}) then tbl else Table.AddColumn(tbl, col, each null)),
 							// Fix savings plan purchases -- Cost Management fix pending as of Dec 8, 2024
 							each [EffectiveCost], each if [ChargeCategory] = "Purchase" and [CommitmentDiscountId] <> "" and [CommitmentDiscountId] <> null then 0.0 else [EffectiveCost], Replacer.ReplaceValue, {"EffectiveCost"}),
 							// Fix PricingCategory values -- Remove after Oct 1, 2025
@@ -1602,8 +1610,17 @@ table Costs
 							{{"ContractedCost", type number}, {"ContractedUnitPrice", type number}, {"ListCost", type number}, {"ListUnitPrice", type number}}
 						),
 				
+					// Fill in x_AmortizationClass when the data doesn't have it. Savings calculations exclude commitment purchases (Principal).
+					Amortization = Table.ReplaceValue(PopulateMissingPrices,
+						each [x_AmortizationClass],
+						each if _isNotBlank([x_AmortizationClass]) then [x_AmortizationClass]
+							else if [ChargeCategory] = "Purchase" and _isNotBlank([CommitmentDiscountId]) then "Principal"
+							else if [ChargeCategory] = "Usage" and _isNotBlank([CommitmentDiscountId]) then "Amortized Charge"
+							else "",
+						Replacer.ReplaceValue, {"x_AmortizationClass"}),
+
 					Add = Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(
-						PopulateMissingPrices,
+						Amortization,
 						// Parse arrays
 						"x_SkuDetailsDictionary", each if _isBlank([x_SkuDetails]) then [] else try Json.Document([x_SkuDetails]) otherwise []),
 						"x_TagsDictionary",       each if _isBlank([Tags])         then [] else try Json.Document([Tags])         otherwise []),
@@ -1614,15 +1631,14 @@ table Costs
 				// TODO: Remove or make a % -- "x_CommitmentDiscountPercent", each if [ContractedUnitPrice] <> null and [ContractedUnitPrice] > 0 and [x_EffectiveUnitPrice] <> null and [x_EffectiveUnitPrice] > 0 and [ContractedUnitPrice] >= [x_EffectiveUnitPrice] then [ContractedUnitPrice] - [x_EffectiveUnitPrice] else null, type number),
 				// TODO: Remove or make a % -- "x_NegotiatedDiscountPercent", each if [ContractedUnitPrice] <> null and [ContractedUnitPrice] > 0 and [ListUnitPrice]        <> null and [ListUnitPrice]        > 0 and [ListUnitPrice]       >= [ContractedUnitPrice]  then [ListUnitPrice]       - [ContractedUnitPrice]  else null, type number),
 				// TODO: Remove or make a % -- "x_DiscountUnitPriceSavings",   each if [ListUnitPrice]       <> null and [ListUnitPrice]       > 0 and [x_EffectiveUnitPrice] <> null and [x_EffectiveUnitPrice] > 0 and [ListUnitPrice]       > 0 and [ListUnitPrice]       >= [x_EffectiveUnitPrice] then [ListUnitPrice]       - [x_EffectiveUnitPrice] else null, type number),
-						"x_CommitmentDiscountSavings",      each if _isBlank([CommitmentDiscountCategory]) then 0 else if [ContractedCost] <> null and [ContractedCost] > 0 and [EffectiveCost] <> null and [EffectiveCost] > 0 and [ContractedCost] >= [EffectiveCost] then [ContractedCost] - [EffectiveCost] else null, type number),
-						"x_NegotiatedDiscountSavings",      each if [ListCost]            <> null and [ListCost]            > 0 and [ContractedCost]       <> null and [ContractedCost]       > 0 and [ListCost]            >= [ContractedCost]       then [ListCost]            - [ContractedCost] else null, type number),
+						"x_CommitmentDiscountSavings",      each if [x_AmortizationClass] = "Principal" then 0 else ([ContractedCost] ?? 0) - ([EffectiveCost] ?? 0), type number),
+						"x_NegotiatedDiscountSavings",      each if [x_AmortizationClass] = "Principal" then 0 else ([ListCost] ?? 0) - ([ContractedCost] ?? 0), type number),
 						"x_AmortizationCategory",           each if [ChargeCategory] = "Purchase" and _isNotBlank([CommitmentDiscountId]) then "Principal" else if _isNotBlank([CommitmentDiscountId]) then "Amortized Charge" else ""),
 						"x_CommitmentDiscountPercent",      each if [ContractedUnitPrice] = 0 then 0 else ([ContractedUnitPrice] - [x_EffectiveUnitPrice]) / [ContractedUnitPrice]),
 						"x_NegotiatedDiscountPercent",      each if [ListUnitPrice] = 0       then 0 else ([ListUnitPrice] - [ContractedUnitPrice]) / [ListUnitPrice]),
 						"x_TotalDiscountPercent",           each if [ListUnitPrice] = 0       then 0 else ([ListUnitPrice] - [x_EffectiveUnitPrice]) / [ListUnitPrice]),
 						"x_TotalSavings",
-							each if [ListCost]            <> null and [ListCost]            > 0 and [EffectiveCost]        <> null and [EffectiveCost]        > 0 and [ListCost]       >= [EffectiveCost] then [ListCost]       - [EffectiveCost]  
-							else if [ContractedCost]      <> null and [ContractedCost]      > 0 and [EffectiveCost]        <> null and [EffectiveCost]        > 0 and [ContractedCost] >= [EffectiveCost] then [ContractedCost] - [EffectiveCost] else null, type number),
+							each if [x_AmortizationClass] = "Principal" then 0 else ([ListCost] ?? 0) - ([EffectiveCost] ?? 0), type number),
 						// Month column
 						"x_ChargeMonth", each DateTime.Date(Date.StartOfMonth([ChargePeriodStart])), type date),
 						"x_ReportingDate", each if #"Default Granularity" = "Monthly" then [x_ChargeMonth] else DateTime.Date([ChargePeriodStart]), type date),
