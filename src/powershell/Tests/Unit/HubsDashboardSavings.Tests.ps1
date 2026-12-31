@@ -2,13 +2,13 @@
 # Licensed under the MIT License.
 
 <#
-    Regression coverage for Data Explorer dashboard savings formulas (#2093 / PR #2248):
+    Regression coverage for Data Explorer dashboard savings formulas (#2093):
 
-    1. Savings are never computed by subtracting raw aggregates (sum(ListCost) - sum(EffectiveCost)); tiles use the
-       row-level clamped x_*Savings columns so every displayed operand and result share one basis.
-    2. Commitment purchases are excluded via x_AmortizationClass != 'Principal'; the older
-       ChargeCategory == 'Usage' or isempty(CommitmentDiscountId) variant is gone.
-    3. Every Effective Savings Rate guards against a zero List cost (blank instead of NaN).
+    1. Savings are netted from cost totals (List - Contracted, Contracted - Effective, List - Effective) so losses,
+       like unused commitments, count. The row-level x_*Savings columns are floored at 0 and are not used.
+    2. List and Contracted cost come from the data, never from Effective cost plus savings.
+    3. Commitment purchases are excluded from savings, including the Effective cost used in the subtraction.
+    4. Every Effective Savings Rate guards against a zero List cost (blank instead of NaN).
 #>
 
 Describe 'HubsDashboardSavings' {
@@ -17,8 +17,8 @@ Describe 'HubsDashboardSavings' {
         $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $dashboard = Get-Content (Join-Path $repoRoot 'src/templates/finops-hub/dashboard.json') -Raw | ConvertFrom-Json
         $queries = @($dashboard.queries | ForEach-Object { @{ Id = $_.id.Substring(0, 8); Text = [string]$_.text } })
-        # 3886b5cd pivots Effective cost only; its savings columns are never displayed.
-        $savingsQueries = @($queries | Where-Object { $_.Id -ne '3886b5cd' -and $_.Text -match '(?i)sum(if)?\(\s*x_(Negotiated|Commitment|Total)\w*Savings' })
+        # 3886b5cd and 90502e9a pivot Effective cost only; their savings are never displayed.
+        $savingsQueries = @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*\w*EffectiveCost|ListCost\s*-\s*ContractedCost' })
     }
 
     BeforeAll {
@@ -27,18 +27,17 @@ Describe 'HubsDashboardSavings' {
         $queries = @($dashboard.queries | ForEach-Object { @{ Id = $_.id.Substring(0, 8); Text = [string]$_.text } })
     }
 
-    It 'Excludes commitment purchases from all Summary page savings queries' {
-        $summaryQueries = @($queries | Where-Object { $_.Text -match "(?i)sumif\(\s*x_(Negotiated|Commitment)DiscountSavings\s*,\s*x_AmortizationClass\s*!=\s*'Principal'\s*\)" })
-        $summaryQueries.Count | Should -BeGreaterOrEqual 9
+    It 'Finds the savings queries' {
+        @($queries | Where-Object { $_.Text -match '(?i)(List|Contracted)Cost\s*-\s*\w*(Effective|Contracted)Cost' }).Count | Should -BeGreaterOrEqual 18
     }
 
     Context 'Query <Id>' -ForEach $queries {
-        It 'Does not subtract raw aggregates to compute savings' {
-            $Text | Should -Not -Match '(?i)sum\(\s*(List|Contracted)Cost\s*\)\s*-\s*sum\('
+        It 'Does not use the floored savings columns' {
+            $Text | Should -Not -Match '(?i)x_(Negotiated|Commitment|Total)\w*Savings'
         }
 
-        It 'Does not use the legacy commitment purchase filter' {
-            $Text | Should -Not -Match "(?i)ChargeCategory\s*==\s*'Usage'\s+or\s+isempty\(CommitmentDiscountId\)"
+        It 'Does not derive List or Contracted cost from other costs' {
+            $Text | Should -Not -Match '(?i)(List|Contracted)Cost\s*=\s*(round\()?\s*(Effective|Contracted)Cost\s*\+'
         }
     }
 
@@ -47,8 +46,14 @@ Describe 'HubsDashboardSavings' {
             $Text | Should -Match "(?i)x_AmortizationClass\s*!=\s*'Principal'|ChargeCategory\s*==\s*'Usage'"
         }
 
+        It 'Uses the same rows for Effective cost when List and Contracted cost are filtered' {
+            if ($Text -match '(?i)sumif\(\s*(List|Contracted)Cost\s*,') {
+                ($Text -replace '(?m)^\s*//.*$', '') | Should -Not -Match '(?i)(List|Contracted)Cost\s*-\s*EffectiveCost'
+            }
+        }
+
         It 'Guards the savings rate against zero list cost' {
-            if ($Text -match '(?i)EffectiveSavingsRate\s*=') {
+            if ($Text -match '(?i)\b(EffectiveSavingsRate|ESR)\s*=') {
                 $Text | Should -Match '(?i)ListCost\s*==\s*0'
             }
         }
