@@ -8,9 +8,9 @@
        like unused commitments, reduce the total. The per-row x_*Savings columns are 0 when a row has a loss, so adding
        them up hides losses and overstates savings.
     2. List and Contracted cost come from the data, never from Effective cost plus savings.
-    3. Savings leave out commitment purchases, including from the Effective cost that is subtracted. The two commitment
-       discount usage tables only read usage rows of commitment discounts, so they have no purchases to leave out.
+    3. Every savings calculation leaves out commitment purchases, including from the Effective cost that is subtracted.
     4. Every Effective Savings Rate is blank when List cost is 0.
+    5. Savings are not shown in pie charts, which cannot show losses.
 #>
 
 Describe 'HubsDashboardSavings' {
@@ -19,8 +19,8 @@ Describe 'HubsDashboardSavings' {
         $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $dashboard = Get-Content (Join-Path $repoRoot 'src/templates/finops-hub/dashboard.json') -Raw | ConvertFrom-Json
         $queries = @($dashboard.queries | ForEach-Object { @{ Id = $_.id.Substring(0, 8); Text = [string]$_.text } })
-        # Not shown as savings: 3886b5cd and 90502e9a only show Effective cost; 56fd8707 compares costs to find bad data.
-        $savingsQueries = @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a', '56fd8707' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' })
+        # Not shown as savings: 56fd8707 compares costs to find bad data.
+        $savingsQueries = @($queries | Where-Object { $_.Id -notin '56fd8707' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' })
     }
 
     BeforeAll {
@@ -30,11 +30,15 @@ Describe 'HubsDashboardSavings' {
     }
 
     It 'Finds all savings queries to check' {
-        @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a', '56fd8707' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' }).Count | Should -BeGreaterOrEqual 18
+        @($queries | Where-Object { $_.Id -notin '56fd8707' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' }).Count | Should -BeGreaterOrEqual 18
     }
 
-    It 'Finds the savings queries' {
-        @($queries | Where-Object { $_.Text -match '(?i)(List|Contracted)Cost\s*-\s*\w*(Effective|Contracted)Cost' }).Count | Should -BeGreaterOrEqual 18
+    It 'Does not show savings in pie charts' {
+        $piesWithSavings = @($dashboard.tiles | Where-Object { $_.visualType -eq 'pie' } | Where-Object {
+                $queryId = $_.queryRef.queryId
+                ($dashboard.queries | Where-Object { $_.id -eq $queryId }).text -match '(?i)\bSavings\b'
+            })
+        $piesWithSavings.title | Should -BeNullOrEmpty
     }
 
     Context 'Query <Id>' -ForEach $queries {
@@ -50,15 +54,7 @@ Describe 'HubsDashboardSavings' {
     Context 'Savings query <Id>' -ForEach $savingsQueries {
         It 'Leaves out commitment purchases' {
             $code = $Text -replace '(?m)^\s*//.*$', ''
-            if ($Id -in 'd7f31381', '13cad52d')
-            {
-                # Both filters must be together, so a 'Usage' filter elsewhere in a query does not count
-                $code | Should -Match "(?i)\|\s*where\s+ChargeCategory\s*==\s*'Usage'\s*\|\s*where\s+isnotempty\(CommitmentDiscountId\)"
-            }
-            else
-            {
-                $code | Should -Match "(?i)x_AmortizationClass\s*!=\s*'Principal'"
-            }
+            $code | Should -Match "(?i)x_AmortizationClass\s*!=\s*'Principal'"
         }
 
         It 'Subtracts Effective cost from the same rows as List and Contracted cost' {

@@ -76,7 +76,10 @@ _Released November 2026_
   - Documented Microsoft Fabric on-demand billing (preview) with F0 and hybrid capacities for FinOps hubs, including cost considerations, prerequisites, Power BI licensing for viewers, and a warning that the InternalServiceError workaround is billed around the clock on on-demand capacities ([#2451](https://github.com/microsoft/finops-toolkit/issues/2451)).
   - Updated the FinOps hub cost estimate to ~$330/mo for a default Data Explorer hub (was $120/mo) in the deployment UI and docs, based on measured costs that include the managed VM, load balancer, storage, and public IP. Updated the Data Explorer SKU price estimates in the deployment UI dropdown to current Azure retail pricing ([#2229](https://github.com/microsoft/finops-toolkit/issues/2229)).
 - **Fixed**
-  - Fixed the Data Explorer dashboard to leave commitment discount purchases out of savings the same way on every savings tile and table, to avoid double counting. Effective Savings Rate now shows blank instead of NaN when list cost is 0 ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
+  - Fixed Data Explorer dashboard savings ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
+    - Savings calculations leave out commitment discount purchases, to avoid double counting.
+    - The two total savings pie charts are now bar charts, so negative savings show.
+    - Effective Savings Rate shows blank instead of NaN when list cost is 0.
   - Fixed the `numberstring()` Data Explorer function returning an unabbreviated raw number for negative values. Negative numbers now abbreviate like positive ones (for example, -83.4M).
   - Fixed FinOps hub triggers in New Zealand North running on UTC. The region now maps to New Zealand Standard Time ([#2442](https://github.com/microsoft/finops-toolkit/issues/2442)).
   - Fixed the FinOps hub `scopesToMonitor` parameter to require an array of scope ID strings, so passing `settings.json` scope objects fails early with a clear validation error instead of a template `join` error ([#2443](https://github.com/microsoft/finops-toolkit/issues/2443)).

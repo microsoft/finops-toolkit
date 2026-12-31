@@ -1612,27 +1612,46 @@
     {
       "id": "8f92a18b-9000-48f8-952a-5f21c535105c",
       "title": "Total savings (last n months)",
-      "visualType": "pie",
+      "visualType": "bar",
       "pageId": "306fef9a-c760-4559-a326-7c25d196b616",
       "layout": { "x": 15, "y": 17, "width": 7, "height": 10 },
       "queryRef": { "kind": "query", "queryId": "93f0eb9f-fa4d-4c54-96c2-8c1d3387d13a" },
       "visualOptions": {
-        "hideLegend": false,
+        "multipleYAxes": {
+          "base": {
+            "id": "-1",
+            "label": "",
+            "columns": [],
+            "yAxisMaximumValue": null,
+            "yAxisMinimumValue": null,
+            "yAxisScale": "linear",
+            "horizontalLines": []
+          },
+          "additional": [],
+          "showMultiplePanels": false
+        },
+        "hideLegend": true,
         "legendLocation": "bottom",
+        "xColumnTitle": "",
         "xColumn": "Type",
-        "yColumns": null,
+        "yColumns": [
+          "Savings"
+        ],
         "seriesColumns": null,
+        "xAxisScale": "linear",
+        "verticalLine": "",
         "crossFilterDisabled": false,
         "drillthroughDisabled": false,
-        "labelDisabled": false,
-        "pie__label": ["name", "percentage"],
-        "tooltipDisabled": false,
-        "pie__tooltip": ["name", "percentage", "value"],
-        "pie__orderBy": "size",
-        "pie__kind": "pie",
-        "pie__topNSlices": null,
         "crossFilter": [],
-        "drillthrough": []
+        "drillthrough": [],
+        "selectedDataOnLoad": {
+          "all": true,
+          "limit": 10
+        },
+        "dataPointsTooltip": {
+          "all": false,
+          "limit": 1
+        }
       }
     },
     {
@@ -1667,27 +1686,46 @@
     {
       "id": "088944a4-6cc6-4320-a8eb-82d35ee5b5d6",
       "title": "Total savings (last n days)",
-      "visualType": "pie",
+      "visualType": "bar",
       "pageId": "306fef9a-c760-4559-a326-7c25d196b616",
       "layout": { "x": 15, "y": 53, "width": 7, "height": 10 },
       "queryRef": { "kind": "query", "queryId": "9a9ee4b0-a37d-475f-bf1d-f51573243491" },
       "visualOptions": {
-        "hideLegend": false,
+        "multipleYAxes": {
+          "base": {
+            "id": "-1",
+            "label": "",
+            "columns": [],
+            "yAxisMaximumValue": null,
+            "yAxisMinimumValue": null,
+            "yAxisScale": "linear",
+            "horizontalLines": []
+          },
+          "additional": [],
+          "showMultiplePanels": false
+        },
+        "hideLegend": true,
         "legendLocation": "bottom",
+        "xColumnTitle": "",
         "xColumn": "Type",
-        "yColumns": null,
+        "yColumns": [
+          "Savings"
+        ],
         "seriesColumns": null,
+        "xAxisScale": "linear",
+        "verticalLine": "",
         "crossFilterDisabled": false,
         "drillthroughDisabled": false,
-        "labelDisabled": false,
-        "pie__label": ["name", "percentage"],
-        "tooltipDisabled": false,
-        "pie__tooltip": ["name", "percentage", "value"],
-        "pie__orderBy": "size",
-        "pie__kind": "pie",
-        "pie__topNSlices": null,
         "crossFilter": [],
-        "drillthrough": []
+        "drillthrough": [],
+        "selectedDataOnLoad": {
+          "all": true,
+          "limit": 10
+        },
+        "dataPointsTooltip": {
+          "all": false,
+          "limit": 1
+        }
       }
     },
     {
@@ -2897,7 +2935,7 @@
     },
     {
       "dataSource": { "kind": "inline", "dataSourceId": "23540be2-ffc9-4b61-8c4c-05e493e682a6" },
-      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        ContractedCost = sum(ContractedCost),\n        ListCost       = sum(ListCost),\n        SubAccountName = take_any(SubAccountName)\n        by\n        ChargePeriodStart = startofmonth(ChargePeriodStart),\n        SubAccountId\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            ContractedCost = sum(ContractedCost),\n            ListCost       = sum(ListCost),\n            SubAccountName = take_any(SubAccountName)\n            by\n            SubAccountId\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ContractedCost            = todouble(round(ContractedCost, 2))\n    | extend ListCost                  = todouble(round(ListCost, 2))\n    | extend CommitmentDiscountSavings = todouble(round(ContractedCost - EffectiveCost, 2))\n    | extend NegotiatedDiscountSavings = todouble(round(ListCost - ContractedCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n);\ndata | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName)\n| order by Total desc",
+      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        SubAccountName = take_any(SubAccountName)\n        by\n        ChargePeriodStart = startofmonth(ChargePeriodStart),\n        SubAccountId\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            SubAccountName = take_any(SubAccountName)\n            by\n            SubAccountId\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n);\ndata | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName)\n| order by Total desc",
       "id": "3886b5cd-34a8-42d7-9e16-33ea4d236953",
       "usedVariables": ["CostsByMonth"]
     },
@@ -2933,7 +2971,7 @@
     },
     {
       "dataSource": { "kind": "inline", "dataSourceId": "23540be2-ffc9-4b61-8c4c-05e493e682a6" },
-      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        ContractedCost = sum(ContractedCost),\n        ListCost       = sum(ListCost),\n        SubAccountName = take_any(SubAccountName)\n        by\n        ChargePeriodStart,\n        SubAccountId\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            ContractedCost = sum(ContractedCost),\n            ListCost       = sum(ListCost),\n            SubAccountName = take_any(SubAccountName)\n            by\n            SubAccountId\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ContractedCost            = todouble(round(ContractedCost, 2))\n    | extend ListCost                  = todouble(round(ListCost, 2))\n    | extend CommitmentDiscountSavings = todouble(round(ContractedCost - EffectiveCost, 2))\n    | extend NegotiatedDiscountSavings = todouble(round(ListCost - ContractedCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n);\ndata | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName)\n| order by Total desc",
+      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        SubAccountName = take_any(SubAccountName)\n        by\n        ChargePeriodStart,\n        SubAccountId\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            SubAccountName = take_any(SubAccountName)\n            by\n            SubAccountId\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n);\ndata | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName)\n| order by Total desc",
       "id": "90502e9a-2d0d-4ae4-8d9d-cc21f9b72d5d",
       "usedVariables": ["CostsByMonth"]
     },
@@ -3077,7 +3115,7 @@
     },
     {
       "dataSource": { "kind": "inline", "dataSourceId": "23540be2-ffc9-4b61-8c4c-05e493e682a6" },
-      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nCostsByDay\n| where ChargeCategory == 'Usage'\n| where isnotempty(CommitmentDiscountId)\n//\n| extend x_CommitmentDiscountUtilizationPotential = case(\n    ProviderName == 'Microsoft', EffectiveCost,\n    CommitmentDiscountCategory == 'Usage', ConsumedQuantity,\n    CommitmentDiscountCategory == 'Spend', EffectiveCost,\n    real(0)\n)\n| extend x_CommitmentDiscountUtilizationAmount = iff(CommitmentDiscountStatus == 'Used', x_CommitmentDiscountUtilizationPotential, real(0))\n//\n| summarize\n    CommitmentDiscountName = take_any(CommitmentDiscountName),\n    CommitmentDiscountType = take_any(CommitmentDiscountType),\n    x_SkuTerm = take_any(x_SkuTerm),\n    ListCost = sum(ListCost),\n    ContractedCost = sum(ContractedCost),\n    EffectiveCost = sum(EffectiveCost),\n    x_CommitmentDiscountUtilizationAmount    = sum(x_CommitmentDiscountUtilizationAmount),\n    x_CommitmentDiscountUtilizationPotential = sum(x_CommitmentDiscountUtilizationPotential)\n    by\n    CommitmentDiscountId\n| order by EffectiveCost desc\n| project\n    CommitmentDiscountName,\n    CommitmentDiscountType,\n    Term = case(isempty(x_SkuTerm) or x_SkuTerm <= 0, '', x_SkuTerm < 12, strcat(x_SkuTerm, ' month', iff(x_SkuTerm != 1, 's', '')), strcat(x_SkuTerm / 12, ' year', iff(x_SkuTerm != 12, 's', ''))),\n    Utilization = round(x_CommitmentDiscountUtilizationAmount / x_CommitmentDiscountUtilizationPotential * 100, 1),\n    Cost = round(EffectiveCost, 2),\n    Savings = round(ListCost - EffectiveCost, 2)\n",
+      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nCostsByDay\n| where ChargeCategory == 'Usage'\n| where isnotempty(CommitmentDiscountId)\n| where x_AmortizationClass != 'Principal'\n//\n| extend x_CommitmentDiscountUtilizationPotential = case(\n    ProviderName == 'Microsoft', EffectiveCost,\n    CommitmentDiscountCategory == 'Usage', ConsumedQuantity,\n    CommitmentDiscountCategory == 'Spend', EffectiveCost,\n    real(0)\n)\n| extend x_CommitmentDiscountUtilizationAmount = iff(CommitmentDiscountStatus == 'Used', x_CommitmentDiscountUtilizationPotential, real(0))\n//\n| summarize\n    CommitmentDiscountName = take_any(CommitmentDiscountName),\n    CommitmentDiscountType = take_any(CommitmentDiscountType),\n    x_SkuTerm = take_any(x_SkuTerm),\n    ListCost = sum(ListCost),\n    ContractedCost = sum(ContractedCost),\n    EffectiveCost = sum(EffectiveCost),\n    x_CommitmentDiscountUtilizationAmount    = sum(x_CommitmentDiscountUtilizationAmount),\n    x_CommitmentDiscountUtilizationPotential = sum(x_CommitmentDiscountUtilizationPotential)\n    by\n    CommitmentDiscountId\n| order by EffectiveCost desc\n| project\n    CommitmentDiscountName,\n    CommitmentDiscountType,\n    Term = case(isempty(x_SkuTerm) or x_SkuTerm <= 0, '', x_SkuTerm < 12, strcat(x_SkuTerm, ' month', iff(x_SkuTerm != 1, 's', '')), strcat(x_SkuTerm / 12, ' year', iff(x_SkuTerm != 12, 's', ''))),\n    Utilization = round(x_CommitmentDiscountUtilizationAmount / x_CommitmentDiscountUtilizationPotential * 100, 1),\n    Cost = round(EffectiveCost, 2),\n    Savings = round(ListCost - EffectiveCost, 2)\n",
       "id": "d7f31381-ba44-46a1-ad3e-dc6b8826706d",
       "usedVariables": ["CostsByDay"]
     },
@@ -3143,7 +3181,7 @@
     },
     {
       "dataSource": { "kind": "inline", "dataSourceId": "23540be2-ffc9-4b61-8c4c-05e493e682a6" },
-      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | where ChargeCategory == 'Usage'\n    | where isnotempty(CommitmentDiscountId)\n    | where EffectiveCost != 0\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        ContractedCost = sum(ContractedCost),\n        ListCost       = sum(ListCost),\n        SubAccountName = take_anyif(SubAccountName, isnotempty(SubAccountId)),\n        CommitmentDiscountName = take_any(CommitmentDiscountName),\n        CommitmentDiscountType = take_any(CommitmentDiscountType)\n        by\n        ChargePeriodStart,\n        SubAccountId,\n        CommitmentDiscountId,\n        CommitmentDiscountStatus\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            ContractedCost = sum(ContractedCost),\n            ListCost       = sum(ListCost),\n            SubAccountName = take_anyif(SubAccountName, isnotempty(SubAccountId)),\n            CommitmentDiscountName = take_any(CommitmentDiscountName),\n            CommitmentDiscountType = take_any(CommitmentDiscountType)\n            by\n            SubAccountId,\n            CommitmentDiscountId,\n            CommitmentDiscountStatus\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ContractedCost            = todouble(round(ContractedCost, 2))\n    | extend ListCost                  = todouble(round(ListCost, 2))\n    | extend CommitmentDiscountSavings = todouble(round(ContractedCost - EffectiveCost, 2))\n    | extend NegotiatedDiscountSavings = todouble(round(ListCost - ContractedCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n    | extend SubAccountName = iff(isempty(SubAccountName) and CommitmentDiscountStatus == 'Unused', '(Unused)', SubAccountName)\n);\npercent((\n    data | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName, CommitmentDiscountName, CommitmentDiscountType)\n    | extend Count = tolong(Total * 1000)\n))\n| project-away Count\n| order by SubAccountName asc, Total desc",
+      "text": "let monthname = dynamic(['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);\nlet data = (\n    CostsByMonth\n    | where ChargeCategory == 'Usage'\n    | where isnotempty(CommitmentDiscountId)\n    | where x_AmortizationClass != 'Principal'\n    | where EffectiveCost != 0\n    | summarize \n        BilledCost     = sum(BilledCost),\n        EffectiveCost  = sum(EffectiveCost),\n        ContractedCost = sum(ContractedCost),\n        ListCost       = sum(ListCost),\n        SubAccountName = take_anyif(SubAccountName, isnotempty(SubAccountId)),\n        CommitmentDiscountName = take_any(CommitmentDiscountName),\n        CommitmentDiscountType = take_any(CommitmentDiscountType)\n        by\n        ChargePeriodStart,\n        SubAccountId,\n        CommitmentDiscountId,\n        CommitmentDiscountStatus\n    | as per\n    | union (\n        per\n        | summarize \n            BilledCost     = sum(BilledCost),\n            EffectiveCost  = sum(EffectiveCost),\n            ContractedCost = sum(ContractedCost),\n            ListCost       = sum(ListCost),\n            SubAccountName = take_anyif(SubAccountName, isnotempty(SubAccountId)),\n            CommitmentDiscountName = take_any(CommitmentDiscountName),\n            CommitmentDiscountType = take_any(CommitmentDiscountType)\n            by\n            SubAccountId,\n            CommitmentDiscountId,\n            CommitmentDiscountStatus\n    )\n    | order by ChargePeriodStart asc\n    | extend BilledCost                = todouble(round(BilledCost, 2))\n    | extend EffectiveCost             = todouble(round(EffectiveCost, 2))\n    | extend ContractedCost            = todouble(round(ContractedCost, 2))\n    | extend ListCost                  = todouble(round(ListCost, 2))\n    | extend CommitmentDiscountSavings = todouble(round(ContractedCost - EffectiveCost, 2))\n    | extend NegotiatedDiscountSavings = todouble(round(ListCost - ContractedCost, 2))\n    | extend ChargePeriod = iff(isempty(ChargePeriodStart), strcat('Total'), strcat(format_datetime(ChargePeriodStart, 'yyyy-MM - '), monthname[monthofyear(ChargePeriodStart)]))\n    | extend SubAccountName = iff(isempty(SubAccountName) and CommitmentDiscountStatus == 'Unused', '(Unused)', SubAccountName)\n);\npercent((\n    data | evaluate pivot(ChargePeriod, sum(EffectiveCost), SubAccountName, CommitmentDiscountName, CommitmentDiscountType)\n    | extend Count = tolong(Total * 1000)\n))\n| project-away Count\n| order by SubAccountName asc, Total desc",
       "id": "13cad52d-91e7-4ab4-aad5-4aae21c1019a",
       "usedVariables": ["CostsByMonth"]
     },
