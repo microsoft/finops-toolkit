@@ -3,7 +3,7 @@ title: Repair-FinOpsHub command
 description: Repair known issues in a FinOps hub that an upgrade can't fix using the Repair-FinOpsHub command in the FinOpsToolkit module.
 author: flanakin
 ms.author: micflan
-ms.date: 12/30/2026
+ms.date: 12/31/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
