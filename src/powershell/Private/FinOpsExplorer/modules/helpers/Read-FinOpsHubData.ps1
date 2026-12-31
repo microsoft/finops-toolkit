@@ -20,8 +20,9 @@ param()
 # Prefers parquet from the ingestion container (normalized FOCUS);
 # falls back to CSV from msexports if ingestion is empty.
 # Parquet.Net + all transitive deps are restored with whichever NuGet client the
-# host supports (nuget.exe on Windows, the dotnet SDK on Linux), honouring the
-# machine's configured feeds. Parquet setup is unavailable on macOS.
+# host supports (nuget.exe on Windows, the dotnet SDK on Linux and macOS),
+# honouring the machine's configured feeds. Every archive must match its pinned
+# SHA-512; Windows and Linux also verify package signatures.
 #
 # 1. Checks ingestion container for parquet (preferred)
 # 2. Falls back to msexports CSV if no parquet found
@@ -241,7 +242,11 @@ function Get-VerifiedParquetPackage {
     param([Parameter(Mandatory)][string]$PackageDir)
 
     $expected = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
-    foreach ($package in Get-FinOpsParquetPackageLock) { $expected[$package.Sha512] = $package }
+    foreach ($package in Get-FinOpsParquetPackageLock) {
+        # On macOS the pin is the only authenticity check, so never skip a package without one.
+        if ([string]::IsNullOrWhiteSpace($package.Sha512)) { throw "The Parquet package lock has no SHA-512 hash for $($package.Id) $($package.Version)." }
+        $expected[$package.Sha512] = $package
+    }
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $verified = [Collections.Generic.List[object]]::new()
     foreach ($package in Get-ChildItem -LiteralPath $PackageDir -Filter '*.nupkg' -Recurse -File -ErrorAction Stop) {
@@ -249,21 +254,27 @@ function Get-VerifiedParquetPackage {
         $algorithm = [Security.Cryptography.SHA512]::Create()
         try { $hash = [Convert]::ToBase64String($algorithm.ComputeHash($stream)) }
         finally { $algorithm.Dispose(); $stream.Dispose() }
-        if (-not $expected.ContainsKey($hash) -or -not $seen.Add($hash)) { throw 'The Parquet cache contains an unexpected or duplicate package archive.' }
+        if (-not $expected.ContainsKey($hash) -or -not $seen.Add($hash)) {
+            throw "The Parquet cache contains an unexpected or duplicate package archive: $($package.Name) does not match a pinned SHA-512 hash. A private feed that re-signs or repackages NuGet packages changes their hashes; restore them unmodified from nuget.org."
+        }
         $verified.Add([pscustomobject]@{ Path = $package.FullName; Id = $expected[$hash].Id; Version = $expected[$hash].Version })
     }
     if ($verified.Count -ne $expected.Count) { throw 'The Parquet cache is missing pinned package archives.' }
     return $verified.ToArray()
 }
 
-# Validates package signatures with the configured NuGet client.
+# Validates package hashes, then signatures with the configured NuGet client.
 # TLS alone only proves who we talked to, not that the payload is authentic.
+# .NET doesn't support signature verification on macOS, so the pinned SHA-512
+# hashes are the authenticity check there.
+# https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos
 function Assert-NuGetPackageSignature {
     param(
         [Parameter(Mandatory)][object]$Client,
         [Parameter(Mandatory)][string]$PackageDir
     )
     $nupkgs = @(Get-VerifiedParquetPackage -PackageDir $PackageDir)
+    if ($IsMacOS) { return }
     foreach ($pkg in $nupkgs) {
         $output = if ($Client.Kind -eq 'dotnet') {
             & $Client.Path nuget verify $pkg.Path --all 2>&1
@@ -294,6 +305,7 @@ function Get-FinOpsNativeRid {
 # Picks a package client that reads the machine's NuGet configuration, so a
 # corporate feed proxy, mirror or credential provider keeps working. nuget.exe
 # is a Windows binary, so on macOS and Linux it is neither downloaded nor run.
+# Both use the dotnet SDK.
 function Resolve-NuGetClient {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$CachePath)
@@ -301,9 +313,6 @@ function Resolve-NuGetClient {
     $isWin = if ($null -ne $IsWindows) { $IsWindows } else { $true }
 
     if (-not $isWin) {
-        if ($IsMacOS) {
-            return [PSCustomObject]@{ Kind = $null; Path = $null; Reason = 'NuGet signed-package verification is not supported on macOS; use a configured Kusto endpoint or available CSV exports' }
-        }
         $dotnet = Get-Command dotnet -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
         if (-not $dotnet) {
             return [PSCustomObject]@{ Kind = $null; Path = $null; Reason = 'the .NET SDK is not installed (dotnet is not on PATH)' }
@@ -366,7 +375,8 @@ function Invoke-NuGetRestore {
     New-Item -ItemType Directory -Path $projDir -Force | Out-Null
     $document = [Xml.XmlDocument]::new()
     if ($Client.Kind -eq 'dotnet') {
-        $document.LoadXml('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup /></Project>')
+        # An SDK newer than 8.0 would otherwise download the .NET 8 targeting pack, which isn't a pinned package.
+        $document.LoadXml('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences></PropertyGroup><ItemGroup /></Project>')
         foreach ($package in $packages) {
             $reference = $document.CreateElement('PackageReference')
             $reference.SetAttribute('Include', $package.Id)
@@ -491,7 +501,7 @@ function Install-ParquetReader {
                 return $false
             }
             if (-not $cachedClient.Kind) {
-                $script:FinOpsParquetUnavailableReason = "A package signature verifier is required before loading the cached reader. $($cachedClient.Reason)"
+                $script:FinOpsParquetUnavailableReason = "A package client is required to verify the cached reader before loading it. $($cachedClient.Reason)"
                 Write-Warning $script:FinOpsParquetUnavailableReason
                 return $false
             }

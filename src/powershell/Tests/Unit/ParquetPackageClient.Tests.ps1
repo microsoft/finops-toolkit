@@ -197,6 +197,7 @@ function Get-FixtureStat {
                 else { ($entries | Where-Object id -EQ $package.Id).version | Should -Be $package.Version }
             }
             ($locked | Where-Object Id -EQ 'Snappier').Version | Should -Be '1.3.1'
+            if ($ClientKind -eq 'dotnet') { $document.Project.PropertyGroup.DisableImplicitFrameworkReferences | Should -Be 'true' }
         }
     }
 
@@ -440,10 +441,41 @@ function Get-FixtureStat {
         }
     }
 
+    Context 'Pinned hash verification' {
+
+        It '<Case>' -Tag 'PackagePlatform' -ForEach @(
+            @{ Case = 'Accepts pinned archives on macOS without running the client'; FixtureMacOS = $true; Pin = 'match'; ExpectedError = $null }
+            @{ Case = 'Rejects a mismatched archive on macOS'; FixtureMacOS = $true; Pin = 'mismatch'; ExpectedError = '*does not match a pinned SHA-512 hash*re-signs*' }
+            @{ Case = 'Rejects a package without a pinned hash on macOS'; FixtureMacOS = $true; Pin = 'missing'; ExpectedError = '*no SHA-512 hash for Fixture 1.0.0*' }
+            @{ Case = 'Still verifies signatures on other platforms'; FixtureMacOS = $false; Pin = 'match'; ExpectedError = '*signature verification failed*' }
+        ) {
+            InModuleScope FinOpsExplorer -Parameters @{ Root = (Join-Path $TestDrive "pin-$Pin-$FixtureMacOS"); FixtureMacOS = $FixtureMacOS; Pin = $Pin; ExpectedError = $ExpectedError } {
+                param($Root, $FixtureMacOS, $Pin, $ExpectedError)
+                [void](New-Item -ItemType Directory -Path $Root -Force)
+                $archive = Join-Path $Root 'fixture.nupkg'
+                Set-Content -LiteralPath $archive -Value 'Synthetic pinned archive'
+                $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($archive)))
+                if ($Pin -eq 'mismatch') { Add-Content -LiteralPath $archive -Value 'Re-signed by a feed' }
+                if ($Pin -eq 'missing') { $hash = '' }
+                Mock Get-FinOpsParquetPackageLock { @{ Id = 'Fixture'; Version = '1.0.0'; Sha512 = $hash } }
+                $client = Join-Path $Root 'client.ps1'
+                Set-Content -LiteralPath $client -Value 'exit 1'
+                $definition = (Get-Command Assert-NuGetPackageSignature).Definition.Replace('$IsMacOS', '$FixtureMacOS')
+                $probe = [scriptblock]::Create($definition)
+
+                $verify = { & $probe -Client @{ Kind = 'dotnet'; Path = $client } -PackageDir $Root }
+
+                if ($ExpectedError) { $verify | Should -Throw $ExpectedError }
+                else { $verify | Should -Not -Throw }
+            }
+        }
+    }
+
     Context 'Client resolution' {
 
         It 'Selects the documented client behavior for <Case>' -Tag 'PackagePlatform' -ForEach @(
-            @{ Case = 'macOS'; FixtureMacOS = $true; SdkPresent = $true; SdkLines = @('8.0.400 [/fixture/sdk]'); ExpectedKind = $null; Reason = 'not supported on macOS'; ExpectedLookups = 0 }
+            @{ Case = 'macOS supported SDK'; FixtureMacOS = $true; SdkPresent = $true; SdkLines = @('8.0.400 [/fixture/sdk]'); ExpectedKind = 'dotnet'; Reason = $null; ExpectedLookups = 1 }
+            @{ Case = 'macOS older SDK'; FixtureMacOS = $true; SdkPresent = $true; SdkLines = @('7.0.400 [/fixture/sdk]'); ExpectedKind = $null; Reason = 'older than 8.0'; ExpectedLookups = 1 }
             @{ Case = 'Linux without dotnet'; FixtureMacOS = $false; SdkPresent = $false; SdkLines = @(); ExpectedKind = $null; Reason = 'not installed'; ExpectedLookups = 1 }
             @{ Case = 'Linux runtime only'; FixtureMacOS = $false; SdkPresent = $true; SdkLines = @(); ExpectedKind = $null; Reason = 'only the .NET runtime'; ExpectedLookups = 1 }
             @{ Case = 'Linux older SDK'; FixtureMacOS = $false; SdkPresent = $true; SdkLines = @('7.0.400 [/fixture/sdk]'); ExpectedKind = $null; Reason = 'older than 8.0'; ExpectedLookups = 1 }

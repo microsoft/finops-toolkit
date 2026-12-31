@@ -57,7 +57,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install SDK for native Parquet restore
-        if: runner.os == 'Linux'
+        if: runner.os != 'Windows'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
@@ -113,12 +113,10 @@ jobs:
           Import-Module Pester -RequiredVersion 6.0.0 -Force
             $paths = @('src/powershell/Tests/Integration/ExplorerPackage.Tests.ps1')
             $minimumPassed = 3
-            $parquetCoverage = 'Not run on macOS: NuGet signed-package verification is not supported. https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos'
-            if (-not $IsMacOS) {
-              $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
-              $minimumPassed += 2
-              $parquetCoverage = 'Real signed Parquet restore and cold/cached reads in separate processes.'
-            }
+            $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
+            $minimumPassed += 2
+            $parquetCoverage = if ($IsMacOS) { 'Real hash-pinned Parquet restore and cold/cached reads in separate processes. NuGet signatures are not verified on macOS.' }
+            else { 'Real signed Parquet restore and cold/cached reads in separate processes.' }
           foreach ($path in $paths) {
               if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing test: $path" }
           }
@@ -136,7 +134,7 @@ jobs:
               "Integration tests: $($result.Result); passed $($result.PassedCount), failed $($result.FailedCount), skipped $($result.SkippedCount)."
               'Checks: isolated module build and public launch; CSV, HTML, and text reports.'
               "Parquet coverage: $parquetCoverage"
-              'Azure access is replaced with synthetic responses. Package downloads and signature verification require network access.'
+              'Azure access is replaced with synthetic responses. Package downloads and verification require network access.'
           ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           if ($null -eq $result -or $result.Result -ne 'Passed' -or
               $result.PassedCount -lt $minimumPassed -or $result.FailedCount -ne 0 -or
