@@ -15,7 +15,8 @@ Describe 'Optimization engine workbooks' {
         if ((Get-Content $Path -Raw).Contains('$$ftktag$$'))
         {
             $bicep = Get-Content ([IO.Path]::ChangeExtension($Path, '.bicep')) -Raw
-            $bicep.Contains("'`$`$ftktag`$`$', loadTextContent('../../ftktag.txt')") | Should -BeTrue
+            $bicep.Contains("'refs/tags/`$`$ftktag`$`$', ftkRef)") | Should -BeTrue
+            $bicep.Contains("contains(loadTextContent('../../ftkver.txt'), '-') ? 'refs/heads/dev' : 'refs/tags/`${loadTextContent('../../ftktag.txt')}'") | Should -BeTrue
         }
     }
 }
