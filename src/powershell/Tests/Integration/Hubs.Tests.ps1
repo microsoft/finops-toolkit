@@ -6,7 +6,7 @@
 Describe 'Hubs' {
     BeforeDiscovery {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-        $requiredRPs = Get-FinOpsHubRequiredResourceProvider
+        $requiredRPs = @('Microsoft.CostManagementExports', 'Microsoft.EventGrid')
 
         # TODO: Automatically validate the last 3 versions only
         # TODO: Automatically validate the last 3 versions only
@@ -17,7 +17,7 @@ Describe 'Hubs' {
     BeforeAll {
         # Must be duplicated because pre-discovery vars aren't accessible
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-        $requiredRPs = Get-FinOpsHubRequiredResourceProvider
+        $requiredRPs = @('Microsoft.CostManagementExports', 'Microsoft.EventGrid')
     }
 
     Context 'Register-FinOpsHubProviders' {
@@ -52,7 +52,8 @@ Describe 'Hubs' {
             $versions = Get-FinOpsToolkitVersion | Select-Object -ExpandProperty Version -Unique | Sort-Object { $_ }
         }
 
-        Context 'Unregister resource providers to verify auto-registration' {
+        # Skipped: unregisters providers for the whole subscription, which can affect other hubs and exports
+        Context 'Unregister resource providers to verify auto-registration' -Skip {
             It "Should unregister the <_> RP" -ForEach $requiredRPs {
                 $rp = $_
                 Monitor "Unregistering $rp..." -Indent '   ' {
