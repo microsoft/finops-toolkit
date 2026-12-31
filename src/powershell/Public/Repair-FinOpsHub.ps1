@@ -154,7 +154,7 @@ function Repair-FinOpsHub
         $actual = (Invoke-RestMethod @request -Uri "$baseUri/mgmt" -Body $body).Tables[0].Rows[0][1] -split ','
 
         # Column names are case-sensitive in Kusto, so compare case-sensitively
-        $hasColumn = [bool]($actual -match "^$($column):")
+        $hasColumn = [bool]($actual -cmatch "^$($column):")
         # The column is last on upgraded hubs, but mid-table on hubs first deployed with a development build
         $others = @($actual | Where-Object { $_ -cne "$($column):string" })
         $mismatch = ($others -join ',') -cne ($schemas[$version] -join ',')
