@@ -1,0 +1,40 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+<#
+    Regression coverage for commitment discount price fills: reservation usage with no effective price still gets a
+    list price, unused commitments keep 0 list and contracted cost, and effective values are never filled.
+#>
+
+Describe 'HubsCommitmentPriceFill' {
+
+    BeforeDiscovery {
+        $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
+        $scriptsPath = Join-Path $repoRoot 'src/templates/finops-hub/modules/Microsoft.FinOpsHubs/Analytics/scripts'
+        $files = @('IngestionSetup_v1_0.kql', 'IngestionSetup_v1_2.kql') | ForEach-Object {
+            @{ Name = $_; FullName = (Join-Path $scriptsPath $_) }
+        }
+    }
+
+    It 'Should repair reservation usage that has no effective price: <Name>' -ForEach $files {
+        $content = Get-Content -Path $FullName -Raw
+        $content.Contains("and (x_EffectiveUnitPrice != 0 or CommitmentDiscountStatus == 'Used')") | Should -BeTrue
+        foreach ($column in 'ListUnitPrice', 'ListCost')
+        {
+            $content.Contains("$column != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used'), $column,") | Should -BeTrue
+        }
+    }
+
+    It 'Should not fill list or contracted cost for unused commitments: <Name>' -ForEach $files {
+        $content = Get-Content -Path $FullName -Raw
+        $content.Contains("and not(CommitmentDiscountStatus == 'Unused' or ChargeSubcategory == 'Unused Commitment')") | Should -BeTrue
+    }
+
+    It 'Should use a delivered contracted cost as the list cost on unused commitments: <Name>' -ForEach $files {
+        Get-Content -Path $FullName -Raw | Should -Match "CommitmentDiscountStatus == 'Unused' and \(isempty\(ListCost\) or ListCost == 0\).*ContractedCost, ListCost\)"
+    }
+
+    It 'Should flag used commitments with no effective cost: <Name>' -ForEach $files {
+        Get-Content -Path $FullName -Raw | Should -Match "CommitmentDiscountStatus == 'Used' and \(isempty\(EffectiveCost\) or EffectiveCost == 0\).*'MissingEffectiveCost,'"
+    }
+}

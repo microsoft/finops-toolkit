@@ -380,6 +380,7 @@ Costs_transform_v1_0()
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and EffectiveCost > 0,                                'InvalidEffectiveCost,',             ''),
         iff((isempty(ContractedCost)      or ContractedCost == 0)      and EffectiveCost != 0,                                      'MissingContractedCost,',            ''),
         iff((isempty(ContractedUnitPrice) or ContractedUnitPrice == 0) and x_EffectiveUnitPrice != 0,                               'MissingContractedUnitPrice,',       ''),
+        iff(CommitmentDiscountStatus == 'Used' and (isempty(EffectiveCost) or EffectiveCost == 0) and (ContractedCost > 0 or ContractedUnitPrice > 0),'MissingEffectiveCost,',             ''),
         iff(ListCost < ContractedCost,                                                                                              'ListCostLessThanContractedCost,',   ''),
         iff(ContractedCost < EffectiveCost,                                                                                         'ContractedCostLessThanEffectiveCost,', ''),
         iff((isempty(ListCost)            or ListCost == 0)            and (ContractedCost != 0      or EffectiveCost != 0),        'MissingListCost,',                  ''),
@@ -449,8 +450,10 @@ Costs_transform_v1_0()
     // fallback -- the same outcome #2214's fix asks for, using logic that already exists for the join's no-match case.
     | extend tmp_MissingCost = ProviderName == 'Microsoft'
         and (ListUnitPrice == 0 or ContractedUnitPrice == 0)
-        and x_EffectiveUnitPrice != 0
-        and not(CommitmentDiscountCategory == 'Spend' and CommitmentDiscountStatus == 'Unused')
+        // Reservation usage can arrive with no effective price; it still needs a list price
+        and (x_EffectiveUnitPrice != 0 or CommitmentDiscountStatus == 'Used')
+        // Unused commitments are a loss: keep list and contracted cost at 0 so savings subtract to a negative value
+        and not(CommitmentDiscountStatus == 'Unused' or ChargeSubcategory == 'Unused Commitment')
     | extend tmp_MissingPrices = tmp_MissingCost
         and isnotempty(x_SkuMeterId)
         and (isnotempty(x_SkuOfferId) or CommitmentDiscountCategory == 'Usage')
@@ -489,7 +492,7 @@ Costs_transform_v1_0()
     )
     | extend ListUnitPrice = case(
         // If price is already correct, keep that
-        (isnotempty(ListUnitPrice) and ListUnitPrice != 0) or (EffectiveCost == 0 and BilledCost == 0), ListUnitPrice,
+        (isnotempty(ListUnitPrice) and ListUnitPrice != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used'), ListUnitPrice,
         // If both prices use the same scale, use the new one
         PricingUnit == PricingUnit1 and x_PricingBlockSize == x_PricingBlockSize1, ListUnitPrice1 * x_BillingExchangeRate,
         // If prices are the same unit but not the same scale, use the new one but correct the scale
@@ -515,7 +518,7 @@ Costs_transform_v1_0()
     )
     | extend ListCost = case(
         // If not set or there's no cost, keep the original value
-        (isnotempty(ListCost) and ListCost != 0) or (EffectiveCost == 0 and BilledCost == 0), ListCost,
+        (isnotempty(ListCost) and ListCost != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used'), ListCost,
         // ListCost is 0 in all other scenarios...
         // If 0 and there's a contracted cost and prices are the same, use ContractedCost
         isnotempty(ContractedCost) and ContractedCost != 0 and ListUnitPrice == ContractedUnitPrice, ContractedCost,
@@ -533,6 +536,8 @@ Costs_transform_v1_0()
     // BUG: Fix ContractedCost that has bad values
     | extend ContractedCost = iff(ProviderName == 'Microsoft' and isnotempty(PricingQuantity) and isnotempty(x_PricingBlockSize) and isnotempty(ContractedUnitPrice) and (isempty(ContractedCost) or abs(ContractedCost - ContractedUnitPrice * PricingQuantity) >= 0.0001), ContractedUnitPrice * PricingQuantity, ContractedCost)
     //
+    // Unused commitments skip the repair above, but a delivered contracted cost is still the list cost when list cost is missing
+    | extend ListCost = iff(ProviderName == 'Microsoft' and CommitmentDiscountStatus == 'Unused' and (isempty(ListCost) or ListCost == 0) and isnotempty(ContractedCost) and ContractedCost != 0, ContractedCost, ListCost)
     // MissingListCost was flagged before the repair above ran, so a repaired row still carries the flag and can't be
     // told apart from a row the repair couldn't fix (#2214, #2286). Clear it once ListCost is known-good post-repair.
     // MissingListCost keeps its trailing comma unless it's the last flag in the string (trim_end strips only the

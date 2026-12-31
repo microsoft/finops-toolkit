@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 12/29/2026
+ms.date: 12/31/2026
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -769,6 +769,16 @@ This error code appears in the `x_SourceChanges` column when `ContractedUnitPric
 To calculate complete savings, you can join cost and usage data with prices. For more information, see [issue #873](https://github.com/microsoft/finops-toolkit/issues/873).
 
 For details on how missing prices affect savings calculations, see [Understanding savings calculations](../hubs/savings-calculations.md).
+
+<br>
+
+## MissingEffectiveCost
+
+<sup>Severity: Informational</sup>
+
+This error code appears in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `EffectiveCost` is null or 0. FinOps hubs doesn't change the effective cost, so commitment discount savings for these rows are overstated.
+
+**Mitigation**: Export the affected months from Cost Management again and reingest the data. If the effective cost is still 0, file a support request with the Cost Management team.
 
 <br>
 
