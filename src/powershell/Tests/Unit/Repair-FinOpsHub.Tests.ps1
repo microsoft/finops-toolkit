@@ -9,7 +9,7 @@ InModuleScope 'FinOpsToolkit' {
             # Reads the released table schema from the setup script so the command can't drift from it
             function getReleasedSchema([string] $Version)
             {
-                $path = Join-Path (Get-Module FinOpsToolkit).ModuleBase "../templates/finops-hub/modules/Microsoft.FinOpsHubs/Analytics/scripts/IngestionSetup_$Version.kql"
+                $path = Join-Path $PSScriptRoot "../../../templates/finops-hub/modules/Microsoft.FinOpsHubs/Analytics/scripts/IngestionSetup_$Version.kql"
                 $block = [regex]::Match((Get-Content $path -Raw), "(?s)\.create-merge table Prices_final_$Version \((.*?)\r?\n\)").Groups[1].Value
                 return [regex]::Matches($block, '(?m)^\s+(\w+):\s+(\w+)') | ForEach-Object { "$($_.Groups[1].Value):$($_.Groups[2].Value)" }
             }
