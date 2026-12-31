@@ -74,10 +74,18 @@ InModuleScope 'FinOpsToolkit' {
             @{ Name = 'the column is not last'; Change = { param($s) @('x_SkuOrderName:string') + $s } }
             @{ Name = 'another column was added'; Change = { param($s) $s + 'x_Custom:string' + 'x_SkuOrderName:string' } }
             @{ Name = 'a column is missing'; Change = { param($s) @($s | Select-Object -Skip 1) + 'x_SkuOrderName:string' } }
+            @{ Name = 'a column name has different casing'; Change = { param($s) @('billingAccountId:string') + @($s | Select-Object -Skip 1) + 'x_SkuOrderName:string' } }
             @{ Name = 'a column type differs'; Change = { param($s) @('BillingAccountId:int') + @($s | Select-Object -Skip 1) + 'x_SkuOrderName:string' } }
         ) {
             # Only the second table differs, so this also checks the first one isn't changed
             $script:schemas.v1_2 = & $Change $released.v1_2
+
+            { Repair-FinOpsHub -ClusterUri $uri -Confirm:$false } | Should -Throw '*Prices_final_v1_2*No tables were changed*'
+            Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }
+        }
+
+        It 'Should change neither table when the other table has an unrelated difference and no extra column' {
+            $script:schemas.v1_2 = $released.v1_2 + 'x_Custom:string'
 
             { Repair-FinOpsHub -ClusterUri $uri -Confirm:$false } | Should -Throw '*Prices_final_v1_2*No tables were changed*'
             Should -Invoke -CommandName 'Invoke-RestMethod' -Times 0 -ParameterFilter { $Body -like '*.drop*' }

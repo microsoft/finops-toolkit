@@ -145,21 +145,25 @@ function Repair-FinOpsHub
     $baseUri = "$($ClusterUri.TrimEnd('/'))/v1/rest"
 
     # Check both tables before changing either one
+    $invalid = @()
+    $found = $false
     $results = foreach ($version in $schemas.Keys)
     {
         $table = "Prices_final_$version"
         $body = @{ db = $database; csl = ".show table $table cslschema" } | ConvertTo-Json
         $actual = (Invoke-RestMethod @request -Uri "$baseUri/mgmt" -Body $body).Tables[0].Rows[0][1] -split ','
 
-        $status = 'NotFound'
-        if ($actual -match "^$($column):")
-        {
-            $expected = @($schemas[$version]) + "$($column):string"
-            if (($actual -join ',') -ne ($expected -join ','))
-            {
-                throw ($script:LocalizedData.Hub_Repair_UnexpectedSchema -f $table, $column)
-            }
+        # Column names are case-sensitive in Kusto, so compare case-sensitively
+        $hasColumn = [bool]($actual -match "^$($column):")
+        $expected = @($schemas[$version]) + $(if ($hasColumn) { "$($column):string" })
+        $mismatch = ($actual -join ',') -cne ($expected -join ',')
 
+        if ($mismatch) { $invalid += $table }
+        if ($hasColumn) { $found = $true }
+
+        $status = 'NotFound'
+        if ($hasColumn -and -not $mismatch)
+        {
             # An update policy that returns a column the table doesn't have fails price ingestion until the upgrade replaces the function. Don't block: a failed upgrade can leave a function unchanged.
             $body = @{ db = $database; csl = "Prices_transform_$version() | getschema | where ColumnName == '$column' | count" } | ConvertTo-Json
             if ((Invoke-RestMethod @request -Uri "$baseUri/query" -Body $body).Tables[0].Rows[0][0] -gt 0)
@@ -181,6 +185,12 @@ function Repair-FinOpsHub
             Target = $table
             Status = $status
         }
+    }
+
+    # Any difference in either table blocks changes to both, but only when there is something to repair
+    if ($found -and $invalid.Count -gt 0)
+    {
+        throw ($script:LocalizedData.Hub_Repair_UnexpectedSchema -f $invalid[0], $column)
     }
 
     foreach ($result in $results)
