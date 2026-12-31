@@ -73,7 +73,7 @@ You must manually update the Microsoft Fabric eventhouse database schema with ea
 Upgrading a FinOps hub instance requires redeploying the latest version of the template. Deploying the template creates new resources and updates existing resources as needed. To ensure the existing instance is updated, ensure you specify the same hub name and Data Explorer cluster name or Fabric eventhouse query URI.
 
 > [!IMPORTANT]
-> If you deployed the 16.0 preview or a 16.0 development build (the `ftk-version` resource tag is `16.0-dev`), remove an unreleased column before you upgrade. The upgrade fails while the column exists. Run each command separately on the **Ingestion** database:
+> If you deployed a v16 preview or development build (the `ftk-version` resource tag is `16.0-dev`), remove an unreleased column before you upgrade. The upgrade fails while the column exists. Run each command separately on the **Ingestion** database:
 >
 > ```kusto
 > .drop column Prices_final_v1_0.x_SkuOrderName ifexists
