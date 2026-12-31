@@ -3,7 +3,7 @@ title: Understanding savings calculations in FinOps toolkit
 description: Learn how savings values are calculated and displayed in FinOps toolkit reports, including negative savings and missing price scenarios.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 12/30/2026
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -66,6 +66,9 @@ Negative savings are displayed as negative numbers (for example, -$100) because 
 When price data is missing, there's no reliable basis for calculating savings.
 
 **Example**: If list price data is missing but you paid $80 effective cost, savings show as $0 because we cannot determine if you saved money or overpaid.
+
+> [!NOTE]
+> The Data Explorer dashboard subtracts totals after aggregating them, so a row with a missing list price and $80 effective cost counts as -$80 in dashboard savings totals. Ingestion fills most missing prices, but not for unused savings plan rows or for providers other than Microsoft.
 
 <br>
 

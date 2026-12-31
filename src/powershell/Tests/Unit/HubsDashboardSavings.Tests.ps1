@@ -18,13 +18,17 @@ Describe 'HubsDashboardSavings' {
         $dashboard = Get-Content (Join-Path $repoRoot 'src/templates/finops-hub/dashboard.json') -Raw | ConvertFrom-Json
         $queries = @($dashboard.queries | ForEach-Object { @{ Id = $_.id.Substring(0, 8); Text = [string]$_.text } })
         # 3886b5cd and 90502e9a pivot Effective cost only; their savings are never displayed.
-        $savingsQueries = @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*\w*EffectiveCost|ListCost\s*-\s*ContractedCost' })
+        $savingsQueries = @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' })
     }
 
     BeforeAll {
         $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $dashboard = Get-Content (Join-Path $repoRoot 'src/templates/finops-hub/dashboard.json') -Raw | ConvertFrom-Json
         $queries = @($dashboard.queries | ForEach-Object { @{ Id = $_.id.Substring(0, 8); Text = [string]$_.text } })
+    }
+
+    It 'Finds all savings queries to check' {
+        @($queries | Where-Object { $_.Id -notin '3886b5cd', '90502e9a' -and $_.Text -match '(?i)(List|Contracted)Cost[^\r\n]*-\s*(sum(if)?\(\s*)?\w*EffectiveCost|ListCost\s*-\s*ContractedCost' }).Count | Should -BeGreaterOrEqual 19
     }
 
     It 'Finds the savings queries' {
