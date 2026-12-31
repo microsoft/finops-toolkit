@@ -140,7 +140,7 @@ _**Breaking change**_
 ### [Optimization engine](optimization-engine/overview.md) v16
 
 - **Fixed**
-  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the v15 release instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
+  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the release that matches your Optimization engine version instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
 
 ### [PowerShell module](powershell/powershell-commands.md) v16
 

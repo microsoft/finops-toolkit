@@ -15,3 +15,5 @@ This folder contains the several AOE workbooks reports that leverage the collect
     - [Policy Compliance](./policy-compliance.json): reports on Azure Policy compliance across the whole tenant, with an historical perspective and also the ability to filter and group by resource tags.
     - [Recommendations](./recommendations.json): reports on the optimization recommendations generated every week by both AOE and Azure Advisor, across the five pillars of the Well Architected Framework - Cost, Operational Excellence, Performance, Reliability, and Security.
     - [Resources Inventory](./resources-inventory.json): reports on the distribution of the most relevant Azure resource types (mostly IaaS) across different perspectives, including its historical evolution.
+
+Workbooks that read files from the FinOps toolkit repository use the `$$ftktag$$` placeholder instead of a release tag. The Bicep file replaces it with the content of [ftktag.txt](../../ftktag.txt) during deployment. If you paste the JSON into the Azure portal by hand, replace the placeholder with a release tag, like `v15`.

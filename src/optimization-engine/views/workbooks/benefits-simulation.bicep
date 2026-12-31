@@ -20,7 +20,7 @@ resource workbookId_resource 'microsoft.insights/workbooks@2022-04-01' = {
   kind: 'shared'
   properties: {
     displayName: workbookDisplayName
-    serializedData: string(loadJsonContent('benefits-simulation.json'))
+    serializedData: replace(string(loadJsonContent('benefits-simulation.json')), '$$ftktag$$', loadTextContent('../../ftktag.txt'))
     version: '1.0'
     sourceId: workbookSourceId
     category: workbookType
