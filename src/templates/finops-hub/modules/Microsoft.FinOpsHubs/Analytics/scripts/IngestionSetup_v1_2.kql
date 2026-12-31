@@ -290,6 +290,9 @@ Prices_transform_v1_2()
     x_TotalUnitPriceDiscountPercent:      real       // Hubs add-on
 )
 
+// Remove a column that only unreleased 16.0 builds added. Does nothing on other hubs.
+.drop column Prices_final_v1_2.x_SkuOrderName ifexists
+
 // Update policy for Prices_raw -> Prices_final_v1_2
 .alter table Prices_final_v1_2 policy update
 ```
