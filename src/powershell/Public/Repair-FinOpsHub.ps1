@@ -10,7 +10,7 @@
 
     The command repairs the following issue:
 
-    - **ExtraPriceColumn**: FinOps toolkit 16.0 development builds added the x_SkuOrderName column to the Prices_final_v1_0 and Prices_final_v1_2 tables in the Ingestion database. An upgrade doesn't remove columns, so the extra column makes it fail when it sets the update policy of these tables. Hubs that only ran released versions don't have this issue.
+    - **ExtraPriceColumn**: FinOps hubs 16 development builds added the x_SkuOrderName column to the Prices_final_v1_0 and Prices_final_v1_2 tables in the Ingestion database. An upgrade doesn't remove columns, so the extra column makes it fail when it sets the update policy of these tables. Hubs that only ran released versions don't have this issue.
 
     The command only removes the column when it's the last column of the table and all other columns match the released schema. If a table has any other difference, the command stops without changing either table. Removing the column permanently deletes the values stored in it.
 
