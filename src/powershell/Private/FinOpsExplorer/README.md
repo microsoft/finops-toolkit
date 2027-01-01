@@ -4,9 +4,9 @@
 
 Terminal interface for running FinOps scans against Azure subscriptions without GUI dependencies. PowerShell 7 is required.
 
-The [PR test workflow](../../../../.github/workflows/dev.yml) defines Windows, macOS, and Ubuntu jobs for the FinOps Explorer test suites and packaged launcher. Its signed Parquet integration jobs target Windows and Ubuntu. The jobs require no Azure sign-in or deployment credentials. Use each platform's result for the tested commit; Windows results don't establish native compatibility.
+The [PR test workflow](../../../../.github/workflows/dev.yml) defines Windows, macOS, and Ubuntu jobs for the FinOps Explorer test suites and packaged launcher. Its Parquet integration jobs run on all three. The jobs require no Azure sign-in or deployment credentials. Use each platform's result for the tested commit; Windows results don't establish native compatibility.
 
-NuGet signed-package verification [isn't supported on macOS](https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos). Parquet setup stops with that reason before invoking a package client or downloading packages. Use a configured Kusto endpoint or available CSV exports there. The reader doesn't bypass signature verification to load Parquet.
+NuGet signed-package verification [isn't supported on macOS](https://learn.microsoft.com/dotnet/core/tools/nuget-signed-package-verification#macos). There, the reader requires every package archive to match its pinned SHA-512 hash instead. Windows and Linux require both the hash and a valid signature.
 
 ## Quick start
 
@@ -130,7 +130,7 @@ The run folder allows access only to the current user through filesystem permiss
 
 Reports are plaintext and can contain subscription, resource, tag, and billing details. They aren't encrypted or uploaded by the tool. Administrators and processes running as your account can still access them. Keep custom locations outside synced folders, follow your organization's retention policy, and delete reports when they're no longer needed. These safeguards don't stop someone from moving or force-adding the files to a repository later.
 
-Raw Hub downloads use private, per-run folders under `FinOpsToolkit/Explorer` in the user's local application data, not shared temporary storage. The reader removes these folders when a read finishes or returns an error. A process termination or host failure can leave a private `download-*` folder behind; after confirming no scan is using it, delete it according to your retention policy. The Parquet cache is under `FinOpsToolkit/Explorer/parquet`. Cached assemblies must match signature-verified package archives before loading. Untrusted ownership, replacement permissions on ancestor directories, write access by other accounts, and linked cache paths are rejected.
+Raw Hub downloads use private, per-run folders under `FinOpsToolkit/Explorer` in the user's local application data, not shared temporary storage. The reader removes these folders when a read finishes or returns an error. A process termination or host failure can leave a private `download-*` folder behind; after confirming no scan is using it, delete it according to your retention policy. The Parquet cache is under `FinOpsToolkit/Explorer/parquet`. Cached assemblies must match verified package archives before loading. Untrusted ownership, replacement permissions on ancestor directories, write access by other accounts, and linked cache paths are rejected.
 
 The Parquet reader pins its net8.0 dependency versions and SHA-512 archive hashes in [Get-FinOpsParquetPackageLock](modules/helpers/Read-FinOpsHubData.ps1), using published [NuGet package metadata](https://www.nuget.org/api/v2/). Corporate feeds must return the same archives; repackaged or unexpected dependencies are rejected. The pins include Snappier 1.3.1, which addresses [CVE-2026-44302](https://github.com/advisories/GHSA-pggp-6c3x-2xmx). Dependency updates require reviewing and updating the pins together.
 
@@ -454,7 +454,7 @@ An explicit `-DataSource API` or `-DataSource GraphOnly` takes precedence over `
 
 Remote Kusto endpoints and requests carrying access tokens require HTTPS. HTTP is allowed only for a token-free loopback emulator. Endpoint URLs can't contain credentials or fragments. Kusto and export-blob requests don't follow redirects; configure the final endpoint URL.
 
-Reading Parquet requires a signature verifier: NuGet on Windows or .NET SDK 8 or later on Linux. macOS Parquet setup is unavailable because signed-package verification isn't supported. If the verifier is unavailable, the cache remains unloaded and is preserved for a later attempt. If the reader can't be prepared, the tool warns you with the reason and attempts the hub's `msexports` CSV instead of normalized Parquet data. An export read failure still reports an error rather than zero spend.
+Reading Parquet requires a package client: NuGet on Windows or .NET SDK 8 or later on Linux and macOS. If the client is unavailable, the cache remains unloaded and is preserved for a later attempt. If the reader can't be prepared, the tool warns you with the reason and attempts the hub's `msexports` CSV instead of normalized Parquet data. An export read failure still reports an error rather than zero spend.
 
 #### Environment variables
 
@@ -498,11 +498,8 @@ Run the focused integration checks in a fresh PowerShell 7 session from the repo
 ```powershell
 Import-Module Pester -RequiredVersion 6.0.0
 $paths = @('src/powershell/Tests/Integration/ExplorerPackage.Tests.ps1')
-$minimumPassed = 3
-if (-not $IsMacOS) {
-  $paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
-  $minimumPassed += 2
-}
+$paths += 'src/powershell/Tests/Integration/ExplorerParquet.Tests.ps1'
+$minimumPassed = 5
 $configuration = New-PesterConfiguration
 $configuration.Run.Path = $paths
 $configuration.Run.PassThru = $true
@@ -517,7 +514,7 @@ if ($null -eq $result -or $result.Result -ne 'Passed' -or
 }
 ```
 
-The workflow records the tested merge commit, host, PowerShell version, and test counts in each job summary. Platform-specific `explorer-tests-*` artifacts retain NUnit results for 14 days. Only the two named test-result XML files are uploaded, not scan reports, package caches, or build output. The macOS summary explicitly records that signed Parquet integration wasn't run.
+The workflow records the tested merge commit, host, PowerShell version, and test counts in each job summary. Platform-specific `explorer-tests-*` artifacts retain NUnit results for 14 days. Only the two named test-result XML files are uploaded, not scan reports, package caches, or build output.
 
 These checks don't establish live Azure API behavior or current tenant access. A live smoke test must use an explicitly selected subscription and matching cost periods and currencies.
 

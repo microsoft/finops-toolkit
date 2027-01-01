@@ -3,7 +3,7 @@ title: FinOps Explorer commands
 description: Learn about PowerShell commands in the FinOpsToolkit module that scan an Azure environment for cost optimization, governance, and FinOps insights.
 author: z-larsen
 ms.author: zlarsen
-ms.date: 11/23/2026
+ms.date: 12/31/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -19,7 +19,7 @@ The FinOps Explorer PowerShell command helps you scan an Azure environment for c
 
 The terminal UI prompts for each choice by default. Consoles that can't render the arrow-key menus, such as PowerShell remoting sessions, fall back to numbered prompts. Use `-Accessible` to select numbered prompts without clearing the screen or repainting menu rows in any console. This mode stays in the signed-in tenant. To run the tool from a pipeline or a scheduled job, use `-NonInteractive` and supply the choices as parameters; it takes precedence over `-Accessible`.
 
-Automation requires an existing Azure context established with the intended identity. Without one, `-NonInteractive` fails before scanning. PowerShell 7 or later is required. For the macOS Parquet limitation and alternative data sources, see [FinOps hub data paths](#finops-hub-data-paths).
+Automation requires an existing Azure context established with the intended identity. Without one, `-NonInteractive` fails before scanning. PowerShell 7 or later is required. For Parquet requirements and alternative data sources, see [FinOps hub data paths](#finops-hub-data-paths).
 
 An explicit `-SubscriptionId` must resolve in the current tenant. Unresolved or mismatched subscriptions stop the run without searching other tenants or widening scope. Sign in to the intended tenant before trying again. A valid subscription selection changes context only in the current PowerShell process. The tool verifies tenant ownership before source discovery and stops subscription enumeration if the tenant is missing or changed.
 
@@ -100,7 +100,7 @@ Commitment estimates cover usage charges in the reported UTC month-to-date perio
 When a [FinOps hub](../../hubs/finops-hubs-overview.md) is present, cost scans read from the hub and choose the path automatically:
 
 - **Kusto database (used when configured)** – When you set the `FINOPS_HUB_KUSTO_URI` environment variable to the endpoint of an Azure Data Explorer or Microsoft Fabric cluster, or to a local Kusto endpoint, FinOps Explorer pushes aggregation into the engine and returns only summarized results. This scales to large datasets without loading raw cost rows into PowerShell. Optionally set `FINOPS_HUB_KUSTO_DB`, which defaults to `Hub`. FinOps Explorer doesn't discover a Kusto cluster automatically.
-- **Storage reader (small-dataset fallback)**: when no Kusto endpoint is configured, FinOps Explorer reads the hub's storage export and aggregates in PowerShell. Use this for smaller datasets. Reading Parquet exports prepares a pinned reader using NuGet on Windows or .NET SDK 8 or later on Linux. NuGet signed-package verification [isn't supported on macOS](/dotnet/core/tools/nuget-signed-package-verification#macos); use Kusto or available CSV exports there. The reader doesn't bypass signature verification. If it can't be prepared, the tool warns with the reason and attempts `msexports` CSV instead. The CSV fallback checks at most 2,000 export manifests; above that, use Kusto or the Cost Management API. It doesn't download a manifest larger than 1 MB, and it stops instead of counting a CSV file that two export runs list. A failed export read remains an error, not zero cost.
+- **Storage reader (small-dataset fallback)**: when no Kusto endpoint is configured, FinOps Explorer reads the hub's storage export and aggregates in PowerShell. Use this for smaller datasets. Reading Parquet exports prepares a pinned reader using NuGet on Windows or .NET SDK 8 or later on Linux and macOS. Each package must match a pinned hash. Windows and Linux also verify package signatures, which [isn't supported on macOS](/dotnet/core/tools/nuget-signed-package-verification#macos). If the reader can't be prepared, the tool warns with the reason and attempts `msexports` CSV instead. The CSV fallback checks at most 2,000 export manifests; above that, use Kusto or the Cost Management API. It doesn't download a manifest larger than 1 MB, and it stops instead of counting a CSV file that two export runs list. A failed export read remains an error, not zero cost.
 
 Storage reads require Storage Blob Data Reader or equivalent data access. Kusto queries require database query access. Both paths need network access to the endpoint. Local Kusto queries are anonymous, but the public launcher still uses Azure context and resource metadata.
 

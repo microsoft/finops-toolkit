@@ -3,7 +3,7 @@ title: Start-FinOpsExplorer command
 description: Launch the FinOps Explorer terminal UI to scan an Azure environment for cost, governance, and optimization insights.
 author: z-larsen
 ms.author: zlarsen
-ms.date: 11/23/2026
+ms.date: 12/31/2026
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -21,7 +21,7 @@ Results appear in the terminal and are saved automatically on the machine runnin
 
 In the HTML report, large subscription selections appear as a count with an expandable scope list. Result tables with more than 25 rows support local filtering and pagination. Long tag-value and policy-assignment lists stay in expandable details, and wide tables scroll within their section. CSV exports retain the full returned data regardless of the current HTML filter or page.
 
-The command requires PowerShell 7 or later and the `Az.Accounts`, `Az.ResourceGraph`, and `Az.Storage` modules. For console modes and the macOS Parquet limitation, see [Terminal support](#terminal-support) and [FinOps hub data paths](#finops-hub-data-paths).
+The command requires PowerShell 7 or later and the `Az.Accounts`, `Az.ResourceGraph`, and `Az.Storage` modules. For console modes and Parquet requirements, see [Terminal support](#terminal-support) and [FinOps hub data paths](#finops-hub-data-paths).
 
 Most scans need Reader or Cost Management Reader access on the target scope. Account scans (billing structure, contract info, and MACC commitment) also need agreement-specific billing access: [Billing account reader or Billing profile reader for a Microsoft Customer Agreement](/azure/cost-management-billing/manage/understand-mca-roles), or [Enterprise Administrator (read only) for an Enterprise Agreement](/azure/cost-management-billing/manage/understand-ea-roles). Grant access at the scope the scan reads. Commitment utilization reads at billing account or billing profile scope, so it needs that same billing access. The carbon scan needs Reader or Carbon Optimization Reader assigned at the subscription. Carbon emissions permissions don't apply at resource group or resource scope.
 
@@ -143,9 +143,9 @@ In accessible mode, three invalid or blank source-menu answers cancel the run in
 
 When you select [FinOps Hub](../../hubs/finops-hubs-overview.md), the tool uses the Kusto database that you configure. Kusto aggregates the data and returns summaries without loading raw cost records into PowerShell. To query a hub, set `FINOPS_HUB_KUSTO_URI` to its endpoint. A configured endpoint doesn't require a discovered storage account. The tool doesn't discover a Kusto cluster automatically. When no Kusto endpoint is configured, the tool reads hub storage exports, which is intended for smaller datasets. A failed query remains an error; it doesn't silently switch sources. For more information, see [FinOps Explorer commands](finops-explorer-commands.md#finops-hub-data-paths).
 
-Reading Parquet exports prepares a pinned reader using NuGet on Windows or .NET SDK 8 or later on Linux. NuGet signed-package verification [isn't supported on macOS](/dotnet/core/tools/nuget-signed-package-verification#macos); use a configured Kusto source or available hub CSV exports there. Package signatures and hashes are checked before loading cached assemblies. An unavailable verifier leaves the cache unloaded but intact. If the reader can't be prepared, the tool warns you with the reason and attempts the hub's `msexports` CSV instead of normalized Parquet data. A failed export read remains an error, not zero cost.
+Reading Parquet exports prepares a pinned reader using NuGet on Windows or .NET SDK 8 or later on Linux and macOS. Package hashes are checked before loading cached assemblies. Windows and Linux also check package signatures. An unavailable package client leaves the cache unloaded but intact. If the reader can't be prepared, the tool warns you with the reason and attempts the hub's `msexports` CSV instead of normalized Parquet data. A failed export read remains an error, not zero cost.
 
-On macOS, Parquet setup returns the unsupported-verification reason before invoking a package client or downloading packages. It doesn't disable signature checks or automatically select a Kusto endpoint.
+NuGet signed-package verification [isn't supported on macOS](/dotnet/core/tools/nuget-signed-package-verification#macos), so macOS relies on the pinned SHA-512 hash of each package. A package feed that re-signs or repackages packages changes their hashes, and the reader rejects them on every platform.
 
 <br>
 
