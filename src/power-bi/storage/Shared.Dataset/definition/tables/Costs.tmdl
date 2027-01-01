@@ -1337,6 +1337,22 @@ table Costs
 
 		annotation UnderlyingDateTimeDataType = Date
 
+	column x_FreeReason
+		dataType: string
+		lineageTag: b4618c2e-de03-4c80-b111-679bf8176b47
+		summarizeBy: none
+		sourceColumn: x_FreeReason
+
+		annotation SummarizationSetBy = Automatic
+
+	column x_SourceChanges
+		dataType: string
+		lineageTag: 0d0933a5-5025-4110-b6c8-418482679752
+		summarizeBy: none
+		sourceColumn: x_SourceChanges
+
+		annotation SummarizationSetBy = Automatic
+
 	column x_AmortizationClass
 		dataType: string
 		lineageTag: 6e358dfc-d533-4f6c-9a93-27e543d69e01
@@ -1497,7 +1513,7 @@ table Costs
 					Fixes = Table.TransformColumnTypes(
 						Table.ReplaceValue(Table.ReplaceValue(
 							// Create columns the report needs that older FOCUS versions and non-Microsoft clouds don't have
-							List.Accumulate({"AvailabilityZone", "CapacityReservationId", "CapacityReservationStatus", "x_AmortizationClass"}, Align12, (tbl, col) => if Table.HasColumns(tbl, {col}) then tbl else Table.AddColumn(tbl, col, each null)),
+							List.Accumulate({"AvailabilityZone", "CapacityReservationId", "CapacityReservationStatus", "x_AmortizationClass", "CommitmentDiscountStatus", "x_SkuTerm"}, Align12, (tbl, col) => if Table.HasColumns(tbl, {col}) then tbl else Table.AddColumn(tbl, col, each null)),
 							// Fix savings plan purchases -- Cost Management fix pending as of Dec 8, 2024
 							each [EffectiveCost], each if [ChargeCategory] = "Purchase" and [CommitmentDiscountId] <> "" and [CommitmentDiscountId] <> null then 0.0 else [EffectiveCost], Replacer.ReplaceValue, {"EffectiveCost"}),
 							// Fix PricingCategory values -- Remove after Oct 1, 2025
@@ -1534,27 +1550,29 @@ table Costs
 							// {"x_PartnerCreditApplied",  type logical}
 						}
 					),
-					OptionalFixes = if PerformDeprecatedOptimizations = false then Fixes else Table.AddColumn(
-						// Track all the changes we're about to make before we make them for transparency
+					// Flag data quality issues. Names match FinOps hubs.
+					Flagged = Table.AddColumn(
 						Fixes,
 							"x_SourceChanges",
 							each let
 								value = Text.Combine(List.RemoveNulls({
 									if ([ContractedCost] = null      or [ContractedCost] = 0)      and [EffectiveCost] <> 0                                        then "MissingContractedCost"            else null,
 									if ([ContractedUnitPrice] = null or [ContractedUnitPrice] = 0) and [x_EffectiveUnitPrice] <> 0                                 then "MissingContractedUnitPrice"       else null,
+									if [CommitmentDiscountStatus] = "Used" and ([EffectiveCost] ?? 0) = 0 and (([ContractedCost] ?? 0) > 0 or ([ContractedUnitPrice] ?? 0) > 0)        then "MissingEffectiveCost"       else null,
+									if [CommitmentDiscountStatus] = "Used" and ([x_EffectiveUnitPrice] ?? 0) = 0 and (([ContractedCost] ?? 0) > 0 or ([ContractedUnitPrice] ?? 0) > 0) then "MissingXEffectiveUnitPrice" else null,
 									if ([ListCost] = null            or [ListCost] = 0)            and ([ContractedCost] <> 0      or [EffectiveCost] <> 0)        then "MissingListCost"                  else null,
 									if ([ListUnitPrice] = null       or [ListUnitPrice] = 0)       and ([ContractedUnitPrice] <> 0 or [x_EffectiveUnitPrice] <> 0) then "MissingListUnitPrice"             else null,
 									if [PricingCategory] = "Standard" and [CommitmentDiscountId] <> null and [ChargeCategory] = "Usage"                            then "PricingCategoryShouldBeCommitted" else null,
 									// Flag any non-empty text x_SkuTerm (legacy 1Year/3Years/5Years or ISO 8601 PnY/PnM) that needs integer conversion
-									if [x_SkuTerm] is text and [x_SkuTerm] <> "" then "SkuTermShouldBeAnInteger"         else null
+									if PerformDeprecatedOptimizations and [x_SkuTerm] is text and [x_SkuTerm] <> "" then "SkuTermShouldBeAnInteger"         else null
 								}), ","),
 								output = if _isBlank(value) then null else value
 							in
 								output
+							type text
 						),
-				
-					// Always runs: the model column is a whole number, so text terms (e.g., P1M) fail the refresh
-					SkuTerm = Table.ReplaceValue(_ensureCol(OptionalFixes, "x_SkuTerm"),
+					OptionalFixes = if PerformDeprecatedOptimizations = false then Flagged else Table.ReplaceValue(
+						Flagged,
 						// Normalize x_SkuTerm to an integer count of months. Handles legacy string values
 						// (1Year/3Years/5Years), ISO 8601 durations (P1Y/P3Y/P5Y/P10Y and any future PnY/PnM),
 						// numeric strings, and coerces blank/unparseable values to null. Mirrors Prices.tmdl.
@@ -1647,7 +1665,7 @@ table Costs
 						// Month column
 						"x_ChargeMonth", each DateTime.Date(Date.StartOfMonth([ChargePeriodStart])), type date),
 						"x_ReportingDate", each if #"Default Granularity" = "Monthly" then [x_ChargeMonth] else DateTime.Date([ChargePeriodStart]), type date),
-					OptionalAdd = if PerformDeprecatedOptimizations = false then Add else Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(
+					FreeReason = Table.AddColumn(
 						Add,
 						// Explain why cost is 0
 						"x_FreeReason", 
@@ -1661,6 +1679,8 @@ table Costs
 							)
 							else "Unknown"
 						),
+					OptionalAdd = if PerformDeprecatedOptimizations = false then FreeReason else Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(
+						FreeReason,
 						// Unique names -- Must be after ResourceName cleanup and Commitment columns
 						// TODO: Only add differentiators when the name is not unique
 						"CommitmentDiscountNameUnique", each if _isBlank([CommitmentDiscountId]) then null else [CommitmentDiscountName] & " (" & [CommitmentDiscountType] & ")"),

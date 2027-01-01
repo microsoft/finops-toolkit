@@ -122,7 +122,7 @@
     },
     "RateOptimization": {
       "description": "The Rate optimization report provides insights into any rate optimization opportunities, like reservations, savings plans, and Azure Hybrid Benefit. This report uses effective cost, which amortizes and breaks reservation and savings plan purchases down and allocates costs out to the resources that received the benefit. Effective cost will not match your invoice.",
-      "tables": ["Costs", "InstanceSizeFlexibility", "Prices", "PricingUnits", "ReservationRecommendations"],
+      "tables": ["Costs", "Data quality flags", "InstanceSizeFlexibility", "Prices", "PricingUnits", "ReservationRecommendations"],
       "queries": [
         "▶️  START HERE",
         "Cluster URL",

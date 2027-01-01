@@ -1,0 +1,51 @@
+/// Flags FinOps hubs and reports write to x_SourceChanges.
+table 'Data quality flags'
+	lineageTag: aec4bd75-9271-4488-b9ac-6abe38cd63bd
+
+	/// Rows with the selected data quality flag. x_SourceChanges is a comma-separated list of flags.
+	measure x_SourceChangeRows =
+			VAR flag = SELECTEDVALUE('Data quality flags'[Flag])
+			RETURN IF(NOT ISBLANK(flag), CALCULATE(COUNTROWS(Costs), KEEPFILTERS(FILTER(VALUES(Costs[x_SourceChanges]), CONTAINSSTRING("," & Costs[x_SourceChanges] & ",", "," & flag & ",")))))
+		formatString: #,0
+		lineageTag: a54b3e8c-29e3-4775-b80c-0dea5ca02ec0
+
+	column Flag
+		dataType: string
+		lineageTag: 0c306902-2ec4-446c-8c7b-698a7a65bb7d
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Flag]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Data quality flags' = calculated
+		mode: import
+		source =
+				DATATABLE("Flag", STRING, {
+					{"ContractedCostLessThanEffectiveCost"},
+					{"InvalidChargeFrequency"},
+					{"InvalidEffectiveCost"},
+					{"LegacyFocusVersion"},
+					{"ListCostLessThanContractedCost"},
+					{"MissingConsumedQuantity"},
+					{"MissingContractedCost"},
+					{"MissingContractedUnitPrice"},
+					{"MissingEffectiveCost"},
+					{"MissingListCost"},
+					{"MissingListUnitPrice"},
+					{"MissingPricingQuantity"},
+					{"MissingProviderName"},
+					{"MissingPublisherName"},
+					{"MissingResourceId"},
+					{"MissingResourceName"},
+					{"MissingResourceType"},
+					{"MissingXBilledUnitPrice"},
+					{"MissingXEffectiveUnitPrice"},
+					{"MissingXResourceType"},
+					{"PricingCategoryShouldBeCommitted"},
+					{"SkuTermShouldBeAnInteger"},
+					{"UnknownFocusVersion"},
+					{"XEffectiveUnitPriceRoundingError"}
+				})
+
+	annotation PBI_Id = ea242e6cae734581900aca63dda3912d
