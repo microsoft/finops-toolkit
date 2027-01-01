@@ -1568,7 +1568,7 @@ table Costs
 								}), ","),
 								output = if _isBlank(value) then null else value
 							in
-								output
+								output,
 							type text
 						),
 					OptionalFixes = if PerformDeprecatedOptimizations = false then Flagged else Table.ReplaceValue(
