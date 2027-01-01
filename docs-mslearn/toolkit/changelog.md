@@ -123,21 +123,23 @@ _Released November 2026_
 _**Breaking change**_
 
 - **Added**
+  - Added tables to the **DQ** page of the Rate optimization report for missing effective cost and effective unit price, and a count of rows for each data quality flag. Hub reports need data ingested by this release to show the new flags.
+  - Added a light yellow highlight on the **Total savings** page of the Rate optimization report when contracted cost is over list cost and effective cost is over contracted cost.
+  - Added data quality flags, `x_AmortizationClass`, and `x_FreeReason` to storage reports, so they match hub reports.
   - Added support for incremental refresh on the **Costs** table in storage reports. Power BI can now detect the **RangeStart**/**RangeEnd** filter on the `x_IncrementalRefreshDate` column. To learn more, see [Configure incremental refresh](power-bi/setup.md#configure-incremental-refresh) ([#2314](https://github.com/microsoft/finops-toolkit/issues/2314)).
 - **Changed**
+  - Changed savings to match the Data Explorer dashboard ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)):
+    - Negative savings are shown, so losses reduce savings totals. Before, rows with a loss counted as 0 or were left out.
+    - Savings, Effective Savings Rate, and the **Cost summary** funnel on the **Charge breakdown** page leave out commitment discount purchases, to avoid double counting.
+    - A missing list cost counts as 0, which can show as negative savings.
+    - Effective Savings Rate shows blank when list cost is 0.
+  - Changed storage reports to add the `SkuTermShouldBeAnInteger` data quality flag only when deprecated optimizations are turned on.
   - Changed the `x_IncrementalRefreshDate` column in storage reports from text to Date/Time. Update any custom filters, measures, or visuals that treat it as text or a number ([#2314](https://github.com/microsoft/finops-toolkit/issues/2314)).
 - **Fixed**
-    - Fixed the missing price and cost visuals on the **DQ** page of the Rate optimization report, which filtered on flag names that hubs never set.
-    - Added **DQ** page tables for missing effective cost and effective unit price, and a summary of rows per data quality flag.
-    - Fixed storage reports not loading the `x_SourceChanges` and `x_FreeReason` columns the **DQ** page uses.
+  - Fixed the missing price and cost tables on the **DQ** page of the Rate optimization report, which filtered on flag names that hubs never set.
+  - Fixed Effective Savings Rate in storage reports referring to a column that does not exist.
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
-  - Fixed Power BI report savings to match the Data Explorer dashboard ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
-    - Negative savings are now shown, so losses reduce savings totals. Before, rows with a loss counted as 0 or were left out.
-    - Savings and Effective Savings Rate leave out commitment discount purchases, to avoid double counting.
-    - A missing list cost now counts as 0, which can show as negative savings.
-    - Effective Savings Rate shows blank when list cost is 0.
-    - The **Total savings** page in the Rate optimization report highlights rows in light yellow when contracted cost is over list cost and effective cost is over contracted cost.
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 
