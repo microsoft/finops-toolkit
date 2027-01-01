@@ -27,6 +27,27 @@ The following section lists features and enhancements that are currently in deve
 
 -->
 
+## v17
+
+_Released January 2027_
+
+### [FinOps hubs](hubs/finops-hubs-overview.md) v17
+
+- **Fixed**
+  - Fixed FinOps hub deployments with Data Explorer or Microsoft Fabric removing all values from the `PricingUnits` open data table ([#2483](https://github.com/microsoft/finops-toolkit/issues/2483)).
+    - The values only came back when the `config_InitializeHub` pipeline finished. Data ingested before that, or after a failed initialization, had empty `PricingUnit` and `x_PricingBlockSize` values.
+    - Deployments now keep the data. For hubs last deployed before v12, `x_PricingBlockSize` is empty one more time until the pipeline finishes.
+    - Reingest data that has empty `PricingUnit` or `x_PricingBlockSize` values.
+
+<!-- prettier-ignore-start -->
+> [!div class="nextstepaction"]
+> [Download](https://github.com/microsoft/finops-toolkit/releases/tag/v17)
+> [!div class="nextstepaction"]
+> [Full changelog](https://github.com/microsoft/finops-toolkit/compare/v16...v17)
+<!-- prettier-ignore-end -->
+
+<br>
+
 <br><a name="latest"></a>
 
 ## v16
