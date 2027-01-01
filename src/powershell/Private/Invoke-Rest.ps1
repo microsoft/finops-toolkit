@@ -20,6 +20,10 @@
     .PARAMETER ParameterSetName
     Optional. Name of the PowerShell parameter set being used. This is included in backend telemetry.
 
+    .PARAMETER PassThruThrottled
+    Optional. Returns HTTP 429 throttling responses without writing an error so callers that implement
+    retry loops can inspect Throttled and retry headers even when ErrorActionPreference is Stop.
+
     .EXAMPLE
     Invoke-Rest -Method GET -Uri "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx/providers/Microsoft.CostManagement/exports/August2023OneTime?api-version=2023-08-01"
 
@@ -51,7 +55,11 @@ function Invoke-Rest
 
         [Parameter()]
         [string]
-        $ParameterSetName
+        $ParameterSetName,
+
+        [Parameter()]
+        [switch]
+        $PassThruThrottled
     )
 
     $VerbosePreference = $PSCmdlet.GetVariableValue('VerbosePreference')
@@ -87,6 +95,7 @@ function Invoke-Rest
 
     Write-Verbose "Invoking $Method $fullUri with request body $Body`n"
 
+    $isThrottled = $false
     try
     {
         $response = Invoke-WebRequest @params
@@ -95,13 +104,31 @@ function Invoke-Rest
     catch
     {
         $response = $_.Exception.Response
-        try
+        $content = $null
+        if (-not [string]::IsNullOrWhiteSpace($_.ErrorDetails.Message))
         {
-            $content = $_.ErrorDetails.Message | ConvertFrom-Json -Depth 10
+            try
+            {
+                $content = $_.ErrorDetails.Message | ConvertFrom-Json -Depth 10
+            }
+            catch {}
         }
-        catch {}
 
-        if ($content.error)
+        $isThrottled = ($null -ne $response) -and (
+            $response.StatusCode -eq 429 -or
+            $response.StatusCode -eq 'ResourceRequestsThrottled' -or
+            $response.StatusCode -eq 'TooManyRequests' -or
+            $content.error.code -in @('ResourceRequestsThrottled', 'TooManyRequests')
+        )
+
+        if ($isThrottled -and $PassThruThrottled)
+        {
+            # Return HTTP 429 responses without Write-Error so retrying callers can inspect Throttled
+            # and retry headers even when ErrorActionPreference is Stop.
+            # See https://learn.microsoft.com/rest/api/cost-management/exports/execute
+            Write-Verbose "HTTP 429 received ($($content.error.code)): $($content.error.message)"
+        }
+        elseif ($content.error)
         {
             $errorCode = $content.error.code
             $errorMessage = $content.error.message
@@ -118,7 +145,7 @@ function Invoke-Rest
         Success    = $response.StatusCode -ge 200 -and $response.StatusCode -lt 300
         Failure    = $response.StatusCode -ge 300
         NotFound   = $response.StatusCode -eq 404 -or $response.StatusCode -eq 'NotFound'
-        Throttled  = $response.StatusCode -eq 429 -or $response.StatusCode -eq 'ResourceRequestsThrottled'
+        Throttled  = $isThrottled -or $response.StatusCode -eq 429 -or $response.StatusCode -eq 'ResourceRequestsThrottled' -or $response.StatusCode -eq 'TooManyRequests'
         Content    = $content
     }
 }
