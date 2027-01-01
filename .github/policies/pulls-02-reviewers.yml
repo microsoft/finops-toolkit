@@ -232,16 +232,6 @@ configuration:
             then:
               - addLabel:
                   label: 'Skill: KQL'
-              # Brad
-              - if:
-                  - not:
-                      isActivitySender:
-                        user: bwatts64
-                then:
-                  - requestReview:
-                      reviewer: bwatts64
-                  - assignTo:
-                      user: bwatts64
           # open data
           - if:
               - or:
