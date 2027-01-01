@@ -118,6 +118,11 @@ _Released November 2026_
   - Fixed commitment terms that aren't ISO 8601 durations being stored as -1 months in `x_SkuTerm` for prices, reservation recommendations, and reservation transactions. Values like `P10Y` and `P120M` still convert to months. Anything else, like the purchase quantity that pre-purchase plans report as their term, is now empty. Reservation recommendations keep the original term in `x_RecommendationDetails.SkuTermText`.
     - Removed the `SkuTermShouldBeAnInteger` data quality check from cost transforms. `x_SkuTerm` is ingested as an integer, so the check could never match.
 
+### [Azure SRE Agent](sre-agent/deploy-sre-agent.md) v16
+
+- **Added**
+  - Added a unified Azure SRE Agent deployment for Microsoft Cost Management and FinOps hubs, with a deployment tutorial ([#2433](https://github.com/microsoft/finops-toolkit/pull/2433)).
+
 ### [Power BI reports](power-bi/reports.md) v16
 
 _**Breaking change**_
@@ -188,7 +193,7 @@ _Released October 28, 2026_
 - **Added**
   - Added a FinOps Toolkit plugin for Claude Code and GitHub Copilot CLI.
     - Includes 5 agents: CFO, FinOps practitioner, database query, hubs agent, and Azure capacity manager.
-    - Includes 4 commands: `/ftk/hubs-connect`, `/ftk/hubs-health-check`, `/ftk/mom-report`, and `/ftk/ytd-report`.
+    - Includes 4 commands: `/ftk-hubs-connect`, `/ftk-hubs-healthCheck`, `/ftk-mom-report`, and `/ftk-ytd-report`.
     - Includes a FinOps hubs KQL skill and a read-only Azure MCP server.
   - Added marketplace entries so the plugin installs with `copilot plugin install microsoft/finops-toolkit`.
 

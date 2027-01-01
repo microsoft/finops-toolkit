@@ -1,0 +1,156 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "basics": {
+        "description": "Deploy Azure SRE Agent with Microsoft Cost Management or an existing FinOps hub as the cost data source.",
+        "location": {
+          "label": "Location",
+          "toolTip": "Select a supported Azure SRE Agent region.",
+          "allowedValues": [
+            "australiaeast",
+            "brazilsouth",
+            "canadacentral",
+            "centralindia",
+            "centralus",
+            "eastasia",
+            "eastus2",
+            "francecentral",
+            "italynorth",
+            "japaneast",
+            "japanwest",
+            "koreacentral",
+            "northcentralus",
+            "southafricanorth",
+            "southindia",
+            "southeastasia",
+            "spaincentral",
+            "swedencentral",
+            "uksouth",
+            "westcentralus",
+            "westus2",
+            "westus3"
+          ],
+          "resourceTypes": [
+            "Microsoft.App/agents",
+            "Microsoft.ManagedIdentity/userAssignedIdentities",
+            "Microsoft.OperationalInsights/workspaces",
+            "Microsoft.Insights/components",
+            "Microsoft.Resources/deploymentScripts"
+          ]
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "agentName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Agent name",
+        "toolTip": "Lowercase Azure SRE Agent name.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z][a-z0-9-]{1,30}[a-z0-9]$",
+          "validationMessage": "Enter 3 to 32 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "name": "configuration",
+        "label": "Configuration",
+        "elements": [
+          {
+            "name": "costSourceMode",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Cost data source",
+            "defaultValue": "Microsoft Cost Management",
+            "toolTip": "Select where the agent gets cost data.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Microsoft Cost Management",
+                  "value": "Native"
+                },
+                {
+                  "label": "FinOps hubs (Azure Data Explorer)",
+                  "value": "Hub"
+                },
+                {
+                  "label": "FinOps hubs (Microsoft Fabric)",
+                  "value": "Fabric"
+                }
+              ],
+              "required": true
+            }
+          },
+          {
+            "name": "finopsHubCluster",
+            "type": "Microsoft.Solutions.ResourceSelector",
+            "label": "FinOps hub Data Explorer cluster",
+            "toolTip": "Select the existing Azure Data Explorer cluster that contains the Hub database.",
+            "resourceType": "Microsoft.Kusto/clusters",
+            "options": {
+              "filter": {
+                "subscription": "onBasics",
+                "location": "all"
+              }
+            },
+            "constraints": {
+              "required": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Hub')]"
+          },
+          {
+            "name": "fabricMcpUri",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Fabric MCP server URI",
+            "toolTip": "In Fabric, open the Hub KQL database. In Database details, copy the MCP Server URI.",
+            "constraints": {
+              "required": "[equals(steps('configuration').costSourceMode, 'Fabric')]",
+              "regex": "^https://api\\.fabric\\.microsoft\\.com/v1/mcp/dataPlane/workspaces/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/items/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/kqlEndpoint$",
+              "validationMessage": "Enter the Hub database MCP Server URI ending in /kqlEndpoint, not the eventhouse query URI."
+            },
+            "visible": "[equals(steps('configuration').costSourceMode, 'Fabric')]"
+          },
+          {
+            "name": "enableDefaultTelemetry",
+            "type": "Microsoft.Common.CheckBox",
+            "label": "Enable deployment telemetry",
+            "toolTip": "Track anonymous deployment usage. No cost data is collected.",
+            "defaultValue": true
+          }
+        ]
+      },
+      {
+        "name": "tags",
+        "label": "Tags",
+        "elements": [
+          {
+            "name": "tagsByResource",
+            "label": "Tags",
+            "toolTip": "Tags to apply to resources.",
+            "type": "Microsoft.Common.TagsByResource",
+            "resources": [
+              "Microsoft.App/agents",
+              "Microsoft.Insights/components",
+              "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "Microsoft.OperationalInsights/workspaces",
+              "Microsoft.Resources/deploymentScripts"
+            ]
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "tagsByResource": "[steps('tags').tagsByResource]",
+      "agentName": "[basics('agentName')]",
+      "location": "[location()]",
+      "costSourceMode": "[if(equals(steps('configuration').costSourceMode, 'Fabric'), 'Hub', steps('configuration').costSourceMode)]",
+      "finopsHubClusterUri": "[if(equals(steps('configuration').costSourceMode, 'Fabric'), steps('configuration').fabricMcpUri, if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), concat('https://', steps('configuration').finopsHubCluster.name, '.', toLower(replace(steps('configuration').finopsHubCluster.location, ' ', '')), '.kusto.windows.net/Hub'), ''))]",
+      "finopsHubResourceGroupName": "[if(and(equals(steps('configuration').costSourceMode, 'Hub'), not(empty(steps('configuration').finopsHubCluster))), first(skip(split(steps('configuration').finopsHubCluster.id, '/'), 4)), '')]",
+      "enableDefaultTelemetry": "[steps('configuration').enableDefaultTelemetry]"
+    }
+  }
+}
