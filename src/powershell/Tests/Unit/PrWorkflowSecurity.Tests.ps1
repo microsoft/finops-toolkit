@@ -122,11 +122,12 @@ gh() {
         @{ Name = 'test'; Files = 'src/templates/finops-hub/test/main.bicep'; Changed = 'false' }
         @{ Name = 'empty diff'; Files = ''; Changed = 'false' }
         @{ Name = 'mixed diff'; Files = "src/templates/finops-hub/docs/setup.md`nsrc/templates/finops-hub/main.bicep"; Changed = 'true' }
+        @{ Name = 'over the file list limit'; Files = 'src/scripts/Build-Toolkit.ps1'; Changed = 'true'; Count = '3001' }
     ) {
         $output = Join-Path $TestDrive 'files-output'
         Remove-Item $output -ErrorAction SilentlyContinue
         $result = Invoke-WorkflowBash "$fakeGh`n$fileCheck" @{
-            GH_TEST_FILES = $Files; GH_TEST_FAILURE = 'false'; GITHUB_OUTPUT = $output
+            GH_TEST_FILES = $Files; GH_TEST_FAILURE = 'false'; GITHUB_OUTPUT = $output; CHANGED_FILES = $($Count ?? '1')
         }
         $result.ExitCode | Should -Be 0 -Because $result.Stderr
         (Get-Content $output -Raw).Trim() | Should -Be "changed=$Changed"
@@ -135,7 +136,7 @@ gh() {
     It 'Stops when the file-list request fails' {
         $output = Join-Path $TestDrive 'failed-files-output'
         $result = Invoke-WorkflowBash "$fakeGh`n$fileCheck" @{
-            GH_TEST_FILES = ''; GH_TEST_FAILURE = 'true'; GITHUB_OUTPUT = $output
+            GH_TEST_FILES = ''; GH_TEST_FAILURE = 'true'; GITHUB_OUTPUT = $output; CHANGED_FILES = '1'
         }
         $result.ExitCode | Should -Not -Be 0
         $result.Stderr | Should -Match 'File request failed'
