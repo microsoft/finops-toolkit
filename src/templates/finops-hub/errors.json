@@ -133,6 +133,12 @@
       "mitigation": "As a workaround to the missing data, FinOps toolkit reports attempt to identify the provider based on the available columns."
     },
     {
+      "code": "MissingXEffectiveUnitPrice",
+      "severity": "Informational",
+      "message": "This error code is shown in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `x_EffectiveUnitPrice` is null or 0. FinOps hubs doesn't change the effective unit price.",
+      "mitigation": "Export the affected months from Cost Management again and reingest the data. If the effective unit price is still 0, file a support request with the Cost Management team."
+    },
+    {
       "code": "NoDataIngested",
       "severity": "Critical",
       "message": "The export path is not a valid scope ID. FinOps hubs expects the export path to be an Azure resource ID for the scope the export was created to simplify management. This should not cause failures, but may result in confusing results for scope-related reports.",

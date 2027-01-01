@@ -37,4 +37,8 @@ Describe 'HubsCommitmentPriceFill' {
     It 'Should flag used commitments with no effective cost: <Name>' -ForEach $files {
         Get-Content -Path $FullName -Raw | Should -Match "CommitmentDiscountStatus == 'Used' and \(isempty\(EffectiveCost\) or EffectiveCost == 0\).*'MissingEffectiveCost,'"
     }
+
+    It 'Should flag used commitments with no effective unit price: <Name>' -ForEach $files {
+        Get-Content -Path $FullName -Raw | Should -Match "CommitmentDiscountStatus == 'Used' and \(isempty\(x_EffectiveUnitPrice\) or x_EffectiveUnitPrice == 0\).*'MissingXEffectiveUnitPrice,'"
+    }
 }

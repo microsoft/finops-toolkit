@@ -818,6 +818,16 @@ This error code appears in the `x_SourceChanges` column when `ProviderName` is n
 
 <br>
 
+## MissingXEffectiveUnitPrice
+
+<sup>Severity: Informational</sup>
+
+This error code appears in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `x_EffectiveUnitPrice` is null or 0. FinOps hubs doesn't change the effective unit price.
+
+**Mitigation**: Export the affected months from Cost Management again and reingest the data. If the effective unit price is still 0, file a support request with the Cost Management team.
+
+<br>
+
 ## Query '...' references other queries or steps
 
 <sup>Severity: Minor</sup>

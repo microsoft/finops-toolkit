@@ -390,6 +390,7 @@ Costs_transform_v1_2()
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(ResourceName),                            'MissingResourceName,',              ''),
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(ResourceType),                            'MissingResourceType,',              ''),
         iff(BilledCost > 0 and x_BilledUnitPrice == 0,                                                                              'MissingXBilledUnitPrice,',          ''),
+        iff(CommitmentDiscountStatus == 'Used' and (isempty(x_EffectiveUnitPrice) or x_EffectiveUnitPrice == 0) and (ContractedCost > 0 or ContractedUnitPrice > 0),'MissingXEffectiveUnitPrice,',       ''),
         iff(ChargeCategory == 'Purchase' and isnotempty(CommitmentDiscountId) and isempty(x_ResourceType),                          'MissingXResourceType,',             ''),
         iff(PricingCategory == 'Standard' and isnotempty(CommitmentDiscountId) and ChargeCategory == 'Usage',                       'PricingCategoryShouldBeCommitted,', '')
     ))
