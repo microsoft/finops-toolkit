@@ -4,24 +4,24 @@ table 'Data quality flags'
 
 	/// Rows with the selected data quality flag. x_SourceChanges is a comma-separated list of flags.
 	measure x_SourceChangeRows =
-			VAR flag = SELECTEDVALUE('Data quality flags'[Flag])
+			VAR flag = SELECTEDVALUE('Data quality flags'[x_SourceChange])
 			RETURN IF(NOT ISBLANK(flag), CALCULATE(COUNTROWS(Costs), KEEPFILTERS(FILTER(VALUES(Costs[x_SourceChanges]), CONTAINSSTRING("," & Costs[x_SourceChanges] & ",", "," & flag & ",")))))
 		formatString: #,0
 		lineageTag: d689a32b-5b28-4d5d-b6fd-f554f6f3511c
 
-	column Flag
+	column x_SourceChange
 		dataType: string
 		lineageTag: d2cc5747-0b2f-471d-8c13-78f6644d5b0b
 		summarizeBy: none
 		isNameInferred
-		sourceColumn: [Flag]
+		sourceColumn: [x_SourceChange]
 
 		annotation SummarizationSetBy = Automatic
 
 	partition 'Data quality flags' = calculated
 		mode: import
 		source =
-				DATATABLE("Flag", STRING, {
+				DATATABLE("x_SourceChange", STRING, {
 					{"ContractedCostLessThanEffectiveCost"},
 					{"InvalidChargeFrequency"},
 					{"InvalidEffectiveCost"},
