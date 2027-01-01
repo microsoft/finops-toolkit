@@ -126,6 +126,12 @@ if ($update -or $Version)
         }
     }
 
+    # Rebuild release archive pins so their versioned URI matches the new tag. Build-Toolkit calls
+    # Build-Archives too, but Start-Release calls this script directly, so without this, pins would
+    # stay on the old tag until the next full build, and the repo-wide pin check would fail.
+    Write-Verbose "Rebuilding release archive pins..."
+    & "$PSScriptRoot/Build-Archives.ps1" | Out-Null
+
     # Update version in plugin.json files (three-part semantic version)
     Write-Verbose "Updating plugin.json files..."
     $semVer = & "$PSScriptRoot/Get-Version" -AsSemVer

@@ -715,6 +715,29 @@ Examples:
 
 <br>
 
+## 🗜️ Build-Archives
+
+[Build-Archives.ps1](./Build-Archives.ps1) builds reproducible ZIP files that a template downloads at deploy time and verifies by hash (for example, the SRE agent recipe). These are not the template packages from Package-Toolkit. It writes the release URI and SHA-256 into a pin file the template reads.
+
+| Parameter | Description |
+| --------- | ----------- |
+| `‑Template` | Optional. Template name. Default = \* (all). |
+| `‑Check` | Optional. Fails when a pin file differs from the built archive. |
+| `‑OutDir` | Optional. Output folder for archives. Default = `/release`. |
+| `‑TemplatesDir` | Optional. Templates folder to scan for `.build.config` files. Default = `/src/templates`. |
+
+Declare archives in a template `.build.config`:
+
+```json
+"archives": [{
+  "name": "sre-agent-recipe-{tag}.zip",
+  "files": [{ "source": "extras-hub.json" }, { "source": "bicep/apply-extras.sh", "destination": "apply-extras.sh" }],
+  "pin": { "file": "recipe-release.json", "uriProperty": "uri", "hashProperty": "sha256" }
+}]
+```
+
+The zip lands in `release/` with the other release files, so the existing release step attaches it. The zip is reproducible (stored, sorted, LF, fixed timestamps). The pin file gets the versioned release URI and SHA-256. A Pester test fails when a pin is stale.
+
 ## 📦 Package-Toolkit
 
 [Package-Toolkit.ps1](./Package-Toolkit.ps1) packages all toolkit templates as ZIP files for release.
