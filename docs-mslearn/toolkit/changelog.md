@@ -127,6 +127,7 @@ _**Breaking change**_
 - **Changed**
   - Changed the `x_IncrementalRefreshDate` column in storage reports from text to Date/Time. Update any custom filters, measures, or visuals that treat it as text or a number ([#2314](https://github.com/microsoft/finops-toolkit/issues/2314)).
 - **Fixed**
+    - Fixed the missing price and cost visuals on the **DQ** page of the Rate optimization report, which filtered on flag names that hubs never set.
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
   - Fixed Power BI report savings to match the Data Explorer dashboard ([#2093](https://github.com/microsoft/finops-toolkit/issues/2093)).
