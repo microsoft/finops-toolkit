@@ -3,7 +3,7 @@ title: Update reports to use FOCUS columns
 description: Learn how to update existing reports from Cost Management actual or amortized datasets to use FOCUS columns.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 01/01/2027
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-learning-resources
@@ -81,7 +81,7 @@ Use the following table to update existing automation and reporting solutions to
 | PricingModel                 | `SavingsPlan`              | For all commitments, use **PricingCategory** = `Committed`; for savings plans only, use **CommitmentDiscountCategory** = `Spend`.                                   |
 | PricingModel                 | `Spot`                     | Use **PricingCategory** = `Dynamic` or **x_PricingSubcategory** = `Spot`.                                                                                           |
 | ProductId                    | (All)                      | Use **SkuId**.                                                                                                                                                      |
-| Quantity                     | (All)                      | For the usage amount, use **ConsumedQuantity**; for the amount you were charged for after accounting for pricing block size, use **PricingQuantity**.               |
+| Quantity                     | (All)                      | Use **PricingQuantity**, which has the same value. For the usage amount in individual units, use **ConsumedQuantity**.                                              |
 | ResellerMpnId                | (All)                      | Use **x_ResellerId**.                                                                                                                                               |
 | ResellerName                 | (All)                      | Use **x_ResellerName**.                                                                                                                                             |
 | ReservationId                | (All)                      | Use **CommitmentDiscountId**; split by `/` and use last segment for the reservation GUID.                                                                           |
