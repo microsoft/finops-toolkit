@@ -3,7 +3,7 @@ title: Upgrade your FinOps hubs
 description: Learn how to upgrade your existing FinOps hub instance to the latest version, including necessary steps and considerations.
 author: flanakin
 ms.author: micflan
-ms.date: 12/31/2026
+ms.date: 01/01/2027
 ms.topic: how-to
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -33,6 +33,17 @@ Before you upgrade, make sure you know what version you're currently running. Yo
 If you're using FinOps hubs older than 0.2, it's simplest to deploy a new instance. The steps in this tutorial don't account for differences leading up to 0.2. To deploy a new instance, see [Create a FinOps hub instance](deploy.md).
 
 For a list of changes since your release, refer to the [changelog](../changelog.md).
+
+> [!IMPORTANT]
+> If you deployed a v16 preview or development build (the `ftk-version` resource tag is `16.0-dev`), remove an unreleased column before you upgrade. The upgrade fails while the column exists. Run each command separately on the **Ingestion** database:
+>
+> ```kusto
+> .drop column Prices_final_v1_0.x_SkuOrderName ifexists
+> ```
+>
+> ```kusto
+> .drop column Prices_final_v1_2.x_SkuOrderName ifexists
+> ```
 
 <br>
 
@@ -71,17 +82,6 @@ You must manually update the Microsoft Fabric eventhouse database schema with ea
 ## Step 3: Deploy the FinOps hub template
 
 Upgrading a FinOps hub instance requires redeploying the latest version of the template. Deploying the template creates new resources and updates existing resources as needed. To ensure the existing instance is updated, ensure you specify the same hub name and Data Explorer cluster name or Fabric eventhouse query URI.
-
-> [!IMPORTANT]
-> If you deployed a v16 preview or development build (the `ftk-version` resource tag is `16.0-dev`), remove an unreleased column before you upgrade. The upgrade fails while the column exists. Run each command separately on the **Ingestion** database:
->
-> ```kusto
-> .drop column Prices_final_v1_0.x_SkuOrderName ifexists
-> ```
->
-> ```kusto
-> .drop column Prices_final_v1_2.x_SkuOrderName ifexists
-> ```
 
 <!-- prettier-ignore-start -->
 > [!div class="nextstepaction"]
