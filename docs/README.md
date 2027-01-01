@@ -18,9 +18,9 @@ Automate and extend the Microsoft Cloud with starter kits, scripts, and advanced
 ---
 
 <div id="whats-new" class="ftk-new">
-    <h3>What's new in October 2026<span class="ftk-version">v15</span></h3>
+    <h3>What's new in December 2026<span class="ftk-version">v16</span></h3>
     <p>
-        October adds a shared FinOps Toolkit plugin for Claude Code and GitHub Copilot CLI, private networking support for FinOps hubs, a new Instance size flexibility open dataset, several KQL performance and correctness fixes across hubs, workbooks, and alerts, and minor improvements in Power BI, the Optimization Engine, and the PowerShell module.
+        December adds FinOps Explorer, Fabric F0 on-demand capacity for FinOps hubs, incremental refresh for Power BI storage reports, and new PowerShell hub deployment options.
     </p>
     <p><a target="_blank" href="https://learn.microsoft.com/cloud-computing/finops/toolkit/changelog">See all changes</a></p>
 </div>
@@ -262,11 +262,12 @@ Whether you're looking for a little assistance or are interested in contributing
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/bpurchell"><img src="https://avatars.githubusercontent.com/u/40211715?v=4&size=100" width="100px" height="100px" alt="Brian Purchell"/><br /><sub><b>Brian Purchell</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=bpurchell" title="Code">💻</a></td>
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/danfiedler-msft"><img src="https://avatars.githubusercontent.com/u/151573964?v=4&size=100" width="100px" height="100px" alt="Dan Fiedler"/><br /><sub><b>Dan Fiedler</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=danfiedler-msft" title="Code">💻</a></td>
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/keerthimath"><img src="https://avatars.githubusercontent.com/u/50626041?v=4&size=100" width="100px" height="100px" alt="Keerthi Math"/><br /><sub><b>Keerthi Math</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=keerthimath" title="Documentation">📖</a></td>
-      <td align="center" valign="top" width="16.66%"><a href="https://github.com/Chaithanyanallamothu"><img src="https://avatars.githubusercontent.com/u/165394070?v=4&size=100" width="100px" height="100px" alt="Chaithanya Nallamothu"/><br /><sub><b>Chaithanya Nallamothu</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Chaithanyanallamothu" title="Code">💻</a></td>
-      <td align="center" valign="top" width="16.66%"><a href="https://renatocamara.net"><img src="https://avatars.githubusercontent.com/u/833283?v=4&size=100" width="100px" height="100px" alt="Renato Camara"/><br /><sub><b>Renato Camara</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=renatocamara" title="Code">💻</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/Chaithanyanallamothu"><img src="https://avatars.githubusercontent.com/u/165394070?v=4&size=100" width="100px" height="100px" alt="Chaithanya Nallamothu"/><br /><sub><b>Chaithanya Nallamothu</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Chaithanyanallamothu" title="Code">💻</a> <a href="https://github.com/microsoft/finops-toolkit/commits?author=Chaithanyanallamothu" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://renatocamara.net"><img src="https://avatars.githubusercontent.com/u/833283?v=4&size=100" width="100px" height="100px" alt="Renato Camara"/><br /><sub><b>Renato Camara</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=renatocamara" title="Code">💻</a> <a href="https://github.com/microsoft/finops-toolkit/commits?author=renatocamara" title="Documentation">📖</a></td>
     </tr>
     <tr>
       <td align="center" valign="top" width="16.66%"><a href="https://github.com/Labu1"><img src="https://avatars.githubusercontent.com/u/64380154?v=4&size=100" width="100px" height="100px" alt="Toprak"/><br /><sub><b>Toprak</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=Labu1" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/z-larsen"><img src="https://avatars.githubusercontent.com/u/253127886?v=4&size=100" width="100px" height="100px" alt="Zac Larsen"/><br /><sub><b>Zac Larsen</b></sub></a><br /><a href="https://github.com/microsoft/finops-toolkit/commits?author=z-larsen" title="Code">💻</a> <a href="https://github.com/microsoft/finops-toolkit/commits?author=z-larsen" title="Documentation">📖</a> <a href="https://github.com/microsoft/finops-toolkit/pulls?q=is%3Apr+reviewed-by%3Az-larsen" title="Reviewed Pull Requests">👀</a></td>
     </tr>
   </tbody>
 </table>
