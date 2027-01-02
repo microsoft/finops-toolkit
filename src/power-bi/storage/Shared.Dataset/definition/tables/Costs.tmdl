@@ -1521,10 +1521,9 @@ table Costs
 							// {"x_PartnerCreditApplied",  type logical}
 						}
 					),
-					OptionalFixes = if PerformDeprecatedOptimizations = false then Fixes else Table.ReplaceValue(
+					OptionalFixes = if PerformDeprecatedOptimizations = false then Fixes else Table.AddColumn(
 						// Track all the changes we're about to make before we make them for transparency
-						Table.AddColumn(
-										Fixes,
+						Fixes,
 							"x_SourceChanges",
 							each let
 								value = Text.Combine(List.RemoveNulls({
@@ -1540,6 +1539,9 @@ table Costs
 							in
 								output
 						),
+				
+					// Always runs: the model column is a whole number, so text terms (e.g., P1M) fail the refresh
+					SkuTerm = Table.ReplaceValue(_ensureCol(OptionalFixes, "x_SkuTerm"),
 						// Normalize x_SkuTerm to an integer count of months. Handles legacy string values
 						// (1Year/3Years/5Years), ISO 8601 durations (P1Y/P3Y/P5Y/P10Y and any future PnY/PnM),
 						// numeric strings, and coerces blank/unparseable values to null. Mirrors Prices.tmdl.
@@ -1559,7 +1561,7 @@ table Costs
 						Table.TransformColumnTypes(
 							if #"Experimental: Add Missing Prices" = false then
 								// Copy prices/costs from related columns
-								Table.ReplaceValue(Table.ReplaceValue(Table.ReplaceValue(Table.ReplaceValue(OptionalFixes,
+								Table.ReplaceValue(Table.ReplaceValue(Table.ReplaceValue(Table.ReplaceValue(SkuTerm,
 									0.0, each if [x_EffectiveUnitPrice] <> 0                                 then [x_EffectiveUnitPrice] else [ContractedUnitPrice], Replacer.ReplaceValue, {"ContractedUnitPrice"}),
 									0.0, each if ([ContractedUnitPrice] <> 0 or [x_EffectiveUnitPrice] <> 0) then [ContractedUnitPrice]  else [ListUnitPrice],       Replacer.ReplaceValue, {"ListUnitPrice"}),
 									0.0, each if [EffectiveCost] <> 0                                        then [EffectiveCost]        else [ContractedCost],      Replacer.ReplaceValue, {"ContractedCost"}),
@@ -1570,7 +1572,7 @@ table Costs
 										// Join only the rows/columns that need to be joined
 										Table.ExpandTableColumn(
 											Table.NestedJoin(
-												Table.AddColumn(OptionalFixes, "tmp_MeterOfferStart", each [x_SkuMeterId] & [x_SkuOfferId] & DateTimeZone.ToText([ChargePeriodStart], [Format="yyyy-MM"])),
+												Table.AddColumn(SkuTerm, "tmp_MeterOfferStart", each [x_SkuMeterId] & [x_SkuOfferId] & DateTimeZone.ToText([ChargePeriodStart], [Format="yyyy-MM"])),
 												{"tmp_MeterOfferStart"},
 												// Join missing prices with the cost rows that are missing those prices
 												Table.SelectColumns(

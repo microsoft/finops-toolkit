@@ -39,4 +39,17 @@ Describe 'PowerQuerySkuDetailsCasts' {
         $text | Should -Match '"tmp_VMvCPUs",\s*each try [^,]+ otherwise null'
         $text | Should -Match '"tmp_SQLvCores",\s*each try [^,]+ otherwise null'
     }
+
+    It 'Normalizes x_SkuTerm in the storage Costs query even when optional optimizations are off' {
+        $root = (Resolve-Path "$PSScriptRoot/../../../..").Path
+        $text = Get-Content -Path (Join-Path $root 'src/power-bi/storage/Shared.Dataset/definition/tables/Costs.tmdl') -Raw
+        $text | Should -Match 'SkuTerm = Table\.ReplaceValue\(_ensureCol\(OptionalFixes, "x_SkuTerm"\)'
+        $text | Should -Match 'OptionalFixes = if PerformDeprecatedOptimizations = false then Fixes else Table\.AddColumn\('
+    }
+
+    It 'Does not pass unparsed x_SkuTerm text through in ftk_NormalizeSchema' {
+        $root = (Resolve-Path "$PSScriptRoot/../../../..").Path
+        $text = Get-Content -Path (Join-Path $root 'src/power-bi/queries/ftk_NormalizeSchema.pq') -Raw
+        $text | Should -Match 'otherwise null else try Number\.FromText\(\[tmp_SkuTerm\]\) otherwise null, type number'
+    }
 }
