@@ -360,25 +360,23 @@ Costs()
 | extend x_SkuImageType = tostring(x_SkuDetails.ImageType)
 | extend x_SkuType      = tostring(x_SkuDetails.ServiceType)
 | extend x_ConsumedCoreHours = iff(isnotempty(x_SkuCoreCount), x_SkuCoreCount * ConsumedQuantity, toreal(''))
-| extend x_SkuLicenseStatus = case(
-    ChargeCategory != 'Usage', '',
-    (x_SkuMeterCategory in ('Virtual Machines', 'Virtual Machine Licenses') and x_SkuMeterSubcategory contains 'Windows') or tmp_SQLAHB == 'false', 'Not Enabled',
-    x_SkuDetails.ImageType contains 'Windows Server BYOL' or tmp_SQLAHB == 'true' or x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'Enabled',
-    ''
-)
 | extend x_SkuLicenseType = case(
     ChargeCategory != 'Usage', '',
-    x_SkuMeterCategory in ('Virtual Machines', 'Virtual Machine Licenses') and (x_SkuMeterSubcategory contains 'Windows' or x_SkuDetails.ImageType contains 'Windows Server BYOL'), 'Windows Server',
+    x_SkuMeterCategory in ('Virtual Machines', 'Virtual Machine Licenses') and (x_SkuMeterSubcategory has 'Windows' or x_SkuDetails.ImageType has 'Windows Server BYOL'), 'Windows Server',
     isnotempty(tmp_SQLAHB) or x_SkuMeterSubcategory == 'SQL Server Azure Hybrid Benefit', 'SQL Server',
     ''
 )
+| extend x_SkuLicenseStatus = case(
+    isempty(x_SkuLicenseType), '',
+    x_SkuDetails.ImageType has 'Windows Server BYOL' or tmp_SQLAHB == 'true' or x_SkuMeterSubcategory has 'Azure Hybrid Benefit', 'Enabled',
+    x_SkuMeterSubcategory has 'Windows' or tmp_SQLAHB == 'false', 'Not enabled',
+    ''
+)
 | extend x_SkuLicenseQuantity = case(
-    isempty(x_SkuCoreCount), toint(''),
-    x_SkuCoreCount <= 8, 8,
-    x_SkuCoreCount <= 16, 16,
-    x_SkuCoreCount == 20, 24,
-    x_SkuCoreCount > 20, x_SkuCoreCount,
-    toint('')
+    isempty(x_SkuCoreCount) or isempty(x_SkuLicenseType), int(null),
+    // SQL Server requires at least 4 core licenses per VM; Windows Server requires at least 8
+    x_SkuLicenseType == 'SQL Server', max_of(x_SkuCoreCount, int(4)),
+    max_of(x_SkuCoreCount, int(8))
 )
 | extend x_SkuLicenseUnit = iff(isnotempty(x_SkuLicenseQuantity), 'Cores', '')
 | extend x_SkuLicenseUnusedQuantity = x_SkuLicenseQuantity - x_SkuCoreCount

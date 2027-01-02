@@ -189,6 +189,10 @@ Transforms:
   - Only recompute `ContractedCost` when it differs beyond a null-safe tolerance, avoiding no-op rewrites that polluted the `x_SourceValues` audit trail.
   - Enrich dimensions (`PricingUnits`, `Regions`, `ResourceTypes`, `Services`) with `lookup` instead of `join`.
   - Deduplicate the `Services` mapping per resource type to prevent cost row fan-out.
+- v16+:
+  - Use a minimum of 4 core licenses for SQL Server and 8 for Windows Server in `x_SkuLicenseQuantity` ([#2292](https://github.com/microsoft/finops-toolkit/issues/2292)).
+  - Leave `x_SkuLicenseQuantity` and `x_SkuLicenseUnit` empty when `x_SkuLicenseType` is empty.
+  - Set `x_SkuLicenseStatus` to `Not enabled` instead of `Not Enabled`. Costs ingested before upgrading keep the old values until they're reingested.
 
 ### Price data transforms
 
