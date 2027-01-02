@@ -5,7 +5,7 @@
 //   Shows the share of total core hours for each discount type, including On Demand.
 // Author: FinOps Toolkit Team
 // Parameters:
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Each row represents a commitment discount type with total consumed core hours and percent of total.
@@ -15,7 +15,7 @@
 // ============================================================================
 
 // Commitment Discount Utilization (Custom Date Range)
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 let base = Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate

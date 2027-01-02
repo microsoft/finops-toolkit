@@ -5,7 +5,7 @@
 //   Useful for calculating savings and understanding the impact of discounts from rate optimization efforts on costs.
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Reports cost, negotiated discount savings, commitment discount savings, total savings, and Effective Savings Rate.
@@ -13,7 +13,7 @@
 //   Use this query to quantify negotiated discount savings, commitment discount savings, total savings, or Effective Savings Rate.
 // Last Tested: 2025-05-20
 // =========================================================================
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
