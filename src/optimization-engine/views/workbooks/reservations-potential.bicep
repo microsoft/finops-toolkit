@@ -13,6 +13,8 @@ param resourceTags object
 
 param resourceGroupLocation string = resourceGroup().location
 
+var ftkRef = contains(loadTextContent('../../ftkver.txt'), '-') ? 'refs/heads/dev' : 'refs/tags/${loadTextContent('../../ftktag.txt')}'
+
 resource workbookId_resource 'microsoft.insights/workbooks@2022-04-01' = {
   name: workbookId
   location: resourceGroupLocation
@@ -20,7 +22,7 @@ resource workbookId_resource 'microsoft.insights/workbooks@2022-04-01' = {
   kind: 'shared'
   properties: {
     displayName: workbookDisplayName
-    serializedData: string(loadJsonContent('reservations-potential.json'))
+    serializedData: replace(string(loadJsonContent('reservations-potential.json')), 'refs/tags/$$ftktag$$', ftkRef)
     version: '1.0'
     sourceId: workbookSourceId
     category: workbookType
