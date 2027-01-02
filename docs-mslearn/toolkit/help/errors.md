@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 12/29/2026
+ms.date: 01/02/2027
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -772,6 +772,16 @@ For details on how missing prices affect savings calculations, see [Understandin
 
 <br>
 
+## MissingEffectiveCost
+
+<sup>Severity: Informational</sup>
+
+This error code appears in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `EffectiveCost` is null or 0. FinOps hubs doesn't change the effective cost, so commitment discount savings for these rows are overstated.
+
+**Mitigation**: Export the affected months from Cost Management again and reingest the data. If the effective cost is still 0, file a support request with the Cost Management team.
+
+<br>
+
 ## MissingListCost
 
 <sup>Severity: Informational</sup>
@@ -805,6 +815,16 @@ For details on how missing prices affect savings calculations, see [Understandin
 This error code appears in the `x_SourceChanges` column when `ProviderName` is null. The error indicates the provider of the dataset (for example, Microsoft Cost Management) didn't include a `ProviderName` value for the specified rows.
 
 **Mitigation**: As a workaround to the missing data, FinOps toolkit reports try to identify the provider based on the available columns.
+
+<br>
+
+## MissingXEffectiveUnitPrice
+
+<sup>Severity: Informational</sup>
+
+This error code appears in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `x_EffectiveUnitPrice` is null or 0. FinOps hubs doesn't change the effective unit price.
+
+**Mitigation**: Export the affected months from Cost Management again and reingest the data. If the effective unit price is still 0, file a support request with the Cost Management team.
 
 <br>
 

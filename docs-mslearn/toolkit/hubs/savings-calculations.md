@@ -3,7 +3,7 @@ title: Understanding savings calculations in FinOps toolkit
 description: Learn how savings values are calculated and displayed in FinOps toolkit reports, including negative savings and missing price scenarios.
 author: flanakin
 ms.author: micflan
-ms.date: 04/01/2026
+ms.date: 01/02/2027
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -115,6 +115,7 @@ Costs
 | extend ContractedOverList      = iff(ListCost < ContractedCost,      ListCost - ContractedCost,      decimal(0))
 | extend EffectiveOverList       = iff(ListCost < EffectiveCost,       ListCost - EffectiveCost,       decimal(0))
 | extend scenario = case(
+    ListCost == 0 and CommitmentDiscountStatus == 'Unused', 'Unused commitment',
     ListCost == 0 and CommitmentDiscountCategory == 'Usage' and ChargeCategory == 'Usage', 'Reservation usage missing list',
     ListCost == 0 and CommitmentDiscountCategory == 'Usage' and ChargeCategory == 'Purchase', 'Reservation purchase missing list',
     ListCost == 0 and CommitmentDiscountCategory == 'Spend' and ChargeCategory == 'Usage', 'Savings plan usage missing list',

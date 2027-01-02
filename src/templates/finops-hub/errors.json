@@ -109,6 +109,12 @@
       "mitigation": "As a workaround to the missing data, FinOps toolkit reports copy the `EffectiveUnitPrice` into the `ContractedUnitPrice` column for rows flagged with this error code. Savings will not be available for these records. To calculate complete savings, you can join cost and usage data with prices. For additional details, see [issue #873](https://github.com/microsoft/finops-toolkit/issues/873)."
     },
     {
+      "code": "MissingEffectiveCost",
+      "severity": "Informational",
+      "message": "This error code is shown in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `EffectiveCost` is null or 0. FinOps hubs doesn't change the effective cost, so commitment discount savings for these rows are overstated.",
+      "mitigation": "Export the affected months from Cost Management again and reingest the data. If the effective cost is still 0, file a support request with the Cost Management team."
+    },
+    {
       "code": "MissingListCost",
       "severity": "Informational",
       "message": "This error code is shown in the `x_SourceChanges` column when `ListCost` is either null or 0 and `ContractedCost` is greater than 0. The error indicates Microsoft Cost Management did not include `ListCost` for the specified rows, which means savings cannot be calculated.",
@@ -125,6 +131,12 @@
       "severity": "Informational",
       "message": "This error code is shown in the `x_SourceChanges` column when `ProviderName` is null. The error indicates the provider of the dataset (for example, Microsoft Cost Management) did not include a `ProviderName` value for the specified rows.",
       "mitigation": "As a workaround to the missing data, FinOps toolkit reports attempt to identify the provider based on the available columns."
+    },
+    {
+      "code": "MissingXEffectiveUnitPrice",
+      "severity": "Informational",
+      "message": "This error code is shown in the `x_SourceChanges` column when commitment discount usage has a contracted cost but `x_EffectiveUnitPrice` is null or 0. FinOps hubs doesn't change the effective unit price.",
+      "mitigation": "Export the affected months from Cost Management again and reingest the data. If the effective unit price is still 0, file a support request with the Cost Management team."
     },
     {
       "code": "NoDataIngested",
