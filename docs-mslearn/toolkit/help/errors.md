@@ -3,7 +3,7 @@ title: Troubleshoot common FinOps toolkit errors
 description: This article describes common FinOps toolkit errors and provides solutions to help you resolve issues you might encounter.
 author: flanakin
 ms.author: micflan
-ms.date: 01/01/2027
+ms.date: 01/02/2027
 ms.topic: troubleshooting
 ms.service: finops
 ms.subservice: finops-toolkit
