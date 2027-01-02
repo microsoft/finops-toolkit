@@ -23,7 +23,7 @@ Describe 'HubsContractedCostGuard' {
     BeforeAll {
         $repoRoot = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $harnessPath = Join-Path $repoRoot 'src/powershell/Tests/assets/ContractedCostTolerance.kql'
-        $toleranceGuard = 'isnotempty(ContractedUnitPrice) and (isempty(ContractedCost) or abs(ContractedCost - ContractedUnitPrice * PricingQuantity) >= 0.0001)'
+        $toleranceGuard = 'isnotempty(ContractedUnitPrice) and not(CommitmentDiscountStatus == ''Unused'' or ChargeSubcategory == ''Unused Commitment'') and (isempty(ContractedCost) or abs(ContractedCost - ContractedUnitPrice * PricingQuantity) >= 0.0001)'
     }
 
     Context 'Tolerance guard' {
