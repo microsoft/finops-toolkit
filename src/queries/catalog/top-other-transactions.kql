@@ -7,7 +7,7 @@
 //
 // Parameters:
 //   N: Number of top transactions to return (default: 10)
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 //
 // Output:
@@ -19,9 +19,13 @@
 //   Example: Marketplace SaaS, third-party, or other direct purchases.
 // ============================================================================
 let N = 10;
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 Costs()
-| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate and tolower(tostring(ChargeCategory)) != 'usage' and isempty(CommitmentDiscountType) and toreal(BilledCost) > 0
-| top N by toreal(BilledCost)
+| where isnotempty(BillingCurrency)
+| where ChargePeriodStart >= startDate and ChargePeriodStart < endDate and ChargeCategory !~ 'Usage' and isempty(CommitmentDiscountType) and toreal(BilledCost) > 0
+| order by BillingCurrency asc, toreal(BilledCost) desc
+| extend CurrencyRank = row_number(1, BillingCurrency != prev(BillingCurrency))
+| where CurrencyRank <= N
+| project-away CurrencyRank
 | project ChargePeriodStart, ChargeCategory, BilledCost, BillingCurrency, SubAccountName, x_InvoiceSectionName, PricingCategory, PricingQuantity, PricingUnit, ProviderName, PublisherName

@@ -1,4 +1,4 @@
-# Copyright (c) Microsoft Corporation.
+﻿# Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
 <#
@@ -71,13 +71,7 @@ Describe 'HubsKqlOperators' {
         # contains is only allowed where the needle may be fused inside a larger token (substring semantics required).
         # To add an entry: prove the substring requirement, add per-row fixtures to StringOperatorEquivalence.kql,
         # run the harness against a Kusto database, and document the justification here.
-        $containsAllowlist = @(
-            # ConsumedUnit carries fused unit forms (e.g. 'Mbps'); has would not match them and the needles are
-            # below the 3-character term index minimum anyway, so has offers no benefit here.
-            @{ File = 'storage-tier-distribution.kql'; Needle = 'PB' }
-            @{ File = 'storage-tier-distribution.kql'; Needle = 'TB' }
-            @{ File = 'storage-tier-distribution.kql'; Needle = 'MB' }
-        )
+        $containsAllowlist = @()
     }
 
     Context 'Case-insensitive comparisons' {
