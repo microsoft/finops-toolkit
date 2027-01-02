@@ -21,7 +21,15 @@ Describe 'HubsCommitmentPriceFill' {
         $content.Contains("and (x_EffectiveUnitPrice != 0 or CommitmentDiscountStatus == 'Used' or ChargeSubcategory == 'Used Commitment')") | Should -BeTrue
         foreach ($column in 'ListUnitPrice', 'ListCost')
         {
-            $content.Contains("$column != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment'), $column,") | Should -BeTrue
+            $content.Contains("$column != 0) or (EffectiveCost == 0 and BilledCost == 0 and ((CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment') or ") | Should -BeTrue
+        }
+    }
+
+    It 'Should not fill list values when contracted cost cannot be filled: <Name>' -ForEach $files {
+        $content = Get-Content -Path $FullName -Raw
+        foreach ($column in 'ListUnitPrice', 'ListCost')
+        {
+            $content.Contains("$column != 0) or (EffectiveCost == 0 and BilledCost == 0 and ((CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment') or isempty(coalesce(ContractedCost, x_OnDemandCost, x_Cost)) or coalesce(ContractedCost, x_OnDemandCost, x_Cost) == 0)), $column,") | Should -BeTrue
         }
     }
 

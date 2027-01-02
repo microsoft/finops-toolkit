@@ -496,7 +496,7 @@ Costs_transform_v1_2()
     )
     | extend ListUnitPrice = case(
         // If price is already correct, keep that
-        (isnotempty(ListUnitPrice) and ListUnitPrice != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment'), ListUnitPrice,
+        (isnotempty(ListUnitPrice) and ListUnitPrice != 0) or (EffectiveCost == 0 and BilledCost == 0 and ((CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment') or isempty(coalesce(ContractedCost, x_OnDemandCost, x_Cost)) or coalesce(ContractedCost, x_OnDemandCost, x_Cost) == 0)), ListUnitPrice,
         // If both prices use the same scale, use the new one
         PricingUnit == PricingUnit1 and x_PricingBlockSize == x_PricingBlockSize1, ListUnitPrice1 * x_BillingExchangeRate,
         // If prices are the same unit but not the same scale, use the new one but correct the scale
@@ -522,7 +522,7 @@ Costs_transform_v1_2()
     )
     | extend ListCost = case(
         // If not set or there's no cost, keep the original value
-        (isnotempty(ListCost) and ListCost != 0) or (EffectiveCost == 0 and BilledCost == 0 and CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment'), ListCost,
+        (isnotempty(ListCost) and ListCost != 0) or (EffectiveCost == 0 and BilledCost == 0 and ((CommitmentDiscountStatus != 'Used' and ChargeSubcategory != 'Used Commitment') or isempty(coalesce(ContractedCost, x_OnDemandCost, x_Cost)) or coalesce(ContractedCost, x_OnDemandCost, x_Cost) == 0)), ListCost,
         // ListCost is 0 in all other scenarios...
         // If 0 and there's a contracted cost and prices are the same, use ContractedCost
         isnotempty(ContractedCost) and ContractedCost != 0 and ListUnitPrice == ContractedUnitPrice, ContractedCost,
