@@ -7,7 +7,7 @@
 // Formula: Allocation Accuracy Index (AAI) = (Directly Attributed Costs / Total Infrastructure Costs) × 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; start date for the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; start date for the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; end date for the reporting period (default: startofmonth(now()))
 //   allocationEvidenceTagKeys: dynamic; tag keys treated as ownership evidence (default: dynamic(['cost-center','team','owner','application','product']))
 // Output:
@@ -18,7 +18,7 @@
 // Scope Notes: Hub-only AAI. Does not include on-prem, SaaS, or other infrastructure outside Hub schema.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let allocationEvidenceTagKeys = dynamic(['cost-center','team','owner','application','product']);
 Costs()

@@ -7,7 +7,7 @@
 // Formula: (Total Effective Costs Associated with Unallocated CSP Cloud Resources During a Period of Time / Total CSP Cloud Costs During a Period of Time)
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; start of the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; start of the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; end of the reporting period (default: startofmonth(now()))
 //   allocationEvidenceTagKeys: dynamic; tag keys that count as allocation evidence
 //     (default: dynamic(['cost-center','team','owner','application','product']))
@@ -25,7 +25,7 @@
 //   non-resource charges should be excluded from the KPI denominator.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned (SEM0019 fixed with real literal defaults)
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let allocationEvidenceTagKeys = dynamic(['cost-center','team','owner','application','product']);
 Costs()

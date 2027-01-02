@@ -9,7 +9,7 @@
 //   EffectiveAverageCostPerCore = (sum(EffectiveCost for compute usage rows) + sum(EffectiveCost where CommitmentDiscountStatus=='Unused' AND isnotempty(CommitmentDiscountCategory))) / sum(x_ConsumedCoreHours for compute usage rows)
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; start of the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; start of the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; end of the reporting period, exclusive (default: startofmonth(now()))
 // Output:
 //   One row per BillingCurrency with BillingCurrency, ComputeUsageEffectiveCost, UnusedCommitmentCost, TotalCoreHours, HourlyCostPerCore, and EffectiveAverageCostPerCore.
@@ -24,7 +24,7 @@
 //   Core counts reflect billed VCPUs/vCores from x_SkuDetails, and all monetary values remain denominated in BillingCurrency rather than normalized USD.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned; HourlyCostPerCore=0.019 in BillingCurrency
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate

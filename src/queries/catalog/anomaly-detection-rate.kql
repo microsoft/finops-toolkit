@@ -7,7 +7,7 @@
 // Formula: Total Cost of Anomaly Spikes / Total Spend = Anomaly Cost %
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; Start date for the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; Start date for the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; End date for the reporting period (default: startofmonth(now()))
 //   sensitivity: real; Anomaly detection sensitivity for series_decompose_anomalies() (default: 1.5)
 // Output:
@@ -19,7 +19,7 @@
 //   Missing days are zero-filled via make-series default=0.0, and commitment purchase rows are excluded to avoid amortization double-counting.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 13 rows returned (per service category)
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let sensitivity = 1.5;
 let expanded = materialize(

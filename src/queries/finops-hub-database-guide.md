@@ -177,7 +177,7 @@ To see this on your own data:
 
 ```kusto
 Costs()
-| where ChargePeriodStart >= startofmonth(ago(30d))
+| where ChargePeriodStart >= startofmonth(now(), -1)
 | where isnotempty(x_SkuMeterCategory) and isnotempty(ServiceCategory)
 | summarize ServiceCategories = dcount(ServiceCategory) by x_SkuMeterCategory
 | where ServiceCategories > 1
@@ -201,7 +201,7 @@ the coarser one and the one that is portable across providers.
 >
 > ```kusto
 > Costs()
-> | where ChargePeriodStart >= startofmonth(ago(30d))
+> | where ChargePeriodStart >= startofmonth(now(), -1)
 > | summarize Cost = sum(EffectiveCost) by IsPopulated = isnotempty(ServiceSubcategory)
 > ```
 

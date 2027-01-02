@@ -7,7 +7,7 @@
 // Formula: Commitment Utilization Score = (Used Commitment / Total Commitment) x 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; start date for the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; start date for the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; end date for the reporting period (default: startofmonth(now()))
 // Output:
 //   Each row represents one commitment or a per-currency grand total with BillingCurrency,
@@ -20,7 +20,7 @@
 //   and Usage-category quantities remain ConsumedUnit-dependent but valid as a ratio within each commitment.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS_SCHEMA_WITH_DATA_GAP — query executed and returned expected columns; the hub has 0 commitment-discount rows in the test window, so value semantics require re-UAT on a commitment-active hub.
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let commitmentRows = materialize(
     Costs()

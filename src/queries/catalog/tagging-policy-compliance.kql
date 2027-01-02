@@ -9,7 +9,7 @@
 //           / Total CSP Cloud Effective Costs During a Period of Time) x 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; Start date for the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; Start date for the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; End date for the reporting period (default: startofmonth(now()))
 //   requiredTagKeys: dynamic; Array of tag key strings that must all be present and non-empty
 //                    (default: dynamic(['cost-center', 'environment', 'owner']))
@@ -26,7 +26,7 @@
 //   or missing/empty required-key values are treated as non-compliant.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS — 1 row returned in 3.04 seconds after distinct-tag optimization
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let requiredTagKeys = dynamic(['cost-center', 'environment', 'owner']);
 let base = materialize(

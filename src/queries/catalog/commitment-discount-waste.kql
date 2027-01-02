@@ -9,7 +9,7 @@
 // Formula: (Cost of Commitment Discount unused / total cost Commitment Discount) x 100
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime = startofmonth(ago(30d))
+//   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
 // Output:
 //   BillingCurrency: string. Billing currency for the commitment or grand-total row.
@@ -35,7 +35,7 @@
 //     EffectiveCost as the cost basis for commitment-discount waste analytics.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS_SCHEMA_WITH_DATA_GAP — query executed and returned expected columns; the hub has 0 commitment-discount rows in the test window, so value semantics require re-UAT on a commitment-active hub.
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let filteredCosts =
     Costs()

@@ -9,7 +9,7 @@
 //   Power BI, dashboards, and custom analytics.
 //
 // Parameters:
-//   startDate: Start of the reporting window (default: startofmonth(ago(30d)))
+//   startDate: Start of the reporting window (default: startofmonth(now(), -1))
 //   endDate: End of the reporting window (default: startofmonth(now()))
 //
 // Key Features:
@@ -31,7 +31,7 @@
 //   See finops-hub-database-guide.md#column-definitions in the queries reference directory
 // ============================================================================
 
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 Costs()
 //

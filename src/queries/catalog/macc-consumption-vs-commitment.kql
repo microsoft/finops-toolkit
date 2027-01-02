@@ -7,7 +7,7 @@
 // Formula: Consumption versus Commitment = Actual Consumption Units / Committed Units
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime = startofmonth(ago(30d))
+//   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
 // Output:
 //   Each row represents one billing profile + currency + calendar month with ConsumptionAmount, CommitmentAmount, ConsumptionVsCommitmentRatio, and CommitmentBurnPercent. Per-profile CommitmentAmount and ConsumptionAmount sum to account-level totals; the ratio is uniform within an account by construction of the proportional allocation.
@@ -26,7 +26,7 @@
 //   allocation pattern below resolves both findings.
 // Last Tested: 2026-05-28 against a FinOps Hub ADX cluster (1,366,763 cost rows in 2026-04 window). UAT result: PASS_SCHEMA_WITH_DATA_GAP — 1 row returned; test hub has 0 Transactions() rows and 0 x_MonetaryCommitment rows, so MACC value semantics require re-UAT on a MACC-active hub.
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let profileConsumption =
     Costs()
