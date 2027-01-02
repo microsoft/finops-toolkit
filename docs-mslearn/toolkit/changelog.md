@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 01/02/2027
+ms.date: 01/01/2027
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -138,7 +138,7 @@ _**Breaking change**_
 - **Fixed**
   - Fixed the storage-based **Costs** query failing to refresh with `Type mismatch (DISP_E_TYPEMISMATCH 0x80020005)` when a row's SKU details don't have a numeric VCPUs or vCores value, or when the commitment term is text. Unreadable values are now empty ([#2297](https://github.com/microsoft/finops-toolkit/issues/2297)).
   - Fixed the missing price and cost tables on the **DQ** page of the Rate optimization report, which filtered on flag names that hubs never set.
-  - Fixed Effective Savings Rate in storage reports referring to a column that does not exist.
+  - Fixed page filters in the storage Rate optimization report that referred to a column missing from the model.
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
 

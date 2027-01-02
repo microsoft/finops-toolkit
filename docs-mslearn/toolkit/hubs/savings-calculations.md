@@ -3,12 +3,12 @@ title: Understanding savings calculations in FinOps toolkit
 description: Learn how savings values are calculated and displayed in FinOps toolkit reports, including negative savings and missing price scenarios.
 author: flanakin
 ms.author: micflan
-ms.date: 01/02/2027
+ms.date: 01/01/2027
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
 ms.reviewer: micflan
-#customer intent: As a FinOps user, I want to understand how savings calculations work in FinOps toolkit reports so that I can interpret negative savings and zero savings correctly.
+#customer intent: As a FinOps user, I want to understand how savings calculations work in FinOps toolkit reports so that I can interpret negative savings and missing prices correctly.
 ---
 
 <!-- cSpell:ignore nextstepaction -->
@@ -55,48 +55,44 @@ Negative savings are displayed as negative numbers (for example, -$100) because 
 
 <br>
 
-## Zero savings behavior
+## Missing price behavior
 
-**Zero savings are displayed when no reliable price comparison can be made.** This happens when:
+**FinOps toolkit surfaces don't all handle missing prices the same way.**
 
-- List prices are missing or null.
-- Contracted prices are missing or null.  
-- Reference prices are zero or invalid.
+- **Power BI reports** calculate savings from cost columns and treat a missing cost as 0. A missing list cost can show negative savings. A missing effective cost shows the full list cost as savings.
+- **Savings columns in FinOps hubs** (for example, `x_TotalSavings`) are 0 when the list or contracted cost they need is missing or 0, or when the difference is negative.
 
-When price data is missing, there's no reliable basis for calculating savings.
-
-**Example**: If list price data is missing but you paid $80 effective cost, savings show as $0 because we cannot determine if you saved money or overpaid.
+Review rows with missing prices before you rely on their savings.
 
 <br>
 
 ## Savings calculation examples
 
-The following table shows how different price scenarios are handled:
+The following table shows how Power BI reports calculate total savings for usage:
 
-| List Price | Effective Price | Savings Displayed | Explanation |
-|-----------:|----------------:|------------------:|-------------|
-| 100        | 100             | 0                 | No discount applied |
-| 100        | 80              | 20                | Standard savings of $20 |
-| 100        | 120             | -20               | Negative savings - overpaid by $20 |
-| *Missing*  | 80              | 0                 | Cannot calculate savings without list price |
-| 100        | *Missing*       | 0                 | Cannot calculate savings without effective price |
+| List cost | Effective cost | Total savings | Explanation |
+|----------:|---------------:|--------------:|-------------|
+| 100       | 100            | 0             | No discount applied |
+| 100       | 80             | 20            | Standard savings of $20 |
+| 100       | 120            | -20           | Negative savings - overpaid by $20 |
+| *Missing* | 80             | -80           | Missing list cost counts as 0 |
+| 100       | *Missing*      | 100           | Missing effective cost counts as 0 |
 
 <br>
 
 ## Impact on totals and aggregations
 
 > [!NOTE]
-> Power BI reports subtract costs on each row, excluding commitment discount purchases, so losses reduce savings totals. A row with a missing list price and $80 effective cost counts as -$80.
+> Power BI reports subtract costs on each row, excluding commitment discount purchases, so losses reduce savings totals.
 
 When you see negative savings in aggregated totals:
 
 - Some rows may be missing ListCost or ContractedCost.
 - Effective cost may be higher than your contracted cost for some commitment discounts.
 
-When prices are missing and zero savings are shown:
+When prices are missing:
 
-- Totals will be lower than the complete savings picture.
-- This is expected behavior and indicates incomplete price data.
+- Totals can be higher or lower than your actual savings.
 - Consider exporting the price sheet and re-ingesting costs for more complete savings calculations.
 
 <br>
