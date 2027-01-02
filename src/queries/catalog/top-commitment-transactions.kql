@@ -1,5 +1,5 @@
 let N = 10;
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 Costs()
 | where isnotempty(BillingCurrency)

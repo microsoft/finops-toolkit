@@ -5,7 +5,7 @@
 //   Calculates effective unit cost per token and cost per 1K tokens.
 // Author: FinOps Toolkit Team
 // Parameters:
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Each row represents one BillingCurrency, Model, Direction, and UnsupportedUnit (empty for normalized token
@@ -24,7 +24,7 @@
 // Last Updated: 2026-12-28
 // ============================================================================
 
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
@@ -46,8 +46,8 @@ Costs()
 | extend UnsupportedUnit = iff(isnull(TokensPerUnit), coalesce(trim(" ", ConsumedUnit), "Unknown"), "")
 | extend Direction = case(
     isnotempty(UnsupportedUnit), "Non-token",
-    Model has "Input" or Model has "Inp", "Input",
-    Model has "Output" or Model has "Outp", "Output",
+    Model has_any ("Input", "Inp", "Inpt"), "Input",
+    Model has_any ("Output", "Outp", "Outpt", "Opt"), "Output",
     "Other")
 | summarize
     TokenCount = sum(toreal(ConsumedQuantity) * TokensPerUnit),

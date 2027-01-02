@@ -6,7 +6,7 @@
 // Author: FinOps Toolkit
 // Parameters:
 //   N: Number of top results to return (default: 5)
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Each row represents a BillingCurrency and unique combination in the financial hierarchy with total cost and
@@ -18,7 +18,7 @@
 // Top N cost by Billing Profile, Invoice Section, Team, Product, Application
 // Reports costs using the full financial hierarchy: Billing Profile → Invoice Section → Team → Product → Application
 let N = 5; // Set to desired number of top results per currency
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 let CostsByTag = materialize(
     Costs()

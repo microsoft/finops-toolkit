@@ -5,7 +5,7 @@
 //   Useful for AI workload showback, chargeback, and unit economics analysis.
 // Author: FinOps Toolkit Team
 // Parameters:
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Each row represents a tagged Azure OpenAI cost grouping with UnsupportedUnit (empty for normalized token rows,
@@ -23,7 +23,7 @@
 // Last Updated: 2026-12-28
 // ============================================================================
 
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate

@@ -43,7 +43,8 @@
 //   TotalSavingsOpportunity and COINScore remain unavailable (returned as null with RecommendationIssue populated)
 //   because `Recommendations_transform_v1_2()` does not populate `x_AnnualSavingsAmount` for Cost Management exports
 //   and `Recommendations()` does not indicate whether `NetSavings` (`x_EffectiveCostSavings`) covers the lookback
-//   period or the full commitment term.
+//   period or the full commitment term. To ingest Azure Advisor recommendations, deploy the hub with
+//   `enableRecommendations` set to `true` (disabled by default).
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 let startDate = startofmonth(now(), -1);
@@ -67,16 +68,14 @@ let exportInWindow = materialize(
 );
 let hasDatedExports = toscalar(exportInWindow | where isnotnull(x_RecommendationDate) | count) > 0;
 let latestExportDate = toscalar(exportInWindow | summarize max(x_RecommendationDate));
-let exportRecommendations = materialize(
+let exportRecommendations =
     exportInWindow
     | where (hasDatedExports and x_RecommendationDate == latestExportDate)
-        or not(hasDatedExports)
-);
-let scopedRecommendations = materialize(
+        or not(hasDatedExports);
+let scopedRecommendations =
     union
         (advisorRecommendations | where hasAdvisorRecommendations),
-        (exportRecommendations | where not(hasAdvisorRecommendations))
-);
+        (exportRecommendations | where not(hasAdvisorRecommendations));
 let candidates = materialize(
     scopedRecommendations
     | extend LookbackRaw = coalesce(tostring(x_RecommendationDetails.LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriodDuration), tostring(x_RecommendationDetails.x_LookbackPeriod)),
@@ -112,8 +111,10 @@ let latestRecommendations = materialize(
 let recommendationCurrencyCount = toscalar(latestRecommendations | summarize dcountif(SavingsCurrency, isnotempty(SavingsCurrency)));
 let recommendationCurrency = toscalar(latestRecommendations | where isnotempty(SavingsCurrency) | summarize take_any(SavingsCurrency));
 let recommendationIssue = case(
-    toscalar(candidates | count) == 0,
+    toscalar(scopedRecommendations | count) == 0,
         'No reservation recommendations are available; COIN is unavailable.',
+    toscalar(candidates | count) == 0,
+        'No reservation recommendations match reservationScope, reservationLookback, and reservationTerm; COIN is unavailable.',
     toscalar(candidates | summarize countif(isnull(x_RecommendationDate))) > 0,
         'Reservation recommendation dates are missing; COIN is unavailable.',
     toscalar(candidates | summarize countif(Scope !in~ ('Single', 'Shared') or Lookback !in ('P7D', 'P30D', 'P60D') or isnull(Term) or Term !in (12, 36))) > 0,
@@ -125,7 +126,7 @@ let recommendationIssue = case(
     toscalar(latestRecommendations | summarize countif(isnull(x_EffectiveCostSavings) and isnull(AnnualSavingsAmount))) > 0,
         'Reservation recommendation savings are missing; COIN is unavailable.',
     toscalar(latestRecommendations | summarize countif(isnull(AnnualSavingsAmount))) > 0,
-        'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount (Cost Management ReservationRecommendations exports do not include annual savings); COIN is unavailable.',
+        'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount (Cost Management ReservationRecommendations exports do not include annual savings). To ingest Azure Advisor recommendations, deploy the hub with enableRecommendations set to true; COIN is unavailable.',
     ''
 );
 let totalSavingsOpportunity = toscalar(

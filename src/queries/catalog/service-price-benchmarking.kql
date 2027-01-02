@@ -5,7 +5,7 @@
 //   Useful for benchmarking Azure service pricing and identifying savings opportunities.
 // Author: FinOps Toolkit Team
 // Parameters:
-//   startDate: Start date for the reporting period (e.g., startofmonth(ago(30d)))
+//   startDate: Start date for the reporting period (e.g., startofmonth(now(), -1))
 //   endDate: End date for the reporting period (e.g., startofmonth(now()))
 // Output:
 //   Each row represents a BillingCurrency and ServiceName pair with aggregated cost, savings, and weighted
@@ -14,13 +14,15 @@
 //   Use this query to compare negotiated, commitment, and total savings by service for cost optimization and reporting.
 // Scope Notes:
 //   Savings percentages are computed after aggregation from summed savings divided by summed baseline cost
-//   rather than averaging row-level percentages. Known zero-baseline unused commitment rows
-//   (CommitmentDiscountStatus == 'Unused') are included so unused commitment cost reduces commitment and total
-//   savings accurately.
+//   rather than averaging row-level percentages. Unused commitment rows (CommitmentDiscountStatus == 'Unused')
+//   are treated with a 0.0 list and contracted baseline so unused commitment cost reduces commitment and total
+//   savings accurately. Services with mostly unused commitments can show a very large negative savings
+//   percentage because their baseline is close to 0. Savings and percentage outputs are rounded to 2 decimal
+//   places to suppress floating-point noise.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
 
-let startDate = startofmonth(ago(30d)); // Default: last month
+let startDate = startofmonth(now(), -1); // Default: last month
 let endDate = startofmonth(now());
 Costs()
 | where isnotempty(BillingCurrency)
@@ -29,30 +31,37 @@ Costs()
 // while retaining known zero-baseline unused commitment rows so unused commitment cost reduces savings.
 | extend IsUnusedCommitment = CommitmentDiscountStatus =~ 'Unused'
 | extend
-    CanCompareCommitment = isnotnull(ContractedCost) and isnotnull(EffectiveCost) and (ContractedCost != 0.0 or IsUnusedCommitment),
-    CanCompareNegotiated = isnotnull(ListCost) and isnotnull(ContractedCost) and (ListCost != 0.0 or IsUnusedCommitment),
-    CanCompareTotal = isnotnull(ListCost) and isnotnull(EffectiveCost) and (ListCost != 0.0 or IsUnusedCommitment)
+    ListBaseline = iff(IsUnusedCommitment, 0.0, toreal(ListCost)),
+    ContractedBaseline = iff(IsUnusedCommitment, 0.0, toreal(ContractedCost))
+| extend
+    CanCompareCommitment = isnotnull(ContractedBaseline) and isnotnull(EffectiveCost) and (ContractedBaseline != 0.0 or IsUnusedCommitment),
+    CanCompareNegotiated = isnotnull(ListBaseline) and isnotnull(ContractedBaseline) and (ListBaseline != 0.0 or IsUnusedCommitment),
+    CanCompareTotal = isnotnull(ListBaseline) and isnotnull(EffectiveCost) and (ListBaseline != 0.0 or IsUnusedCommitment)
 | summarize
     ListCost = sum(toreal(ListCost)),
     ContractedCost = sum(toreal(ContractedCost)),
     EffectiveCost = sum(toreal(EffectiveCost)),
-    CommitmentSavings = coalesce(sumif(toreal(ContractedCost - EffectiveCost), CanCompareCommitment), 0.0),
-    NegotiatedSavings = coalesce(sumif(toreal(ListCost - ContractedCost), CanCompareNegotiated), 0.0),
-    TotalSavings = coalesce(sumif(toreal(ListCost - EffectiveCost), CanCompareTotal), 0.0),
-    CommitmentBaseline = coalesce(sumif(toreal(ContractedCost), CanCompareCommitment), 0.0),
-    NegotiatedBaseline = coalesce(sumif(toreal(ListCost), CanCompareNegotiated), 0.0),
-    TotalBaseline = coalesce(sumif(toreal(ListCost), CanCompareTotal), 0.0)
+    CommitmentSavings = coalesce(sumif(ContractedBaseline - toreal(EffectiveCost), CanCompareCommitment), 0.0),
+    NegotiatedSavings = coalesce(sumif(ListBaseline - ContractedBaseline, CanCompareNegotiated), 0.0),
+    TotalSavings = coalesce(sumif(ListBaseline - toreal(EffectiveCost), CanCompareTotal), 0.0),
+    CommitmentBaseline = coalesce(sumif(ContractedBaseline, CanCompareCommitment), 0.0),
+    NegotiatedBaseline = coalesce(sumif(ListBaseline, CanCompareNegotiated), 0.0),
+    TotalBaseline = coalesce(sumif(ListBaseline, CanCompareTotal), 0.0)
     by BillingCurrency, ServiceName
+| extend
+    NegotiatedSavingsPct = iff(NegotiatedBaseline == 0.0, real(null), round(100.0 * NegotiatedSavings / NegotiatedBaseline, 2)),
+    CommitmentSavingsPct = iff(CommitmentBaseline == 0.0, real(null), round(100.0 * CommitmentSavings / CommitmentBaseline, 2)),
+    TotalSavingsPct = iff(TotalBaseline == 0.0, real(null), round(100.0 * TotalSavings / TotalBaseline, 2))
 | project
     BillingCurrency,
     ServiceName,
     ListCost,
     ContractedCost,
     EffectiveCost,
-    NegotiatedSavings,
-    CommitmentSavings,
-    TotalSavings,
-    NegotiatedSavingsPct = iff(NegotiatedBaseline == 0.0, real(null), 100.0 * NegotiatedSavings / NegotiatedBaseline),
-    CommitmentSavingsPct = iff(CommitmentBaseline == 0.0, real(null), 100.0 * CommitmentSavings / CommitmentBaseline),
-    TotalSavingsPct = iff(TotalBaseline == 0.0, real(null), 100.0 * TotalSavings / TotalBaseline)
+    NegotiatedSavings = round(NegotiatedSavings, 2),
+    CommitmentSavings = round(CommitmentSavings, 2),
+    TotalSavings = round(TotalSavings, 2),
+    NegotiatedSavingsPct,
+    CommitmentSavingsPct,
+    TotalSavingsPct
 | order by BillingCurrency asc, EffectiveCost desc

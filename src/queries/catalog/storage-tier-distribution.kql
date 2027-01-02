@@ -7,7 +7,7 @@
 // Formula: Number of GB in Standard (or 'frequently accessed' tiers) vs. total GBs stored
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime = startofmonth(ago(30d))
+//   startDate: datetime = startofmonth(now(), -1)
 //   endDate: datetime = startofmonth(now())
 // Output:
 //   Each row represents one BillingCurrency and TierBucket pair with EffectiveCost, CapacityStorageCost,
@@ -25,7 +25,7 @@
 //   Unclassified rows are intentionally preserved so users can extend the tier-matching logic for uncovered SKUs.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 let bucketedCosts = materialize(
     Costs()
@@ -45,6 +45,7 @@ let bucketedCosts = materialize(
         CapacityUnit in~ ('TB', 'TiB'), 1024.0,
         CapacityUnit in~ ('PB', 'PiB'), 1048576.0,
         real(null))
+    | project BillingCurrency, TierBucket, EffectiveCost, GBMonths
 );
 let totalsByCurrency =
     bucketedCosts

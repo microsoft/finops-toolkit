@@ -13,6 +13,8 @@
 //   (top N per BillingCurrency).
 // Usage:
 //   Use this query to identify major cost drivers and trends at the resource group level for quarterly reporting.
+// Scope Notes:
+//   Rows without a resource group (for example, purchases and subscription-level charges) are excluded.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // ============================================================================
 
@@ -26,7 +28,7 @@ Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
 | extend x_ChargeMonth = startofmonth(ChargePeriodStart)
 | where isnotempty(x_ResourceGroupName)
-| extend ResourceGroupId = extract(@"^(/subscriptions/[^/]+/resourcegroups/[^/]+)", 1, strcat("/", trim_start(@"/+", tolower(ResourceId))))
+| extend ResourceGroupId = tolower(strcat(SubAccountId, "/resourcegroups/", x_ResourceGroupName))
 | where isnotempty(ResourceGroupId)
 | summarize EffectiveCost = sum(EffectiveCost), take_any(SubAccountName, x_ResourceGroupName) by BillingCurrency, ResourceGroupId, x_ChargeMonth
 | order by BillingCurrency asc, EffectiveCost desc

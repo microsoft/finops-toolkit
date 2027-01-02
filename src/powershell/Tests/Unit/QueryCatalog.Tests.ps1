@@ -61,6 +61,23 @@ Describe 'QueryCatalog' {
         ) | ForEach-Object {
             @{ Name = $_.Name; Month = $_.Month; FullName = (Join-Path $catalogDir $_.Name) }
         }
+
+        $previousMonthDefaultQueries = @(
+            'ai-cost-by-application.kql'
+            'ai-model-cost-comparison.kql'
+            'ai-token-usage-breakdown.kql'
+            'compute-spend-commitment-coverage.kql'
+            'cost-by-financial-hierarchy.kql'
+            'cost-by-region-trend.kql'
+            'cost-per-gb-stored.kql'
+            'service-price-benchmarking.kql'
+            'storage-tier-distribution.kql'
+            'top-commitment-transactions.kql'
+            'top-other-transactions.kql'
+            'top-resource-groups-by-cost.kql'
+            'top-resource-types-by-cost.kql'
+            'top-services-by-cost.kql'
+        ) | ForEach-Object { @{ Name = $_; FullName = (Join-Path $catalogDir $_) } }
     }
 
     BeforeAll {
@@ -109,22 +126,48 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'OtherStorageCost = coalesce\(todouble\(sumif\(EffectiveCost, isnull\(GBMonths\)\)\), 0\.0\)'
             $content | Should -Not -Match '1\.073741824'
         }
+
+        It 'Should project only the used columns inside materialize() in storage-tier-distribution.kql' {
+            $content = Get-Content (Join-Path $catalogDir 'storage-tier-distribution.kql') -Raw
+            $content | Should -Match '\|\s*project BillingCurrency, TierBucket, EffectiveCost, GBMonths\s*\r?\n\);'
+        }
+    }
+
+    Context 'Anomaly detection query' {
+
+        It 'Should keep the anomalychart render statement commented out in cost-anomaly-detection.kql' {
+            $content = Get-Content (Join-Path $catalogDir 'cost-anomaly-detection.kql') -Raw
+            $content | Should -Match '(?m)^// \| render anomalychart with \(xcolumn=ChargePeriodStart, ycolumns=CostSeries, series=BillingCurrency, anomalycolumns=anomalies\)\r?$'
+            $content | Should -Not -Match '(?m)^\s*\| render\b'
+        }
     }
 
     Context 'Service price benchmarking' {
 
-        It 'Should compute weighted percentages from comparable baselines and include zero-baseline unused commitments' {
+        It 'Should compute rounded weighted percentages from comparable baselines and zero-baseline unused commitments' {
             $content = Get-Content (Join-Path $catalogDir 'service-price-benchmarking.kql') -Raw
             $content | Should -Not -Match 'avg\(x_(Commitment|Negotiated|Total)DiscountPercent\)'
             $content | Should -Match 'where isnotempty\(BillingCurrency\)'
             $content | Should -Match "IsUnusedCommitment = CommitmentDiscountStatus =~ 'Unused'"
+            $content | Should -Match 'ListBaseline = iff\(IsUnusedCommitment, 0\.0, toreal\(ListCost\)\)'
+            $content | Should -Match 'ContractedBaseline = iff\(IsUnusedCommitment, 0\.0, toreal\(ContractedCost\)\)'
             $content | Should -Match 'CanCompareCommitment = '
             $content | Should -Match 'CanCompareNegotiated = '
             $content | Should -Match 'CanCompareTotal = '
+            $content | Should -Match 'CommitmentSavings = coalesce\(sumif\(ContractedBaseline - toreal\(EffectiveCost\), CanCompareCommitment\), 0\.0\)'
+            $content | Should -Match 'NegotiatedSavings = coalesce\(sumif\(ListBaseline - ContractedBaseline, CanCompareNegotiated\), 0\.0\)'
+            $content | Should -Match 'TotalSavings = coalesce\(sumif\(ListBaseline - toreal\(EffectiveCost\), CanCompareTotal\), 0\.0\)'
+            $content | Should -Match 'CommitmentBaseline = coalesce\(sumif\(ContractedBaseline, CanCompareCommitment\), 0\.0\)'
+            $content | Should -Match 'NegotiatedBaseline = coalesce\(sumif\(ListBaseline, CanCompareNegotiated\), 0\.0\)'
+            $content | Should -Match 'TotalBaseline = coalesce\(sumif\(ListBaseline, CanCompareTotal\), 0\.0\)'
             $content | Should -Match 'by BillingCurrency, ServiceName'
-            $content | Should -Match 'NegotiatedSavingsPct = iff\(NegotiatedBaseline == 0\.0, real\(null\), 100\.0 \* NegotiatedSavings / NegotiatedBaseline\)'
-            $content | Should -Match 'CommitmentSavingsPct = iff\(CommitmentBaseline == 0\.0, real\(null\), 100\.0 \* CommitmentSavings / CommitmentBaseline\)'
-            $content | Should -Match 'TotalSavingsPct = iff\(TotalBaseline == 0\.0, real\(null\), 100\.0 \* TotalSavings / TotalBaseline\)'
+            $content | Should -Match 'NegotiatedSavings = round\(NegotiatedSavings, 2\)'
+            $content | Should -Match 'CommitmentSavings = round\(CommitmentSavings, 2\)'
+            $content | Should -Match 'TotalSavings = round\(TotalSavings, 2\)'
+            $content | Should -Match 'NegotiatedSavingsPct = iff\(NegotiatedBaseline == 0\.0, real\(null\), round\(100\.0 \* NegotiatedSavings / NegotiatedBaseline, 2\)\)'
+            $content | Should -Match 'CommitmentSavingsPct = iff\(CommitmentBaseline == 0\.0, real\(null\), round\(100\.0 \* CommitmentSavings / CommitmentBaseline, 2\)\)'
+            $content | Should -Match 'TotalSavingsPct = iff\(TotalBaseline == 0\.0, real\(null\), round\(100\.0 \* TotalSavings / TotalBaseline, 2\)\)'
+            $content | Should -Match 'very large negative'
         }
     }
 
@@ -151,21 +194,21 @@ Describe 'QueryCatalog' {
             }
         }
 
-        It 'Should classify non-token rows and abbreviated Inp/Outp directions in ai-token-usage-breakdown.kql' {
+        It 'Should classify non-token rows and abbreviated Input/Output directions in ai-token-usage-breakdown.kql' {
             $content = Get-Content (Join-Path $catalogDir 'ai-token-usage-breakdown.kql') -Raw
             $content | Should -Match 'isnotempty\(UnsupportedUnit\), "Non-token"'
-            $content | Should -Match 'Model has "Input" or Model has "Inp", "Input"'
-            $content | Should -Match 'Model has "Output" or Model has "Outp", "Output"'
+            $content | Should -Match 'Model has_any \("Input", "Inp", "Inpt"\), "Input"'
+            $content | Should -Match 'Model has_any \("Output", "Outp", "Outpt", "Opt"\), "Output"'
         }
     }
 
     Context 'Compute commitment coverage' {
 
-        It 'Should divide covered ContractedCost by total ContractedCost while retaining CommittedComputeEffectiveCost' {
+        It 'Should divide covered ContractedCost by total ContractedCost excluding unused commitments while retaining CommittedComputeEffectiveCost' {
             $content = Get-Content (Join-Path $catalogDir 'compute-spend-commitment-coverage.kql') -Raw
             $content | Should -Match 'CommittedComputeEffectiveCost = coalesce\(todouble\(sumif\(EffectiveCost, isnotempty\(CommitmentDiscountCategory\)\)\), 0\.0\)'
-            $content | Should -Match 'CommittedComputeContractedCost = coalesce\(todouble\(sumif\(ContractedCost, isnotempty\(CommitmentDiscountCategory\)\)\), 0\.0\)'
-            $content | Should -Match 'TotalComputeContractedCost = coalesce\(todouble\(sum\(ContractedCost\)\), 0\.0\)'
+            $content | Should -Match "CommittedComputeContractedCost = coalesce\(todouble\(sumif\(ContractedCost, isnotempty\(CommitmentDiscountCategory\) and CommitmentDiscountStatus !~ 'Unused'\)\), 0\.0\)"
+            $content | Should -Match "TotalComputeContractedCost = coalesce\(todouble\(sumif\(ContractedCost, CommitmentDiscountStatus !~ 'Unused'\)\), 0\.0\)"
             $content | Should -Match '100\.0 \* CommittedComputeContractedCost / TotalComputeContractedCost'
             $content | Should -Match 'project BillingCurrency, CommittedComputeEffectiveCost, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent'
         }
@@ -196,12 +239,17 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'let endDate = startofmonth\(now\(\)\);'
             $content | Should -Not -Match 'startofmonth\(ago\(30d\)\)'
             $content | Should -Not -Match '\bLookbackDays\b'
+            $content | Should -Match '(?m)^let exportRecommendations =\r?$'
+            $content | Should -Match '(?m)^let scopedRecommendations =\r?$'
+            $content | Should -Match 'toscalar\(scopedRecommendations \| count\) == 0,'
             $content | Should -Match 'toscalar\(candidates \| count\) == 0,'
+            $content | Should -Match 'No reservation recommendations match reservationScope, reservationLookback, and reservationTerm; COIN is unavailable\.'
             $content | Should -Match "let reportingDays = datetime_diff\('day', endDate, startDate\);"
             $content | Should -Match 'AnnualSavingsAmount = coalesce\(toreal\(x_RecommendationDetails\.x_AnnualSavingsAmount\)'
             $content | Should -Match 'AnnualSavingsAmount \* \(toreal\(reportingDays\) / 365\.0\)'
             $content | Should -Match 'summarize by Scope, Lookback, Term \| count'
             $content | Should -Match 'Reservation recommendation savings period is unknown without x_AnnualSavingsAmount'
+            $content | Should -Match 'enableRecommendations set to true'
             $content | Should -Not -Match 'toscalar\(latestRecommendations \| count\) > 0'
             $content | Should -Match 'HasValidCurrency = CostRowCount > 0 and CurrencyCount == 1 and MissingCurrencyCount == 0'
             $content | Should -Match 'TotalCost = iff\(HasValidCurrency, TotalCost, real\(null\)\)'
@@ -209,33 +257,14 @@ Describe 'QueryCatalog' {
             $content | Should -Not -Match 'coalesce\(totalSavingsOpportunity, 0\.0\)'
             (Get-Content (Join-Path $queriesDir 'INDEX.md') -Raw) | Should -Match 'cost-optimization-index.*RecommendationIssue'
         }
+    }
 
-        It 'Should select the previous full calendar month (28-31 days) for March 1, March 31, and every day of 2026' {
-            $cases = @(
-                @{ Now = [datetime]'2026-03-01'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
-                @{ Now = [datetime]'2026-03-31'; ExpectedStart = [datetime]'2026-02-01'; ExpectedEnd = [datetime]'2026-03-01'; ExpectedDays = 28 }
-            )
-            foreach ($case in $cases) {
-                $end = [datetime]::new($case.Now.Year, $case.Now.Month, 1)
-                $start = $end.AddMonths(-1)
-                $reportingDays = ($end - $start).Days
+    Context 'Default reporting window' {
 
-                $start | Should -Be $case.ExpectedStart
-                $end | Should -Be $case.ExpectedEnd
-                $reportingDays | Should -Be $case.ExpectedDays
-            }
-
-            $day = [datetime]'2026-01-01'
-            while ($day.Year -eq 2026) {
-                $end = [datetime]::new($day.Year, $day.Month, 1)
-                $start = $end.AddMonths(-1)
-                $reportingDays = ($end - $start).Days
-
-                $reportingDays | Should -BeGreaterOrEqual 28
-                $reportingDays | Should -BeLessOrEqual 31
-
-                $day = $day.AddDays(1)
-            }
+        It 'Should use startofmonth(now(), -1) as the default startDate in changed monthly queries: <Name>' -ForEach $previousMonthDefaultQueries {
+            $content = Get-Content $FullName -Raw
+            $content | Should -Match 'let startDate = startofmonth\(now\(\), -1\);'
+            $content | Should -Not -Match 'startofmonth\(ago\(30d\)\)'
         }
     }
 
@@ -275,10 +304,12 @@ Describe 'QueryCatalog' {
             $content | Should -Match 'where CurrencyRank <= N'
         }
 
-        It 'Should group resource groups by full ARM ResourceGroupId: <Name>' -ForEach $resourceGroupQueries {
+        It 'Should group resource groups by full ARM ResourceGroupId without regex and document exclusion of empty resource groups: <Name>' -ForEach $resourceGroupQueries {
             $content = Get-Content $FullName -Raw
+            $content | Should -Match 'Rows without a resource group .* are excluded\.'
             $content | Should -Match '\| where isnotempty\(x_ResourceGroupName\)'
-            $content | Should -Match 'ResourceGroupId = extract\(.*?/subscriptions/.*?/resourcegroups/.*?tolower\(ResourceId\)'
+            $content | Should -Match 'ResourceGroupId = tolower\(strcat\(SubAccountId, "/resourcegroups/", x_ResourceGroupName\)\)'
+            $content | Should -Not -Match 'extract\('
             $content | Should -Match '\| where isnotempty\(ResourceGroupId\)'
             $content | Should -Match "(?m)^\| summarize .* by BillingCurrency, ResourceGroupId$Month\r?$"
         }

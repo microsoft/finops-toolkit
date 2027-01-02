@@ -8,7 +8,7 @@
 // Formula: Compute Contracted Cost Covered by Commitment Discounts / Total Compute Contracted Cost
 // Author: FinOps toolkit
 // Parameters:
-//   startDate: datetime; start of the reporting period (default: startofmonth(ago(30d)))
+//   startDate: datetime; start of the reporting period (default: startofmonth(now(), -1))
 //   endDate: datetime; end of the reporting period, exclusive (default: startofmonth(now()))
 // Output:
 //   One row per BillingCurrency with BillingCurrency, CommittedComputeEffectiveCost (preserved for backward compatibility),
@@ -22,7 +22,7 @@
 //   commitment purchase rows, and groups results by BillingCurrency.
 // Last Tested: Pending live ADX re-verification after #2491 catalog updates
 // =========================================================================
-let startDate = startofmonth(ago(30d));
+let startDate = startofmonth(now(), -1);
 let endDate = startofmonth(now());
 Costs()
 | where ChargePeriodStart >= startDate and ChargePeriodStart < endDate
@@ -30,8 +30,8 @@ Costs()
 | where ServiceCategory == 'Compute'
 | summarize
     CommittedComputeEffectiveCost = coalesce(todouble(sumif(EffectiveCost, isnotempty(CommitmentDiscountCategory))), 0.0),
-    CommittedComputeContractedCost = coalesce(todouble(sumif(ContractedCost, isnotempty(CommitmentDiscountCategory))), 0.0),
-    TotalComputeContractedCost = coalesce(todouble(sum(ContractedCost)), 0.0)
+    CommittedComputeContractedCost = coalesce(todouble(sumif(ContractedCost, isnotempty(CommitmentDiscountCategory) and CommitmentDiscountStatus !~ 'Unused')), 0.0),
+    TotalComputeContractedCost = coalesce(todouble(sumif(ContractedCost, CommitmentDiscountStatus !~ 'Unused')), 0.0)
     by BillingCurrency
 | extend CoveragePercent = todouble(iff(TotalComputeContractedCost == 0.0, 0.0, 100.0 * CommittedComputeContractedCost / TotalComputeContractedCost))
 | project BillingCurrency, CommittedComputeEffectiveCost, CommittedComputeContractedCost, TotalComputeContractedCost, CoveragePercent

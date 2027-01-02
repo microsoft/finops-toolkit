@@ -14,4 +14,4 @@ Costs()
 | make-series CostSeries = sum(EffectiveCost) on ChargePeriodStart from start to end step interval by BillingCurrency
 | extend anomalies = series_decompose_anomalies(CostSeries)
 | project BillingCurrency, ChargePeriodStart, CostSeries, anomalies
-| render timechart with (xcolumn=ChargePeriodStart, ycolumns=CostSeries, series=BillingCurrency)
+// | render anomalychart with (xcolumn=ChargePeriodStart, ycolumns=CostSeries, series=BillingCurrency, anomalycolumns=anomalies)
