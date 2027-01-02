@@ -1571,8 +1571,8 @@ table Costs
 								output,
 							type text
 						),
-					OptionalFixes = if PerformDeprecatedOptimizations = false then Flagged else Table.ReplaceValue(
-						Flagged,
+					// Always runs: the model column is a whole number, so text terms (e.g., P1M) fail the refresh
+					SkuTerm = Table.ReplaceValue(_ensureCol(Flagged, "x_SkuTerm"),
 						// Normalize x_SkuTerm to an integer count of months. Handles legacy string values
 						// (1Year/3Years/5Years), ISO 8601 durations (P1Y/P3Y/P5Y/P10Y and any future PnY/PnM),
 						// numeric strings, and coerces blank/unparseable values to null. Mirrors Prices.tmdl.

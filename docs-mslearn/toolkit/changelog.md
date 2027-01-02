@@ -136,6 +136,7 @@ _**Breaking change**_
   - Changed storage reports to add the `SkuTermShouldBeAnInteger` data quality flag only when deprecated optimizations are turned on.
   - Changed the `x_IncrementalRefreshDate` column in storage reports from text to Date/Time. Update any custom filters, measures, or visuals that treat it as text or a number ([#2314](https://github.com/microsoft/finops-toolkit/issues/2314)).
 - **Fixed**
+  - Fixed the storage-based **Costs** query failing to refresh with `Type mismatch (DISP_E_TYPEMISMATCH 0x80020005)` when a row's SKU details don't have a numeric VCPUs or vCores value, or when the commitment term is text. Unreadable values are now empty ([#2297](https://github.com/microsoft/finops-toolkit/issues/2297)).
   - Fixed the missing price and cost tables on the **DQ** page of the Rate optimization report, which filtered on flag names that hubs never set.
   - Fixed Effective Savings Rate in storage reports referring to a column that does not exist.
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
