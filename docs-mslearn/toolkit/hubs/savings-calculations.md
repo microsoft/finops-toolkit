@@ -3,7 +3,7 @@ title: Understanding savings calculations in FinOps toolkit
 description: Learn how savings values are calculated and displayed in FinOps toolkit reports, including negative savings and missing price scenarios.
 author: flanakin
 ms.author: micflan
-ms.date: 12/31/2026
+ms.date: 01/02/2027
 ms.topic: concept-article
 ms.service: finops
 ms.subservice: finops-toolkit
