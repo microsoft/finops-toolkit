@@ -3,7 +3,7 @@ title: FinOps toolkit changelog
 description: Review the latest features and enhancements in the FinOps toolkit, including updates to FinOps hubs, Power BI reports, and more.
 author: MSBrett
 ms.author: brettwil
-ms.date: 12/31/2026
+ms.date: 01/02/2027
 ms.topic: reference
 ms.service: finops
 ms.subservice: finops-toolkit
@@ -130,6 +130,7 @@ _**Breaking change**_
 - **Fixed**
   - Replaced dead `aka.ms/ftk/pbi/invoicing` links in the Invoicing and chargeback report with direct Microsoft Learn links. Reports already installed (v15 and earlier) keep the dead link until the `aka.ms/ftk/pbi/invoicing` redirect is repaired ([#2319](https://github.com/microsoft/finops-toolkit/issues/2319)).
   - Fixed the term label in the Data Explorer **ReservationRecommendations** query showing " years" or "-1 months" when the term is empty or isn't an ISO 8601 duration. The label now shows the original term in that case, or nothing when the term is empty.
+  - Fixed the storage-based **Costs** query failing to refresh with `Type mismatch (DISP_E_TYPEMISMATCH 0x80020005)` when a row's SKU details don't have a numeric VCPUs or vCores value, or when the commitment term is text. Unreadable values are now empty ([#2297](https://github.com/microsoft/finops-toolkit/issues/2297)).
 
 ### [FinOps workbooks](workbooks/finops-workbooks-overview.md) v16
 
@@ -141,7 +142,7 @@ _**Breaking change**_
 ### [Optimization engine](optimization-engine/overview.md) v16
 
 - **Fixed**
-  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the v15 release instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
+  - Changed the Benefits simulation, Reservations potential, and Reservations usage workbooks to read the instance size flexibility file from the release that matches your Optimization engine version instead of the dev branch, so they only get released data ([#2414](https://github.com/microsoft/finops-toolkit/issues/2414)).
 
 ### [PowerShell module](powershell/powershell-commands.md) v16
 
