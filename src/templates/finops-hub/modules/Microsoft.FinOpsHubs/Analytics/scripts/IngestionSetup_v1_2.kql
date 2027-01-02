@@ -438,7 +438,7 @@ Costs_transform_v1_2()
     )
     | extend old_ConsumedQuantity = ConsumedQuantity, ConsumedQuantity = case(
         isnotempty(ConsumedQuantity) and ConsumedQuantity != 0, ConsumedQuantity,
-        ChargeCategory == 'Usage', PricingQuantity / coalesce(x_PricingBlockSize, real(1)),
+        ChargeCategory == 'Usage', PricingQuantity * coalesce(x_PricingBlockSize, real(1)),
         ConsumedQuantity
     )
     //
@@ -582,7 +582,7 @@ Costs_transform_v1_2()
         // FOCUS 1.0-preview, 1.0
         isempty(CommitmentDiscountStatus), real(null),
         CommitmentDiscountCategory == 'Spend', EffectiveCost / coalesce(x_BillingExchangeRate, real(1)),
-        CommitmentDiscountCategory == 'Usage' and isnotempty(x_CommitmentDiscountNormalizedRatio), PricingQuantity / coalesce(x_PricingBlockSize, real(1)) * x_CommitmentDiscountNormalizedRatio,
+        CommitmentDiscountCategory == 'Usage' and isnotempty(x_CommitmentDiscountNormalizedRatio), PricingQuantity * coalesce(x_PricingBlockSize, real(1)) * x_CommitmentDiscountNormalizedRatio,
         real(null)
     )
     | extend old_CommitmentDiscountUnit = CommitmentDiscountUnit, CommitmentDiscountUnit = case(

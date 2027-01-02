@@ -115,7 +115,7 @@ Costs_v1_2()
         | extend CommitmentDiscountQuantity = case(
             isempty(CommitmentDiscountStatus), real(null),
             CommitmentDiscountCategory == 'Spend', EffectiveCost / coalesce(x_BillingExchangeRate, real(1)),
-            CommitmentDiscountCategory == 'Usage' and isnotempty(x_CommitmentDiscountNormalizedRatio), PricingQuantity / coalesce(x_PricingBlockSize, real(1)) * x_CommitmentDiscountNormalizedRatio,
+            CommitmentDiscountCategory == 'Usage' and isnotempty(x_CommitmentDiscountNormalizedRatio), PricingQuantity * coalesce(x_PricingBlockSize, real(1)) * x_CommitmentDiscountNormalizedRatio,
             real(null)
         )
         | extend CommitmentDiscountUnit = case(
