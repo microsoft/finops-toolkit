@@ -43,8 +43,8 @@ Describe 'PowerQuerySkuDetailsCasts' {
     It 'Normalizes x_SkuTerm in the storage Costs query even when optional optimizations are off' {
         $root = (Resolve-Path "$PSScriptRoot/../../../..").Path
         $text = Get-Content -Path (Join-Path $root 'src/power-bi/storage/Shared.Dataset/definition/tables/Costs.tmdl') -Raw
-        $text | Should -Match 'SkuTerm = Table\.ReplaceValue\(_ensureCol\(OptionalFixes, "x_SkuTerm"\)'
-        $text | Should -Match 'OptionalFixes = if PerformDeprecatedOptimizations = false then Fixes else Table\.AddColumn\('
+        $text | Should -Match 'SkuTerm = Table\.ReplaceValue\(_ensureCol\(Flagged, "x_SkuTerm"\)'
+        $text | Should -Match 'Flagged = Table\.AddColumn\('
     }
 
     It 'Does not pass unparsed x_SkuTerm text through in ftk_NormalizeSchema' {

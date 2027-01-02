@@ -61,6 +61,7 @@ ref table PolicyStates
 ref table SqlDatabases
 ref table 'Compliance calculation'
 ref table PricingUnits
+ref table 'Data quality flags'
 ref table Costs
 ref table ReservationRecommendations
 ref table VirtualMachinesDisks

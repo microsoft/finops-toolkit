@@ -35,6 +35,7 @@ annotation PBI_QueryOrder = ["▶️  START HERE","Storage URL","RangeStart","Ra
 
 annotation PBI_ProTooling = ["DevMode"]
 
+ref table 'Data quality flags'
 ref table Costs
 ref table Prices
 ref table AdvisorRecommendations
